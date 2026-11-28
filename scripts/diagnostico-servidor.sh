@@ -237,10 +237,15 @@ principal() {
       nota "el demonio de PM2 NO está vivo (o no se ve): no se le pregunta, para no arrancarlo. Procesos node de ese dueño: $(pgrep -u "$owner" -c node 2>/dev/null | head -1)"
       continue
     fi
-    node_dir="$(ls -d "$h"/.nvm/versions/node/*/bin 2>/dev/null | tail -1)"
-    bin="$node_dir/pm2"
-    if [ -n "$node_dir" ] && [ ! -x "$bin" ] && [ -f "$node_dir/../lib/node_modules/pm2/bin/pm2" ]; then bin="$node_dir/../lib/node_modules/pm2/bin/pm2"; fi
-    if [ -z "$node_dir" ] || [ ! -e "$bin" ]; then bin="$(command -v pm2 2>/dev/null)"; node_dir="$(dirname "${bin:-/nonexistent}")"; fi
+    # Se recorren TODAS las versiones de node de la cuenta (la más nueva primero) y se queda con la primera que tenga
+    # pm2: en bin/pm2, o —como en c001-2027, que lo tiene sin el enlace— en lib/node_modules/pm2/bin/pm2.
+    # Mirar solo la última versión fallaba cuando pm2 estaba instalado en otra (orden 156).
+    bin=""; node_dir=""
+    for d in $(ls -d "$h"/.nvm/versions/node/*/bin 2>/dev/null | sort -rV); do
+      if [ -x "$d/pm2" ]; then bin="$d/pm2"; node_dir="$d"; break; fi
+      if [ -f "$d/../lib/node_modules/pm2/bin/pm2" ]; then bin="$d/../lib/node_modules/pm2/bin/pm2"; node_dir="$d"; break; fi
+    done
+    if [ -z "$bin" ]; then bin="$(command -v pm2 2>/dev/null)"; node_dir="$(dirname "${bin:-/nonexistent}")"; fi
     if [ -z "$bin" ] || [ ! -e "$bin" ]; then nota "no encontré el ejecutable pm2 de esa cuenta (ni global)"; continue; fi
     if [ "$(id -un)" = "$owner" ]; then
       json="$(PM2_HOME="$h/.pm2" PATH="$node_dir:$PATH" timeout 60 "$bin" jlist 2>/dev/null)"
