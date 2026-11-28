@@ -635,14 +635,81 @@ html:not(.modo-app) #seccion-campana .dc-pie-botones button:focus-visible { outl
 /* El aviso de campaña conectada al catálogo: informa, no celebra. */
 .tg-aviso-catalogo { display: block; }
 
-.tg-acciones-form { margin: 4px 0 18px; }
+/* ----- ORDEN 158, B2: los botones de las fichas de Configuración -----
+   `cfg-btn` es la MEDIDA común: 38 px de alto, radio de 8 px, letra de 13 px y
+   peso 600 (las del resto de controles uniformes, controles-uniformes.css). Las
+   variantes ponen solo el color:
+     · `cfg-btn-amarillo`  la acción que CREA (#FFC300, el amarillo de la casa);
+     · `cfg-btn-excel`     exportar e importar Excel: verde Excel al 20 % con
+                           borde #198754 y letra e ícono #0f5132; al pasar el
+                           mouse, al 30 %.
+   EL SELECTOR ES LARGO A PROPÓSITO: `html :is(#seccion-campana, body) .cfg-btn.cfg-btn`
+   vale (1,2,1) en cualquier parte de la página. Hace falta porque dentro de
+   #seccion-campana la regla de rótulos (`html:not(.modo-app) #seccion-campana
+   label`, 15 px, 700, azul, margen de 6 px) también alcanza al «Importar desde
+   Excel», que es un <label> con pinta de botón, y le ganaba a una clase suelta;
+   y fuera de ella hay que ganarle a `.btn-acento`, `.btn-secundario` y a
+   `.barra-acciones-diad .btn-*`, que fijan radio, alto mínimo y peso. */
+html :is(#seccion-campana, body) .cfg-btn.cfg-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  min-height: 38px;
+  margin: 0;
+  padding: 0 12px;
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+html :is(#seccion-campana, body) .cfg-btn.cfg-btn-amarillo { background: #FFC300; border-color: #FFC300; color: var(--texto, #1B2332); }
+html :is(#seccion-campana, body) .cfg-btn.cfg-btn-amarillo:hover { background: #E6AF00; border-color: #E6AF00; color: var(--texto, #1B2332); }
+html :is(#seccion-campana, body) .cfg-btn.cfg-btn-excel { background: rgba(25, 135, 84, .20); border-color: #198754; color: #0f5132; }
+html :is(#seccion-campana, body) .cfg-btn.cfg-btn-excel:hover { background: rgba(25, 135, 84, .30); border-color: #198754; color: #0f5132; }
 
-.tg-barra {
+/* Sobre el degradado AZUL de la barra del Día D, un verde translúcido sale
+   oscuro y la letra #0f5132 no se lee. Ahí se usa el color OPACO que da el 20 %
+   (y el 30 % al pasar el mouse) sobre blanco: se ve igual que en las demás
+   fichas y se lee. */
+html :is(#seccion-campana, body) .barra-acciones-diad .cfg-btn.cfg-btn-excel { background: #D4EDE2; }
+html :is(#seccion-campana, body) .barra-acciones-diad .cfg-btn.cfg-btn-excel:hover { background: #BADBCC; }
+
+/* El par de Excel de las barras del Día D mide lo mismo entre sí (el texto de
+   «Exportar a Excel» e «Importar desde Excel» no): ancho común a los dos. */
+.bad-acc .cfg-btn-excel { min-width: 190px; }
+.acciones-bloque .cfg-btn-excel { min-width: 112px; }
+
+/* LA FILA DE BOTONES DE «BARRIOS Y VEREDAS». Tres botones del mismo ancho en
+   una rejilla de tres columnas iguales (hasta 690 px: ~223 px cada uno); si
+   en la fila hay solo dos (según el modo, uno de agregar está oculto), siguen
+   midiendo lo mismo. «Eliminar todos» va a la derecha y, si no cabe, baja.
+   Por debajo de 900 px la rejilla pasa a dos columnas y los botones bajan a
+   una segunda línea. */
+.tg-botones {
   display: flex;
-  gap: 10px;
   flex-wrap: wrap;
   align-items: center;
-  margin: 0 0 14px;
+  gap: 10px;
+  margin: 6px 0 16px;
+}
+.tg-tres {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: min(100%, 690px);
+}
+.tg-tres > .cfg-btn { width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 900px) {
+  .tg-tres { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
 }
 
 /* ----- El resumen de la importación: en la pantalla, no en un `alert` ----- */
@@ -713,6 +780,33 @@ html:not(.modo-app) #seccion-campana .dc-aviso-al-momento {
   color: #1F2937;
 }
 .tg-ambito b { color: #084298; }
+
+/* ----- ORDEN 158: «Agregar uno» del modo Catálogo, en UNA fila -----
+   Tipo (1), Nombre (2) y Pertenece a (2), cada uno con su rótulo encima; el botón
+   va debajo, como antes. «Pertenece a» no se esconde cuando el tipo no tiene
+   padre: se deshabilita (ver catalogoCamposPadre), para que la fila no cambie de
+   forma al elegir Comuna o Corregimiento.
+   `align-items: end`: si un rótulo se parte en dos líneas, los tres campos
+   siguen a la misma altura. `min-width: 0` en cada celda: sin él un <select> con
+   una opción larga («Sin corregimiento (cuelga del municipio)») ensancha su
+   columna y empuja a las otras dos.
+   EL TIPO NO BAJA DE 168 px: a 1366 px de pantalla un 1fr puro lo dejaba en 119 y
+   «Selecciona...» salía cortado («Seleccio»); «Corregimiento», la opción más
+   larga, necesita 108 de texto + 56 de relleno, borde y flecha. La proporción es 1 : 2 : 2
+   desde ~1500 px y, por debajo, Tipo se queda en 168 y Nombre y Pertenece se
+   reparten el resto por igual.
+   Por debajo de 900 px vuelve a una columna. */
+.tg-fila-agregar {
+  display: grid;
+  grid-template-columns: minmax(168px, 1fr) 2fr 2fr;
+  gap: 0 18px;
+  align-items: end;
+}
+.tg-fila-agregar > .campo { min-width: 0; }
+.tg-fila-agregar > .campo > :is(input, select) { width: 100%; min-width: 0; }
+@media (max-width: 900px) {
+  .tg-fila-agregar { grid-template-columns: 1fr; }
+}
 
 /* Los dos botones del paso «esto es lo que pasaría → enviar». Van DENTRO de la
    caja del resumen, pegados a lo que describen: un botón de enviar lejos de la

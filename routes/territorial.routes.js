@@ -572,8 +572,10 @@ router.put('/territorios/:id', soloMandoTerritorios, async (req, res) => {
 /**
  * Elimina UN territorio — solo si no cuelga nada de él.
  *
- * Se rechaza con 409 si tiene hijos o si alguien lo usa como `territorio_id`
- * (usuarios, estructura, votantes, eventos, finanzas). Antes lo rechazaba MySQL por
+ * Se rechaza con 409 si tiene hijos o si alguien lo usa en cualquiera de las 14
+ * columnas con un id de territorio (COLUMNAS_CON_TERRITORIO: usuarios, estructura,
+ * votantes, eventos, finanzas, solicitudes, tareas, puerta a puerta, encuestas y la
+ * residencia de los usuarios). Antes lo rechazaba MySQL por
  * las llaves foráneas; ya no existen (db/schema.sql), y sin esta comprobación el
  * borrado dejaría personas apuntando a un id que no existe. El apunte de auditoría
  * va en la misma transacción: si no se puede dejar constancia, no se borra.
@@ -623,8 +625,10 @@ router.delete('/territorios/:id', soloMandoTerritorios, async (req, res) => {
  * Elimina TODOS los territorios locales. Requiere la contraseña de un
  * administrador.
  *
- * Se rechaza con 409 si alguna persona, votante, evento o movimiento de finanzas
- * todavía usa un territorio: antes lo impedían las llaves foráneas, y ya no
+ * Se rechaza con 409 si algo todavía usa un territorio en cualquiera de las 14
+ * columnas de COLUMNAS_CON_TERRITORIO (personas, votantes, eventos, finanzas,
+ * solicitudes, tareas, puerta a puerta, encuestas, residencia de usuarios): antes
+ * lo impedían las llaves foráneas, y ya no
  * existen. La comprobación y el borrado van en una transacción, con su apunte de
  * auditoría dentro: si no se puede dejar constancia, no se borra.
  */

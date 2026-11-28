@@ -17,6 +17,14 @@
 //      `#gestionar-territorios` redirige allí; al coordinador y al líder no se les ofrece.
 //   H. CAMPAÑA EN MODO CATÁLOGO (`territorios` convertido en VISTA): la ficha queda de solo lectura,
 //      con el aviso y sin ningún botón de escribir.
+//   K2. (ORDEN 158) «AGREGAR UNO» DEL MODO CATÁLOGO EN UNA FILA, a 1600×900 y 1366×768: Tipo, Nombre y Pertenece en la
+//       misma fila (1:2:2), al mismo alto que el resto de campos de la ficha; el «Se agregará en…» arriba y el botón
+//       debajo; «Pertenece» se DESHABILITA (no desaparece) con Comuna y Corregimiento y la fila no se mueve; por debajo
+//       de 900 px vuelve a una columna; y al enviar, el Pertenece solo viaja si el campo está habilitado.
+//   B2. (ORDEN 158) LOS BOTONES DE LA FICHA EN UNA LÍNEA, en modo propio y en modo Catálogo, a 1600×900 y 1366×768: el de agregar
+//       (amarillo #FFC300), «Exportar a Excel» e «Importar desde Excel» (verde Excel al 20 %, borde #198754, letra #0f5132, 30 % al pasar
+//       el mouse) con el mismo alto (38 px), ancho, letra y radio, en UNA línea; por debajo de 900 px bajan a dos. Y las barras del Día D
+//       (puestos y candidatos) que tienen el mismo par.
 //   Cero errores de consola en todas. Capturas en SALIDA.
 //
 // USO (base desechable ya inicializada con init-db; NO correr junto a otra prueba con Chromium):
@@ -120,7 +128,7 @@ function estadoPorNombre(nombre) {
 }
 
 function crearTerritoriosFalso() {
-  const visto = { llaves: [], usuarios: [], simulaciones: 0, envios: 0 };
+  const visto = { llaves: [], usuarios: [], simulaciones: 0, envios: 0, cuerpos: [] };
   const srv = http.createServer((req, res) => {
     let cuerpo = '';
     req.on('data', (c) => { cuerpo += c; });
@@ -142,6 +150,7 @@ function crearTerritoriosFalso() {
         });
         return responder(200, { filas });
       }
+      visto.cuerpos.push(datos);   // orden 158: qué le llegó a Territorios de «agregar uno» (¿viaja el Pertenece?)
       const r = estadoPorNombre(datos.Nombre);
       return responder(r.http, { estado: r.estado, motivo: r.motivo });
     });
@@ -189,6 +198,49 @@ function pedir(base, ruta, idUsuario) {
      No basta con que exista el panel: su contenido lo pinta JavaScript. */
   const LISTO_CONF = "!!document.getElementById('dc-fichas') && !!document.getElementById('campo-nombre-candidato') && document.getElementById('campo-nombre-candidato').value !== ''";
   const LISTO_FICHA = "!!document.getElementById('tg-tbody') && document.getElementById('tg-tbody').children.length > 0";
+
+  /* ---- ORDEN 158, B2: los botones de la ficha ---- */
+  const medirBotones = () => ev(`(() => {
+    const out = {};
+    for (const id of ['tg-agregar', 'tg-cat-agregar', 'tg-exportar', 'tg-label-importar', 'tg-eliminar-todos']) {
+      const e = document.getElementById(id); if (!e) continue;
+      const c = getComputedStyle(e), b = e.getBoundingClientRect();
+      out[id] = { vis: c.display !== 'none' && b.width > 0, x: Math.round(b.left * 10) / 10, y: Math.round(b.top * 10) / 10, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10,
+        fs: c.fontSize, fw: c.fontWeight, rad: c.borderTopLeftRadius, ff: c.fontFamily, bg: c.backgroundColor, bd: c.borderTopColor, col: c.color, txt: e.textContent.replace(/\\s+/g, ' ').trim() };
+    }
+    out.desborda = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+    return out; })()`);
+  const centro = (id) => ev(`(() => { const e = document.getElementById(${JSON.stringify(id)}); e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+  const colorDe = (id) => ev(`getComputedStyle(document.getElementById(${JSON.stringify(id)})).backgroundColor`);
+  const encima = async (id) => { const c = await centro(id); await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c.x, y: c.y }); await espera(450); };
+
+  /** Las tres piezas de la fila: el botón de agregar de ESTE modo, exportar e importar. */
+  async function botonesEnUnaLinea(T, idAgregar, textoAgregar, fotoNombre) {
+    await ev(`document.getElementById('tg-barra').scrollIntoView({ block: 'center' })`);
+    await espera(200);
+    const m = await medirBotones();
+    const tres = [m[idAgregar], m['tg-exportar'], m['tg-label-importar']];
+    ok(tres.every((b) => b && b.vis), `${T}: se ven los tres botones (${textoAgregar}, Exportar a Excel, Importar desde Excel)`, tres);
+    if (!tres.every((b) => b && b.vis)) return m;
+    ok(tres[0].txt === textoAgregar && /Exportar a Excel/.test(tres[1].txt) && /Importar desde Excel/.test(tres[2].txt), `${T}: con sus textos`, tres.map((b) => b.txt));
+    ok(tres.every((b) => Math.abs(b.y - tres[0].y) <= 1) && tres[0].x < tres[1].x && tres[1].x < tres[2].x, `${T}: los tres en UNA sola línea`, tres.map((b) => [b.x, b.y]));
+    ok(tres.every((b) => b.h === 38), `${T}: los tres de 38 px de alto`, tres.map((b) => b.h));
+    ok(tres.every((b) => Math.abs(b.w - tres[0].w) <= 1), `${T}: y del mismo ancho (${tres.map((b) => b.w).join(' / ')} px)`, tres.map((b) => b.w));
+    ok(tres.every((b) => b.fs === '13px' && b.fw === '600' && b.rad === '8px' && b.ff === tres[0].ff), `${T}: misma letra (13 px, 600) y mismo radio (8 px)`, tres.map((b) => [b.fs, b.fw, b.rad]));
+    ok(tres[0].bg === 'rgb(255, 195, 0)', `${T}: el de agregar sigue amarillo #FFC300`, tres[0].bg);
+    ok(tres.slice(1).every((b) => b.bg === 'rgba(25, 135, 84, 0.2)' && b.bd === 'rgb(25, 135, 84)' && b.col === 'rgb(15, 81, 50)'),
+      `${T}: los dos de Excel: verde al 20 %, borde #198754, letra e ícono #0f5132`, tres.slice(1).map((b) => [b.bg, b.bd, b.col]));
+    ok(!m.desborda, `${T}: sin desbordar hacia el lado`);
+    await encima('tg-exportar');
+    const h1 = await colorDe('tg-exportar');
+    await encima('tg-label-importar');
+    const h2 = await colorDe('tg-label-importar');
+    ok(h1 === 'rgba(25, 135, 84, 0.3)' && h2 === 'rgba(25, 135, 84, 0.3)', `${T}: al pasar el mouse, verde al 30 %`, [h1, h2]);
+    await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+    await espera(300);
+    if (fotoNombre) { await ev(`document.getElementById('tg-barra').scrollIntoView({ block: 'center' })`); await espera(150); await foto(fotoNombre); }
+    return m;
+  }
 
   /**
    * Abre una pantalla de verdad, como una persona que llega por primera vez.
@@ -263,6 +315,15 @@ function pedir(base, ruta, idUsuario) {
     ok(await visible('tg-label-importar'), 've «Importar desde Excel»');
     ok(await visible('tg-eliminar-todos'), 've «Eliminar todos»');
     ok(await visible('tg-ayuda'), 've la caja de ayuda con las columnas');
+    for (const [ancho, alto] of [[1600, 900], [1366, 768]]) {
+      await cmd('Emulation.setDeviceMetricsOverride', { width: ancho, height: alto, deviceScaleFactor: 1, mobile: false });
+      await espera(350);
+      const mp = await botonesEnUnaLinea(`B2 modo propio ${ancho}×${alto}`, 'tg-agregar', 'Agregar', `158-botones-modo-propio-${ancho}x${alto}`);
+      ok(mp['tg-eliminar-todos'] && mp['tg-eliminar-todos'].vis && mp['tg-eliminar-todos'].h === 38 && mp['tg-eliminar-todos'].rad === '8px',
+        `B2 modo propio ${ancho}×${alto}: «Eliminar todos» (aparte, a la derecha) mide lo mismo de alto y radio`, mp['tg-eliminar-todos']);
+    }
+    await cmd('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    await espera(250);
     const ayuda = (await texto('#tg-ayuda')) || '';
     ok(['Departamento', 'Municipio', 'Área', 'Tipo', 'Nombre', 'Pertenece'].every((c) => ayuda.includes(c)),
       'la ayuda nombra las seis columnas');
@@ -512,6 +573,179 @@ function pedir(base, ruta, idUsuario) {
     ok(((await texto('#tg-ambito')) || '').includes('Ciudad de ejemplo'), 'dice en qué municipio va a caer lo que se agregue', await texto('#tg-ambito'));
     await foto('152-catalogo-superadmin');
     await recoger('K');
+
+    /* ============================= ORDEN 158: «AGREGAR UNO» EN UNA FILA */
+    console.log('\n[K2. Orden 158: «Agregar uno» en una fila]');
+    const medirFila = () => ev(`(() => {
+      const r = (id) => { const e = document.getElementById(id); if (!e) return null; const b = e.getBoundingClientRect(); const c = getComputedStyle(e);
+        return { x: Math.round(b.left * 10) / 10, y: Math.round(b.top * 10) / 10, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10,
+                 dis: !!e.disabled, vis: c.display !== 'none' && c.visibility !== 'hidden' && b.width > 0 }; };
+      const rot = (id) => { const e = document.getElementById(id); return e ? e.textContent.trim() : null; };
+      return { tipo: r('tg-cat-tipo'), nombre: r('tg-cat-nombre'), pert: r('tg-cat-pertenece'), fila: r('tg-cat-fila'), ambito: r('tg-ambito'),
+               boton: r('tg-cat-agregar'), buscar: r('tg-buscar'), filtro: r('tg-filtro-tipo'),
+               rotTipo: rot('tg-cat-tipo') && document.querySelector('label[for="tg-cat-tipo"]').textContent.trim(), rotPert: rot('tg-cat-label-pertenece'),
+               opcionesPert: Array.from(document.getElementById('tg-cat-pertenece').options).map((o) => o.textContent),
+               cabe: (() => { const cv = document.createElement('canvas').getContext('2d');
+                 const ancho = (sel, textos) => { const c = getComputedStyle(sel); cv.font = c.fontStyle + ' ' + c.fontWeight + ' ' + c.fontSize + ' ' + c.fontFamily;
+                   const libre = sel.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
+                   return { libre: Math.round(libre), necesita: Math.round(Math.max.apply(null, textos.map((t) => cv.measureText(t).width))) }; };
+                 const t = document.getElementById('tg-cat-tipo'), p = document.getElementById('tg-cat-pertenece');
+                 return { tipo: ancho(t, Array.from(t.options).map((o) => o.textContent)), pert: ancho(p, [p.options[p.selectedIndex].textContent]) }; })(),
+               desborda: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 }; })()`);
+    const poner = async (ancho, alto) => {
+      await cmd('Emulation.setDeviceMetricsOverride', { width: ancho, height: alto, deviceScaleFactor: 1, mobile: false });
+      await espera(350);
+      await ev(`document.getElementById('tg-ambito').scrollIntoView({ block: 'start' })`);
+      await espera(150);
+    };
+    const mismaCaja = (a, b) => a && b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+    for (const [ancho, alto] of [[1600, 900], [1366, 768]]) {
+      await poner(ancho, alto);
+      await teclear('tg-cat-tipo', '');
+      await espera(150);
+      const m0 = await medirFila();
+      const T = `${ancho}×${alto}`;
+      ok(m0.tipo && m0.nombre && m0.pert, `${T}: están los tres campos`, m0);
+      ok(Math.abs(m0.tipo.y - m0.nombre.y) <= 1 && Math.abs(m0.nombre.y - m0.pert.y) <= 1,
+        `${T}: Tipo, Nombre y Pertenece están en la MISMA fila`, [m0.tipo.y, m0.nombre.y, m0.pert.y]);
+      ok(m0.tipo.x < m0.nombre.x && m0.nombre.x < m0.pert.x, `${T}: y en ese orden, de izquierda a derecha`, [m0.tipo.x, m0.nombre.x, m0.pert.x]);
+      ok(m0.tipo.h === m0.nombre.h && m0.nombre.h === m0.pert.h, `${T}: los tres miden lo mismo de alto (${m0.tipo.h} px)`, [m0.tipo.h, m0.nombre.h, m0.pert.h]);
+      ok(m0.buscar && m0.tipo.h === m0.buscar.h && m0.tipo.h === m0.filtro.h,
+        `${T}: y lo mismo que Buscar y el filtro de tipo de la misma ficha (${m0.buscar && m0.buscar.h} px)`, [m0.tipo.h, m0.buscar && m0.buscar.h, m0.filtro && m0.filtro.h]);
+      const k1 = m0.nombre.w / m0.tipo.w, k2 = m0.pert.w / m0.nombre.w;
+      /* 1 : 2 : 2 donde cabe; en pantallas chicas Tipo se queda en su mínimo (168 px: «Corregimiento» no cabe en menos) y los otros dos se reparten el resto por igual. */
+      ok(Math.abs(m0.pert.w - m0.nombre.w) <= 1.5 && m0.tipo.w >= 168 && (ancho >= 1500 ? (k1 > 1.9 && k1 < 2.1) : k1 > 1.2),
+        `${T}: proporción 1 : 2 : 2 con Tipo de al menos 168 px (${m0.tipo.w} / ${m0.nombre.w} / ${m0.pert.w} px)`, { k1, k2 });
+      ok(m0.ambito.y + m0.ambito.h <= m0.fila.y + 1, `${T}: «Se agregará en…» queda ARRIBA de la fila`, [m0.ambito, m0.fila]);
+      ok(m0.boton.y >= m0.tipo.y + m0.tipo.h, `${T}: el botón queda DEBAJO de la fila`, [m0.boton.y, m0.tipo.y + m0.tipo.h]);
+      ok(!m0.desborda, `${T}: la pantalla no se desborda hacia el lado`);
+      ok(m0.cabe.tipo.necesita <= m0.cabe.tipo.libre, `${T}: el texto de Tipo cabe entero, «Corregimiento» incluido (${m0.cabe.tipo.necesita} de ${m0.cabe.tipo.libre} px)`, m0.cabe);
+      ok(m0.pert.vis && m0.pert.dis, `${T}: sin tipo, «Pertenece» se ve pero está deshabilitado`, m0.pert);
+      await foto(`158-agregar-una-fila-${ancho}x${alto}`);
+      await botonesEnUnaLinea(`B2 Catálogo ${T}`, 'tg-cat-agregar', 'Enviar a Territorios', `158-botones-catalogo-${ancho}x${alto}`);
+      await ev(`document.getElementById('tg-ambito').scrollIntoView({ block: 'start' })`);
+
+      /* La fila NO salta al cambiar el tipo: las cajas de los tres campos son las mismas, tenga o no padre el tipo. */
+      let estable = true; const detalle = [];
+      for (const [tipo, conPadre, rotulo] of [['Comuna', false], ['Barrio', true, 'Pertenece a la comuna'], ['Corregimiento', false], ['Vereda', true, 'Pertenece al corregimiento']]) {
+        await teclear('tg-cat-tipo', tipo);
+        await espera(200);
+        const m = await medirFila();
+        const igual = mismaCaja(m.tipo, m0.tipo) && mismaCaja(m.nombre, m0.nombre) && mismaCaja(m.pert, m0.pert) && mismaCaja(m.boton, m0.boton);
+        if (!igual) { estable = false; detalle.push([tipo, m.tipo, m.nombre, m.pert, m.boton]); }
+        ok(m.cabe.pert.necesita <= m.cabe.pert.libre, `${T}: ${tipo}: el texto de «Pertenece» cabe sin cortarse (${m.cabe.pert.necesita} de ${m.cabe.pert.libre} px)`, m.cabe);
+        ok(m.pert.vis && m.pert.dis === !conPadre,
+          `${T}: ${tipo} → «Pertenece» ${conPadre ? 'habilitado' : 'DESHABILITADO pero a la vista'}`, m.pert);
+        if (rotulo) ok(m.rotPert === rotulo, `${T}:    y el rótulo dice «${rotulo}»`, m.rotPert);
+        if (tipo === 'Barrio') ok(m.opcionesPert.includes('Comuna Norte'), `${T}:    con las comunas de la campaña`, m.opcionesPert);
+        if (tipo === 'Vereda') ok(m.opcionesPert.includes('Corregimiento Sur'), `${T}:    con los corregimientos de la campaña`, m.opcionesPert);
+        if (ancho === 1600 && tipo === 'Comuna') await foto('158-agregar-una-fila-comuna-pertenece-deshabilitado');
+        if (ancho === 1600 && tipo === 'Barrio') await foto('158-agregar-una-fila-barrio-pertenece-habilitado');
+      }
+      ok(estable, `${T}: la fila NO salta al cambiar de tipo (mismas cajas en los cuatro)`, detalle);
+      await teclear('tg-cat-tipo', '');
+    }
+
+    /* Por debajo de 900 px vuelve a una columna. */
+    await poner(800, 900);
+    const m800 = await medirFila();
+    ok(m800.nombre.y >= m800.tipo.y + m800.tipo.h && m800.pert.y >= m800.nombre.y + m800.nombre.h,
+      '800 px: vuelve a UNA columna (Tipo, luego Nombre, luego Pertenece)', [m800.tipo, m800.nombre, m800.pert]);
+    ok(m800.tipo.w === m800.nombre.w && m800.nombre.w === m800.pert.w && !m800.desborda, '800 px: los tres a todo el ancho y sin desbordar', [m800.tipo.w, m800.nombre.w, m800.pert.w]);
+    await foto('158-agregar-una-fila-800px-una-columna');
+    const b800 = await medirBotones();
+    const t800 = [b800['tg-cat-agregar'], b800['tg-exportar'], b800['tg-label-importar']];
+    ok(t800.every((b) => b.h === 38 && b.w === t800[0].w) && t800[2].y > t800[0].y, '800 px: bajan a dos líneas, con el mismo alto y ancho', t800.map((b) => [b.x, b.y, b.w, b.h]));
+    ok(!b800.desborda, '800 px: los botones no desbordan');
+    await ev(`document.getElementById('tg-barra').scrollIntoView({ block: 'center' })`);
+    await espera(150);
+    await foto('158-botones-catalogo-800px');
+    await poner(901, 800);
+    const m901 = await medirFila();
+    ok(Math.abs(m901.tipo.y - m901.nombre.y) <= 1 && Math.abs(m901.nombre.y - m901.pert.y) <= 1, '901 px: todavía en una fila (el corte es en 900)', [m901.tipo.y, m901.nombre.y, m901.pert.y]);
+    const b901 = await medirBotones();
+    const t901 = [b901['tg-cat-agregar'], b901['tg-exportar'], b901['tg-label-importar']];
+    ok(t901.every((b) => Math.abs(b.y - t901[0].y) <= 1) && !b901.desborda, '901 px: los tres botones todavía en una línea', t901.map((b) => [b.x, b.y, b.w]));
+    await cmd('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    await espera(250);
+
+    /* Lo que viaja a Territorios: el Pertenece solo si el campo está habilitado. */
+    const cuerposAntes = falso.visto.cuerpos.length;
+    await teclear('tg-cat-tipo', 'Barrio'); await espera(200);
+    await teclear('tg-cat-pertenece', 'Comuna Norte');
+    await teclear('tg-cat-nombre', 'Barrio de la fila 158');
+    await clic('#tg-cat-agregar');
+    ok(await esperar(`document.getElementById('tg-ok').classList.contains('visible')`, 15000), 'agregar un barrio con comuna responde');
+    const cBarrio = falso.visto.cuerpos[cuerposAntes];
+    ok(cBarrio && cBarrio.Pertenece === 'Comuna Norte' && cBarrio.Tipo === 'Barrio', 'a Territorios le llegó el barrio CON su comuna', cBarrio);
+    await teclear('tg-cat-tipo', 'Comuna'); await espera(200);
+    await teclear('tg-cat-nombre', 'Comuna de la fila 158');
+    await clic('#tg-cat-agregar');
+    ok(await esperar("(document.getElementById('tg-ok').textContent || '').includes('Entró')", 15000), 'agregar una comuna responde');
+    const cComuna = falso.visto.cuerpos[cuerposAntes + 1];
+    ok(cComuna && cComuna.Tipo === 'Comuna' && !cComuna.Pertenece, 'a Territorios le llegó la comuna SIN Pertenece (campo deshabilitado)', cComuna);
+    await recoger('K2');
+    /* Se reabre la ficha: las secciones siguientes parten de una pantalla limpia. */
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'la ficha se reabre limpia');
+
+    /* ============================= B2 EN EL DÍA D: las barras que tienen el mismo par de Excel */
+    console.log('\n[K3. Orden 158, B2: el mismo par de Excel en Configuración → Día D]');
+    const medirDiaD = (selectores) => ev(`(() => {
+      const out = {};
+      for (const [nombre, sel] of ${JSON.stringify(selectores)}) {
+        const e = document.querySelector(sel); if (!e) { out[nombre] = null; continue; }
+        const c = getComputedStyle(e), b = e.getBoundingClientRect();
+        out[nombre] = { vis: c.display !== 'none' && b.width > 0, x: Math.round(b.left * 10) / 10, y: Math.round(b.top * 10) / 10, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10,
+          fs: c.fontSize, fw: c.fontWeight, rad: c.borderTopLeftRadius, bg: c.backgroundColor, bd: c.borderTopColor, col: c.color, txt: e.textContent.replace(/\\s+/g, ' ').trim() };
+      }
+      out.desborda = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+      return out; })()`);
+    const SEL_PUESTOS = [['exportar', '.barra-acciones-diad a.cfg-btn-excel'], ['importar', '.barra-acciones-diad label.cfg-btn-excel'], ['agregar', '#btn-nuevo-puesto']];
+    const SEL_CAND = [['exportar', '.acciones-bloque a.cfg-btn-excel'], ['importar', '.acciones-bloque button.cfg-btn-excel'], ['agregar', '.acciones-bloque button.cfg-btn-amarillo']];
+    const pasarEncima = async (sel) => {
+      const c = await ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.scrollIntoView({ block: 'center' }); const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+      await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: c.x, y: c.y });
+      await espera(450);
+      return ev(`getComputedStyle(document.querySelector(${JSON.stringify(sel)})).backgroundColor`);
+    };
+    const revisarBarra = async (T, selectores, blanco, selExportar) => {
+      const m = await medirDiaD(selectores);
+      const tres = [m.exportar, m.importar, m.agregar];
+      ok(tres.every((b) => b && b.vis), `${T}: se ven los tres botones`, tres);
+      if (!tres.every((b) => b && b.vis)) return;
+      ok(tres.every((b) => Math.abs(b.y - tres[0].y) <= 1), `${T}: en una línea`, tres.map((b) => [b.x, b.y]));
+      ok(tres.every((b) => b.h === 38 && b.fs === '13px' && b.fw === '600' && b.rad === '8px'), `${T}: 38 px de alto, letra de 13 px/600, radio de 8 px`, tres.map((b) => [b.h, b.fs, b.fw, b.rad]));
+      ok(Math.abs(m.exportar.w - m.importar.w) <= 1, `${T}: el par de Excel del mismo ancho (${m.exportar.w} / ${m.importar.w} px)`, [m.exportar.w, m.importar.w]);
+      ok(m.agregar.bg === 'rgb(255, 195, 0)', `${T}: agregar amarillo #FFC300`, m.agregar.bg);
+      const fondoReposo = blanco ? 'rgba(25, 135, 84, 0.2)' : 'rgb(212, 237, 226)';
+      ok([m.exportar, m.importar].every((b) => b.bg === fondoReposo && b.bd === 'rgb(25, 135, 84)' && b.col === 'rgb(15, 81, 50)'),
+        `${T}: Excel en verde (${blanco ? '20 % translúcido, sobre blanco' : 'su equivalente opaco sobre el azul de la barra'}), borde #198754, letra #0f5132`, [m.exportar, m.importar]);
+      const h = await pasarEncima(selExportar);
+      ok(h === (blanco ? 'rgba(25, 135, 84, 0.3)' : 'rgb(186, 219, 204)'), `${T}: al pasar el mouse, verde al 30 %`, h);
+      await cmd('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+      ok(!m.desborda, `${T}: sin desbordar`);
+    };
+    for (const [ancho, alto] of [[1600, 900], [1366, 768]]) {
+      ok(await abrir('/configuracion.html#diad', 1, "!!document.getElementById('btn-nuevo-puesto') && document.getElementById('btn-nuevo-puesto').offsetParent !== null"), `Día D abre (${ancho}×${alto})`);
+      await cmd('Emulation.setDeviceMetricsOverride', { width: ancho, height: alto, deviceScaleFactor: 1, mobile: false });
+      await espera(350);
+      await ev(`document.querySelector('.barra-acciones-diad').scrollIntoView({ block: 'center' })`);
+      await revisarBarra(`Día D · puestos ${ancho}×${alto}`, SEL_PUESTOS, false, '.barra-acciones-diad a.cfg-btn-excel');
+      await ev(`document.querySelector('.barra-acciones-diad').scrollIntoView({ block: 'center' })`);
+      await espera(150);
+      await foto(`158-botones-dia-d-puestos-${ancho}x${alto}`);
+      await ev(`cambiarSubPestanaDiaD('candidatos')`);
+      ok(await esperar("!!document.querySelector('.acciones-bloque a.cfg-btn-excel')", 15000), `Día D · candidatos pinta sus bloques (${ancho}×${alto})`);
+      await espera(300);
+      await revisarBarra(`Día D · candidatos ${ancho}×${alto}`, SEL_CAND, true, '.acciones-bloque a.cfg-btn-excel');
+      await ev(`document.querySelector('.cabecera-bloque-e14').scrollIntoView({ block: 'center' })`);
+      await espera(150);
+      await foto(`158-botones-dia-d-candidatos-${ancho}x${alto}`);
+      await recoger(`K3 ${ancho}`);
+    }
+    /* Las secciones siguientes (L, M, N…) siguen en la ficha, en modo catálogo y a 1600×900. */
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se vuelve a la ficha para las secciones que siguen');
 
     console.log('\n[L. La plantilla trae los nombres REALES del municipio]');
     const plantillaCat = await pedir(base, '/api/territorial/territorios/exportar-excel?plantilla=1', 2);

@@ -9,7 +9,8 @@
  *   Con ellas se fue la protección del borrado: antes MySQL rechazaba borrar un
  *   territorio con gente asignada; ahora lo borraría, y `estructura`,
  *   `votantes`, `usuarios`, `eventos` y `finanzas_movimientos` quedarían con un
- *   `territorio_id` que no apunta a nada. La auto-FK `padre_id` es
+ *   `territorio_id` que no apunta a nada. Y no eran cinco ni seis: una base de
+ *   campaña guarda un id de territorio en CATORCE columnas (COLUMNAS_CON_TERRITORIO). La auto-FK `padre_id` es
  *   ON DELETE SET NULL, o sea que tampoco protege a los hijos: los deja
  *   huérfanos. Todo eso se comprueba aquí, antes de escribir.
  *
@@ -41,15 +42,52 @@ const PADRES_PERMITIDOS = {
 const MAX_NOMBRE = 120;   // territorios.nombre es VARCHAR(120)
 
 /**
- * Las tablas que guardan un `territorio_id` local: las cinco de siempre más
- * `estructura_territorios`, la lista de territorios de cada persona de la
- * estructura (ver lib/territoriosPersona.js). Sin ella, borrar un territorio que
- * una persona tiene como SEGUNDO o tercero se permitiría en silencio.
+ * LAS CATORCE COLUMNAS que guardan un id de la tabla local `territorios`, medidas
+ * con information_schema contra una base de campaña (y contra la Base) — no la
+ * lista que la aplicación llevaba escrita, que tenía seis. Las ocho que faltaban
+ * dejaban borrar un territorio con solicitudes, tareas, puerta a puerta o
+ * encuestas colgando, o que alguien tenía como residencia, y lo único que se veía
+ * después era un barrio en blanco.
+ *
+ * `clave` es el nombre con que cada una sale en `referencias` de la respuesta;
+ * `etiqueta` es como se dice en el mensaje («12 votantes y 3 solicitudes»).
+ *
+ *   · Una tabla puede NO existir (módulo apagado, instalación vieja: las
+ *     encuestas internas ya no se crean) y una columna puede NO existir
+ *     (`usuarios.comuna_residencia_id` y `territorio_residencia_id` no las crea
+ *     el repositorio: están en las campañas por una migración externa). Cualquiera
+ *     de las dos cuenta 0 — ver contarFilas().
+ *   · `estructura_territorios` cuenta solo las filas que NO son la principal
+ *     (CONDICION_EXTRA).
+ *   · Si mañana aparece una columna nueva con un id de territorio, entra aquí; y
+ *     scripts/territorios-a-catalogo.js tiene su propia copia de la lista.
+ *
+ * NO entra `campana_ambito.ctc_territorio_id`: guarda un id del CATÁLOGO
+ * (territoriosdb), no de `territorios`, y solo existe donde `territorios` es una
+ * vista, donde no se borra. Tampoco `territorios.padre_id`, que ya cuentan los hijos.
  */
-const TABLAS_CON_TERRITORIO = ['usuarios', 'estructura', 'votantes', 'eventos', 'finanzas_movimientos', 'estructura_territorios'];
+const COLUMNAS_CON_TERRITORIO = [
+  { clave: 'usuarios',                 tabla: 'usuarios',                 columna: 'territorio_id',           etiqueta: 'usuarios' },
+  { clave: 'estructura',               tabla: 'estructura',               columna: 'territorio_id',           etiqueta: 'personas de la estructura' },
+  { clave: 'votantes',                 tabla: 'votantes',                 columna: 'territorio_id',           etiqueta: 'votantes' },
+  { clave: 'eventos',                  tabla: 'eventos',                  columna: 'territorio_id',           etiqueta: 'eventos' },
+  { clave: 'finanzas_movimientos',     tabla: 'finanzas_movimientos',     columna: 'territorio_id',           etiqueta: 'movimientos de finanzas' },
+  { clave: 'estructura_territorios',   tabla: 'estructura_territorios',   columna: 'territorio_id',           etiqueta: 'territorios adicionales de personas de la estructura' },
+  { clave: 'encuesta_cuotas',          tabla: 'encuesta_cuotas',          columna: 'territorio_id',           etiqueta: 'cuotas de encuestas' },
+  { clave: 'encuesta_respuestas',      tabla: 'encuesta_respuestas',      columna: 'territorio_id',           etiqueta: 'respuestas de encuestas' },
+  { clave: 'puerta_listas',            tabla: 'puerta_listas',            columna: 'territorio_id',           etiqueta: 'listas de Puerta a puerta' },
+  { clave: 'puerta_visitas',           tabla: 'puerta_visitas',           columna: 'territorio_id',           etiqueta: 'visitas de Puerta a puerta' },
+  { clave: 'solicitudes',              tabla: 'solicitudes',              columna: 'territorio_id',           etiqueta: 'solicitudes' },
+  { clave: 'tareas',                   tabla: 'tareas',                   columna: 'territorio_id',           etiqueta: 'tareas' },
+  { clave: 'usuarios.comuna_residencia_id',     tabla: 'usuarios',        columna: 'comuna_residencia_id',    etiqueta: 'usuarios (como comuna de residencia)' },
+  { clave: 'usuarios.territorio_residencia_id', tabla: 'usuarios',        columna: 'territorio_residencia_id', etiqueta: 'usuarios (como territorio de residencia)' }
+];
+
+/** Las tablas distintas de la lista anterior (compatibilidad: así se llamaba antes). */
+const TABLAS_CON_TERRITORIO = [...new Set(COLUMNAS_CON_TERRITORIO.map(c => c.tabla))];
 
 /**
- * Qué filas de cada tabla cuentan. En la lista de territorios solo los que NO
+ * Qué filas de cada columna cuentan. En la lista de territorios solo los que NO
  * son el principal: el principal de cada persona ya se cuenta en `estructura`, y
  * contarlo otra vez diría «3 personas y 3 territorios de personas» de las mismas
  * tres personas. Con el invariante intacto no se pierde nada.
@@ -57,9 +95,11 @@ const TABLAS_CON_TERRITORIO = ['usuarios', 'estructura', 'votantes', 'eventos', 
 const CONDICION_EXTRA = { estructura_territorios: 'es_principal = 0' };
 
 /**
- * Cuenta las filas de una tabla que cumplen `condicion`. La lista de
- * territorios puede no existir todavía (el código llegó antes que `init-db`):
- * ahí vale 0 en vez de romper el borrado de un territorio.
+ * Cuenta las filas de una tabla que cumplen `condicion`. Una tabla o una columna
+ * que no existe en esta campaña (módulo apagado, instalación vieja) no puede
+ * tener referencias: vale 0 y el borrado sigue, en vez de romperse. Es seguro
+ * porque lo que no existe no puede apuntar a ningún territorio. Cualquier OTRO
+ * error sí se propaga: un fallo de verdad no se puede leer como «sin uso».
  */
 async function contarFilas(ejecutor, tabla, condicion, params) {
   const extra = CONDICION_EXTRA[tabla] ? ` AND ${CONDICION_EXTRA[tabla]}` : '';
@@ -67,7 +107,7 @@ async function contarFilas(ejecutor, tabla, condicion, params) {
     const [[{ n }]] = await ejecutor.query(`SELECT COUNT(*) AS n FROM ${tabla} WHERE ${condicion}${extra}`, params);
     return Number(n);
   } catch (err) {
-    if (tabla === 'estructura_territorios' && err.code === 'ER_NO_SUCH_TABLE') return 0;
+    if (err.code === 'ER_NO_SUCH_TABLE' || err.code === 'ER_BAD_FIELD_ERROR') return 0;
     throw err;
   }
 }
@@ -183,16 +223,17 @@ async function buscarDuplicado(ejecutor, tipo, nombre, padreId, excluirId = null
 }
 
 /**
- * Qué cuelga de estos territorios: hijos directos y filas que los usan como
- * `territorio_id` en las tablas de TABLAS_CON_TERRITORIO. `ids` es un arreglo no vacío.
+ * Qué cuelga de estos territorios: hijos directos y filas que los usan en
+ * cualquiera de las COLUMNAS_CON_TERRITORIO. `ids` es un arreglo no vacío.
+ * `porTabla` lleva una entrada por columna (la `clave` de la lista).
  */
 async function referenciasDe(ejecutor, ids) {
   const marcas = ids.map(() => '?').join(',');
   const porTabla = {};
   let total = 0;
-  for (const tabla of TABLAS_CON_TERRITORIO) {
-    const n = await contarFilas(ejecutor, tabla, `territorio_id IN (${marcas})`, ids);
-    porTabla[tabla] = n;
+  for (const c of COLUMNAS_CON_TERRITORIO) {
+    const n = await contarFilas(ejecutor, c.tabla, `${c.columna} IN (${marcas})`, ids);
+    porTabla[c.clave] = n;
     total += n;
   }
   const [[{ h }]] = await ejecutor.query(
@@ -200,23 +241,19 @@ async function referenciasDe(ejecutor, ids) {
   return { porTabla, total, hijos: Number(h) };
 }
 
-/** Lo mismo para TODOS los territorios: cuántas filas de cada tabla usan alguno. */
+/** Lo mismo para TODOS los territorios: cuántas filas de cada columna usan alguno. */
 async function referenciasGlobales(ejecutor) {
   const porTabla = {};
   let total = 0;
-  for (const tabla of TABLAS_CON_TERRITORIO) {
-    const n = await contarFilas(ejecutor, tabla, 'territorio_id IS NOT NULL', []);
-    porTabla[tabla] = n;
+  for (const c of COLUMNAS_CON_TERRITORIO) {
+    const n = await contarFilas(ejecutor, c.tabla, `${c.columna} IS NOT NULL`, []);
+    porTabla[c.clave] = n;
     total += n;
   }
   return { porTabla, total, hijos: 0 };
 }
 
-const ETIQUETAS_TABLA = {
-  usuarios: 'usuarios', estructura: 'personas de la estructura', votantes: 'votantes',
-  eventos: 'eventos', finanzas_movimientos: 'movimientos de finanzas',
-  estructura_territorios: 'territorios adicionales de personas de la estructura'
-};
+const ETIQUETAS_TABLA = Object.fromEntries(COLUMNAS_CON_TERRITORIO.map(c => [c.clave, c.etiqueta]));
 
 /** «12 votantes y 3 eventos», solo con lo que no es cero. */
 function describirReferencias(refs) {
@@ -228,7 +265,7 @@ function describirReferencias(refs) {
 }
 
 module.exports = {
-  TIPOS, PADRES_PERMITIDOS, MAX_NOMBRE, TABLAS_CON_TERRITORIO,
+  TIPOS, PADRES_PERMITIDOS, MAX_NOMBRE, COLUMNAS_CON_TERRITORIO, TABLAS_CON_TERRITORIO,
   limpiarNombre, abreviar, validarNombre, validarTipo,
   cargarTerritorio, municipioDe, validarPadre, buscarDuplicado,
   referenciasDe, referenciasGlobales, describirReferencias

@@ -124,9 +124,6 @@
           '<label for="' + p + '-nombre" id="' + p + '-label-nombre">Nombre de la zona</label>' +
           '<input id="' + p + '-nombre">' +
         '</div>' +
-        '<div class="tg-acciones-form">' +
-          '<button type="button" class="btn-primario" id="' + p + '-agregar">Agregar</button>' +
-        '</div>' +
       '</div>' +
 
       /* EL FORMULARIO DE MODO CATÁLOGO (orden 152). Es otro bloque y no el de
@@ -138,7 +135,11 @@
       '<div id="' + p + '-form-catalogo" style="display:none;">' +
         '<div class="dc-sub">Agregar uno</div>' +
         '<div class="tg-ambito" id="' + p + '-ambito"></div>' +
-        '<div class="dc-g2">' +
+        /* TRES CAMPOS EN UNA FILA (orden 158): Tipo, Nombre y Pertenece. El
+           «Pertenece» NO desaparece cuando el tipo no tiene padre (Comuna,
+           Corregimiento): queda deshabilitado, para que la fila no salte de
+           alto ni de ancho al cambiar el tipo. */
+        '<div class="tg-fila-agregar" id="' + p + '-cat-fila">' +
           '<div class="campo">' +
             '<label for="' + p + '-cat-tipo">Tipo</label>' +
             '<select id="' + p + '-cat-tipo" data-sin-ordenar>' +
@@ -149,28 +150,36 @@
               '<option value="Vereda">Vereda</option>' +
             '</select>' +
           '</div>' +
+          '<div class="campo">' +
+            '<label for="' + p + '-cat-nombre">Nombre</label>' +
+            '<input id="' + p + '-cat-nombre" autocomplete="off">' +
+          '</div>' +
           '<div class="campo" id="' + p + '-cat-campo-pertenece">' +
             '<label for="' + p + '-cat-pertenece" id="' + p + '-cat-label-pertenece">Pertenece a</label>' +
-            '<select id="' + p + '-cat-pertenece"><option value="">Sin especificar</option></select>' +
+            '<select id="' + p + '-cat-pertenece" disabled><option value="">Elige un tipo</option></select>' +
           '</div>' +
-        '</div>' +
-        '<div class="campo">' +
-          '<label for="' + p + '-cat-nombre">Nombre</label>' +
-          '<input id="' + p + '-cat-nombre" autocomplete="off">' +
-        '</div>' +
-        '<div class="tg-acciones-form">' +
-          '<button type="button" class="btn-primario" id="' + p + '-cat-agregar">Enviar a Territorios</button>' +
         '</div>' +
       '</div>' +
 
-      '<div class="tg-barra" id="' + p + '-barra">' +
-        '<a class="btn-secundario btn-sm btn-excel-app" id="' + p + '-exportar" ' +
-           'href="/api/territorial/territorios/exportar-excel" target="_blank" rel="noopener">⬇ Exportar a Excel</a>' +
-        '<label class="btn-secundario btn-sm btn-excel-app" id="' + p + '-label-importar" style="cursor:pointer; margin:0;">' +
-          '⬆ Importar desde Excel' +
-          '<input type="file" id="' + p + '-importar" accept=".xlsx,.xls" style="display:none;">' +
-        '</label>' +
-        '<button type="button" class="btn-peligro btn-sm" id="' + p + '-eliminar-todos">🗑 Eliminar todos</button>' +
+      /* LOS BOTONES DE LA FICHA, EN UNA SOLA LÍNEA (orden 158, B2). El de agregar
+         (uno por modo: «Agregar» en la tabla local, «Enviar a Territorios» en el
+         catálogo) vivía dentro de cada formulario y el par de Excel en otra barra
+         más abajo; ahora comparten fila. Los tres del mismo alto, ancho, letra y
+         radio (rejilla de tres columnas iguales: el ancho lo reparte la rejilla, no
+         el texto). Cuál de los dos de agregar se ve lo decide aplicarModo(). El
+         «Eliminar todos» va aparte, a la derecha: es otra clase de acción. */
+      '<div class="tg-botones" id="' + p + '-barra">' +
+        '<div class="tg-tres">' +
+          '<button type="button" class="cfg-btn cfg-btn-amarillo" id="' + p + '-agregar">Agregar</button>' +
+          '<button type="button" class="cfg-btn cfg-btn-amarillo" id="' + p + '-cat-agregar" style="display:none;">Enviar a Territorios</button>' +
+          '<a class="cfg-btn cfg-btn-excel" id="' + p + '-exportar" ' +
+             'href="/api/territorial/territorios/exportar-excel" target="_blank" rel="noopener">⬇ Exportar a Excel</a>' +
+          '<label class="cfg-btn cfg-btn-excel" id="' + p + '-label-importar">' +
+            '⬆ Importar desde Excel' +
+            '<input type="file" id="' + p + '-importar" accept=".xlsx,.xls" style="display:none;">' +
+          '</label>' +
+        '</div>' +
+        '<button type="button" class="cfg-btn btn-peligro" id="' + p + '-eliminar-todos">🗑 Eliminar todos</button>' +
       '</div>' +
       '<div class="tg-resultado" id="' + p + '-resultado" style="display:none;"></div>' +
 
@@ -295,6 +304,8 @@
       var subeAlCatalogo = !editable && mando && conectado;
 
       mostrar('form', puedeEscribir);
+      mostrar('agregar', puedeEscribir);              // orden 158: el botón ya no vive dentro del formulario
+      mostrar('cat-agregar', subeAlCatalogo);
       mostrar('eliminar-todos', puedeEscribir);
       mostrar('form-catalogo', subeAlCatalogo);
       mostrar('label-importar', puedeEscribir || subeAlCatalogo);
@@ -550,7 +561,9 @@
     /**
      * El «Pertenece a» del formulario de catálogo: comunas para un barrio,
      * corregimientos para una vereda. Para comuna y corregimiento no se
-     * pregunta — cuelgan del municipio.
+     * pregunta — cuelgan del municipio — y el campo QUEDA A LA VISTA pero
+     * deshabilitado (orden 158): si desapareciera, la fila de tres campos
+     * saltaría cada vez que se cambia el tipo.
      *
      * Para una vereda, «Sin corregimiento» es una opción legítima y no un
      * descuido: en el catálogo la inmensa mayoría de las veredas cuelgan
@@ -558,21 +571,21 @@
      */
     function catalogoCamposPadre() {
       var tipo = el('cat-tipo') ? el('cat-tipo').value : '';
-      var campo = el('cat-campo-pertenece');
       var sel = el('cat-pertenece');
-      if (!campo || !sel) return;
+      var rotulo = el('cat-label-pertenece');
+      if (!sel || !rotulo) return;
       if (tipo !== 'Barrio' && tipo !== 'Vereda') {
-        campo.style.display = 'none';
-        sel.innerHTML = '<option value=""></option>';
+        sel.disabled = true;
+        sel.innerHTML = '<option value="">' + (tipo ? 'No aplica' : 'Elige un tipo') + '</option>';
+        rotulo.textContent = 'Pertenece a';
         return;
       }
-      campo.style.display = '';
+      sel.disabled = false;
       var tipoPadre = tipo === 'Barrio' ? 'comuna' : 'corregimiento';
-      el('cat-label-pertenece').textContent = tipo === 'Barrio'
-        ? 'Comuna a la que pertenece' : 'Corregimiento al que pertenece';
+      rotulo.textContent = tipo === 'Barrio' ? 'Pertenece a la comuna' : 'Pertenece al corregimiento';
       var muniId = ambito ? ambito.municipioId : null;
       var padres = lista.filter(function (t) { return t.tipo === tipoPadre && (!muniId || t.padre_id === muniId); });
-      sel.innerHTML = '<option value="">' + (tipo === 'Barrio' ? 'Sin comuna' : 'Sin corregimiento (cuelga del municipio)') + '</option>'
+      sel.innerHTML = '<option value="">' + (tipo === 'Barrio' ? 'Sin comuna' : 'Sin corregimiento') + '</option>'
         + padres.map(function (x) { return '<option value="' + esc(x.nombre) + '">' + esc(lugar(x.nombre)) + '</option>'; }).join('');
     }
 
@@ -703,10 +716,8 @@
       var nombre = el('cat-nombre').value.trim();
       if (!tipo || !nombre) return decir('error', 'Elija el tipo y escriba el nombre.');
       var cuerpo = { tipo: tipo, nombre: nombre };
-      var campoPadre = el('cat-campo-pertenece');
-      if (campoPadre && campoPadre.style.display !== 'none' && el('cat-pertenece').value) {
-        cuerpo.pertenece = el('cat-pertenece').value;
-      }
+      var padre = el('cat-pertenece');
+      if (padre && !padre.disabled && padre.value) cuerpo.pertenece = padre.value;
       if (ambito && ambito.varios) cuerpo.municipio = ambito.municipio;
       try {
         var r = await api('/territorial/territorios/catalogo/agregar', { method: 'POST', body: cuerpo });

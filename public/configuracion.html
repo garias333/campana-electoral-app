@@ -576,15 +576,15 @@
           <span class="chip-ambito" id="chip-ambito-puestos" style="display:none;"></span>
         </div>
         <div class="bad-acc">
-          <a class="btn-secundario btn-sm btn-excel-app sin-importar-exportar" data-ie="configuracion" href="/api/dia-d/config/puestos-votacion/exportar-excel" target="_blank">⬇ Exportar a Excel</a>
-          <label class="btn-secundario btn-sm btn-excel-app sin-importar-exportar" data-ie="configuracion"
+          <a class="cfg-btn cfg-btn-excel sin-importar-exportar" data-ie="configuracion" href="/api/dia-d/config/puestos-votacion/exportar-excel" target="_blank">⬇ Exportar a Excel</a>
+          <label class="cfg-btn cfg-btn-excel sin-importar-exportar" data-ie="configuracion"
                  title="Para actualizar puestos ya existentes: exporta, edita en Excel SIN borrar la columna ID, y vuelve a importar ese mismo archivo. Si borras el ID de una fila (o la dejas vacía), esa fila crea un puesto nuevo.">
             ⬆ Importar desde Excel
             <input type="file" id="input-importar-puestos" accept=".xlsx,.xls" style="display:none;">
           </label>
-          <button type="button" class="btn-secundario btn-sm sin-importar-exportar" data-ie="configuracion" id="btn-mostrar-traer"
+          <button type="button" class="btn-secundario btn-sm cfg-btn sin-importar-exportar" data-ie="configuracion" id="btn-mostrar-traer"
                   style="display:none;">📥 Traer del catálogo</button>
-          <button type="button" class="btn-acento btn-sm" id="btn-nuevo-puesto">+ Agregar puesto</button>
+          <button type="button" class="cfg-btn cfg-btn-amarillo" id="btn-nuevo-puesto">+ Agregar puesto</button>
         </div>
       </div>
 
@@ -3394,12 +3394,12 @@ async function cargarCandidatos() {
       </label>`;
 
     const acciones = `
-      <a class="btn-secundario btn-sm btn-excel-app ${claseIE('configuracion')}" data-ie="configuracion" target="_blank"
+      <a class="cfg-btn cfg-btn-excel ${claseIE('configuracion')}" data-ie="configuracion" target="_blank"
          href="/api/dia-d/config/candidatos/exportar-excel?grupo=${grupo}">&#8681; Exportar</a>
-      <button type="button" class="btn-secundario btn-sm btn-excel-app ${claseIE('configuracion')}" data-ie="configuracion"
+      <button type="button" class="cfg-btn cfg-btn-excel ${claseIE('configuracion')}" data-ie="configuracion"
               onclick="importarBloque('${grupo}')"
               title="Exporta, edita en Excel SIN borrar la columna ID, y vuelve a importar ese mismo archivo. Si borras el ID de una fila, esa fila crea un registro nuevo.">&#8679; Importar</button>
-      <button type="button" class="btn-acento btn-sm" onclick="abrirCreacionCandidato('${grupo}')">+ Agregar ${b.singular}</button>`;
+      <button type="button" class="cfg-btn cfg-btn-amarillo" onclick="abrirCreacionCandidato('${grupo}')">+ Agregar ${b.singular}</button>`;
 
     const cuerpo = filas.length
       ? `<div class="tabla-contenedor"><table class="tabla-alineada">
