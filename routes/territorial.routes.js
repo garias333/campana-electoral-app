@@ -1358,6 +1358,22 @@ router.post('/territorios/catalogo/:id/corregir-nombre', soloMandoTerritorios, s
 const DIAS_RECHAZO_VISIBLE = 30;
 
 /**
+ * De estas solicitudes (ids en Territorios), las que ESTA campaña ya descartó con «Quitar aviso» (orden 168). Si la tabla todavía no existe
+ * (código nuevo, `init-db` sin correr), no hay ninguna descartada: la lista sale completa, sin error.
+ */
+async function solicitudesQuitadas(ids) {
+  const limpios = ids.map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  if (!limpios.length) return new Set();
+  try {
+    const [filas] = await pool.query('SELECT solicitud_id FROM territorios_solicitudes_descartadas WHERE solicitud_id IN (?)', [limpios]);
+    return new Set(filas.map((f) => Number(f.solicitud_id)));
+  } catch (err) {
+    if (err.code !== 'ER_NO_SUCH_TABLE') console.error('[territorios] solicitudes descartadas:', err.code || err.message);
+    return new Set();
+  }
+}
+
+/**
  * El motivo con que Territorios rechazó una solicitud al aprobarla, dicho en español. Los códigos que se conocen (orden 164: datos propios,
  * fusionados) se traducen; cualquier otro texto se deja tal cual, que ya viene escrito por una persona o por Territorios.
  */
@@ -1395,14 +1411,16 @@ router.get('/territorios/catalogo/solicitudes', soloMandoTerritorios, soloCatalo
       if (pagina * LIMITE >= total || !r.cuerpo.solicitudes.length) break;
     }
 
-    /* Las eliminaciones que Territorios rechazó al aprobar (el duplicado o el territorio tenía datos propios, había fusionados, hijos con el
-       mismo nombre…): de los DOS tipos —«eliminar_duplicado» y «eliminar»—, una por territorio, la más reciente, y solo las de los últimos días.
-       Son dos consultas (`?tipo=` admite un solo valor). Si fallan, no se pierden las pendientes. */
+    /* Las solicitudes que Territorios RECHAZÓ (al aprobar: el territorio tenía datos propios, había fusionados, hijos con el mismo nombre…, o
+       una persona la rechazó): de los TRES tipos —«cambio_nombre», «eliminar_duplicado» y «eliminar»—, una por territorio (la más reciente) y solo las de
+       los últimos días. Son tres consultas (`?tipo=` admite un solo valor). Después se quita la que la campaña ya descartó con «Quitar aviso»
+       (orden 168): se elige PRIMERO la más reciente y se descarta DESPUÉS, para que quitar el aviso no deje ver otro más viejo del mismo territorio.
+       Si las consultas fallan, no se pierden las pendientes. */
     const rechazadas = [];
     try {
       const limiteMs = Date.now() - DIAS_RECHAZO_VISIBLE * 24 * 3600 * 1000;
       const porTerritorio = new Map();
-      for (const tipoSol of ['eliminar_duplicado', 'eliminar']) {
+      for (const tipoSol of ['cambio_nombre', 'eliminar_duplicado', 'eliminar']) {
         const r = await territoriosApi.llamar('/solicitudes', undefined,
           { metodo: 'GET', consulta: { estado: 'rechazada', tipo: tipoSol, limite: 100, pagina: 1 } });
         if (!(r.status === 200 && r.cuerpo && Array.isArray(r.cuerpo.solicitudes))) continue;
@@ -1414,9 +1432,13 @@ router.get('/territorios/catalogo/solicitudes', soloMandoTerritorios, soloCatalo
           if (!previa || cuando > previa.cuando) porTerritorio.set(sol.territorio_id, { cuando, sol });
         }
       }
-      for (const { sol } of porTerritorio.values()) {
+      const candidatas = [...porTerritorio.values()].map((x) => x.sol);
+      const quitadas = await solicitudesQuitadas(candidatas.map((x) => x.id));
+      for (const sol of candidatas) {
+        if (quitadas.has(Number(sol.id))) continue;
         rechazadas.push({
-          solicitud_id: sol.id, tipo: sol.tipo, territorio_id: sol.territorio_id, duplicado_de: duplicadoDe(sol), motivo_eliminar: sol.motivo_eliminar || null,
+          solicitud_id: sol.id, tipo: sol.tipo, territorio_id: sol.territorio_id, nombre_actual: sol.nombre_actual || null, nombre_nuevo: sol.nombre_nuevo || null,
+          duplicado_de: duplicadoDe(sol), motivo_eliminar: sol.motivo_eliminar || null, motivo: sol.motivo || null,
           motivo_rechazo: sol.motivo_rechazo || null, motivo_rechazo_texto: describirRechazo(sol.motivo_rechazo), resuelta_en: sol.resuelta_en || null
         });
       }
@@ -1496,6 +1518,70 @@ router.post('/territorios/catalogo/:id/eliminar-duplicado', soloMandoTerritorios
     return res.status(t.status).json(t.cuerpo);
   } catch (err) {
     return responderFalloApi(res, err);
+  }
+});
+
+/**
+ * ORDEN 168 — «QUITAR AVISO» DE UNA SOLICITUD RECHAZADA. La fila muestra «Corrección rechazada» / «Eliminación rechazada» mientras Territorios
+ * la tenga rechazada; quien administra puede quitarla de ESTA campaña. La solicitud SIGUE rechazada en Territorios: no se le dice nada, el
+ * descarte vive solo en `territorios_solicitudes_descartadas`.
+ *
+ * NO SE CONFÍA EN EL NAVEGADOR: antes de guardar nada se le pregunta a Territorios (`GET /solicitudes?estado=rechazada`, las de la llave de esta
+ * campaña) si esa solicitud existe y está rechazada. Si no, 409. Repetirlo no falla (200): quien da dos clics o recarga a medias no ve un error.
+ * El apunte de auditoría va en la misma transacción: si no se puede dejar constancia, no se quita.
+ */
+router.post('/territorios/catalogo/solicitudes/:solicitud_id/descartar', soloMandoTerritorios, soloCatalogoConectado, async (req, res) => {
+  const solicitudId = Number(req.params.solicitud_id);
+  if (!Number.isInteger(solicitudId) || solicitudId < 1) return res.status(400).json({ error: 'Identificador de solicitud no válido.' });
+  const usuarioId = req.session.usuario.id;
+
+  try {
+    const [[ya]] = await pool.query('SELECT id FROM territorios_solicitudes_descartadas WHERE solicitud_id = ?', [solicitudId]);
+    if (ya) return res.json({ ok: true, solicitud_id: solicitudId, yaDescartada: true });
+  } catch (err) {
+    if (err.code === 'ER_NO_SUCH_TABLE') return res.status(500).json({ error: 'Falta la tabla de avisos descartados: hay que correr la actualización de la base de datos (npm run init-db).' });
+    console.error('[territorios] descartar, leyendo la tabla:', err.code || err.message);
+    return res.status(500).json({ error: 'No se pudo quitar el aviso.' });
+  }
+
+  /* ¿Territorios dice que está rechazada? Se recorren las páginas de sus rechazadas hasta encontrarla. */
+  let sol = null;
+  try {
+    for (let pagina = 1; pagina <= 10 && !sol; pagina++) {
+      const r = await territoriosApi.llamar('/solicitudes', undefined, { metodo: 'GET', consulta: { estado: 'rechazada', limite: 500, pagina } });
+      if (r.status === 401) return responderDeTerritorios(res, r);
+      if (r.status !== 200 || !r.cuerpo || !Array.isArray(r.cuerpo.solicitudes)) {
+        const t = traducirErrorTerritorios(r.status, r.cuerpo);
+        return res.status(t.status >= 500 ? 502 : t.status).json({ error: 'Territorios no pudo confirmar que la solicitud esté rechazada. ' + t.cuerpo.error });
+      }
+      sol = r.cuerpo.solicitudes.find((x) => x && Number(x.id) === solicitudId && x.estado === 'rechazada') || null;
+      if (pagina * 500 >= (Number(r.cuerpo.total) || 0) || !r.cuerpo.solicitudes.length) break;
+    }
+  } catch (err) {
+    return responderFalloApi(res, err);
+  }
+  if (!sol) {
+    return res.status(409).json({ error: 'Esa solicitud no figura como rechazada en Territorios para esta campaña, así que no hay aviso de rechazo que quitar.', codigo: 'no_rechazada' });
+  }
+
+  let conexion;
+  try {
+    conexion = await pool.getConnection();
+    await conexion.beginTransaction();
+    await conexion.query(
+      'INSERT IGNORE INTO territorios_solicitudes_descartadas (solicitud_id, territorio_id, tipo, descartada_por) VALUES (?, ?, ?, ?)',
+      [solicitudId, Number(sol.territorio_id) || 0, String(sol.tipo || '').slice(0, 20), usuarioId]);
+    await registrarAuditoriaEn(
+      conexion, usuarioId, 'quitar_aviso_rechazo', 'territorios', Number(sol.territorio_id) || null,
+      `Quitó el aviso de la solicitud ${sol.tipo} #${solicitudId}, rechazada en Territorios (territorio ${sol.territorio_id}). La solicitud sigue rechazada allá.`, req.ip);
+    await conexion.commit();
+    return res.json({ ok: true, solicitud_id: solicitudId, territorio_id: sol.territorio_id, tipo: sol.tipo });
+  } catch (err) {
+    if (conexion) { try { await conexion.rollback(); } catch (_) { /* la conexión ya no sirve */ } }
+    console.error('[territorios] descartar:', err.code || err.message);
+    return res.status(500).json({ error: err.auditoria ? 'No se pudo dejar constancia del cambio. No se quitó el aviso.' : 'No se pudo quitar el aviso.' });
+  } finally {
+    if (conexion) conexion.release();
   }
 });
 

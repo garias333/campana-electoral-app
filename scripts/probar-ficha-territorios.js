@@ -40,6 +40,10 @@
 //       enviar y dicen cuáles hay que pasar a otro territorio; sin ellos: revisar → enviar → «Eliminación pendiente». Errores tiene_hijos y
 //       motivo_requerido con su texto; «Eliminación rechazada» de los dos tipos, con el motivo; y el AVISO AMARILLO «N registros usan territorios
 //       eliminados» (GET /eliminaciones) con enlace al detalle, sin mover ni borrar nada.
+//   K7 (Orden 168): «Quitar aviso» de una solicitud RECHAZADA (corrección, eliminación, duplicado): botón solo en las rechazadas, caja propia,
+//       la etiqueta se va sin recargar y SIGUE fuera al recargar; la solicitud sigue rechazada en Territorios (no se le manda nada); una pendiente
+//       no lleva botón; el servidor lo comprueba contra Territorios (409), niega a coordinador y líder (403) y repetir no falla (200); una
+//       solicitud NUEVA sobre el mismo territorio vuelve a mostrar su etiqueta; el aviso amarillo de eliminados baja a 0 sin reiniciar.
 //   Cero errores de consola en todas. Capturas en SALIDA.
 //
 // USO (base desechable ya inicializada con init-db; NO correr junto a otra prueba con Chromium):
@@ -1520,6 +1524,7 @@ function pedir(base, ruta, idUsuario) {
     await clic(`[data-tg-eliminar-cat="${idLibre}"]`);
     ok(await esperar("document.getElementById('tg-el-overlay').classList.contains('abierto')", 5000), 'abre la caja');
     await elegirPor('otro');
+    await esperar("!/Contando/.test(document.getElementById('tg-el-uso').textContent || '') && !document.getElementById('tg-el-revisar').disabled", 10000);
     await teclear('tg-el-motivo', 'TIENEHIJOS');
     await clic('#tg-el-revisar');
     ok(await esperar("document.getElementById('tg-el-error').classList.contains('visible')", 15000), 'tiene_hijos: sale el error');
@@ -1599,6 +1604,225 @@ function pedir(base, ruta, idUsuario) {
     await cmd('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     await espera(250);
     ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se vuelve a la ficha para las secciones que siguen (K6, otra vez)');
+
+    /* ============================= ORDEN 168: QUITAR EL AVISO DE UNA SOLICITUD RECHAZADA */
+    console.log('\n[K7. Orden 168: «Quitar aviso» de una solicitud rechazada]');
+    /* Cinco barrios, cada uno con lo suyo: una corrección rechazada con otra MÁS VIEJA del mismo territorio (para probar que quitar la reciente no
+       deja ver la vieja), una eliminación rechazada, una corrección pendiente (sin botón), otra que Territorios aprobará a media prueba (el 409)
+       y uno sin nada. */
+    const id168c = await mkBarrio('Barrio Corregido 168');
+    const id168e = await mkBarrio('Barrio Eliminar 168');
+    const id168p = await mkBarrio('Barrio Pendiente 168');
+    const id168x = await mkBarrio('Barrio Cambia 168');
+    const rechaz = (id, tipo, terr, nombre, extra) => falso.visto.solicitudes.push({ ...solicitudBase, id, tipo, estado: 'rechazada', territorio_id: terr, nombre_actual: nombre, nombre_nuevo: null, nombre_final: null,
+      duplicado_de: null, motivo_eliminar: null, usuario: 'otro@ejemplo.co', creada_en: haceDias(3), resuelta_en: haceDias(1), motivo_rechazo: 'otro motivo', ...extra });
+    rechaz(70, 'cambio_nombre', id168c, 'Barrio Corregido 168', { nombre_nuevo: 'Barrio Corregido Bien', motivo_rechazo: 'Ya existe uno con ese nombre en el municipio' });
+    rechaz(73, 'cambio_nombre', id168c, 'Barrio Corregido 168', { nombre_nuevo: 'Barrio Viejo', creada_en: haceDias(6), resuelta_en: haceDias(5), motivo_rechazo: 'La vieja' });
+    rechaz(71, 'eliminar', id168e, 'Barrio Eliminar 168', { motivo_eliminar: 'no_corresponde', motivo_rechazo: 'datos_propios' });
+    rechaz(75, 'cambio_nombre', id168x, 'Barrio Cambia 168', { nombre_nuevo: 'Barrio Cambio Pedido' });
+    falso.visto.solicitudes.push({ ...solicitudBase, id: 72, tipo: 'cambio_nombre', estado: 'pendiente', territorio_id: id168p, nombre_actual: 'Barrio Pendiente 168', nombre_nuevo: 'Barrio Pendiente Nuevo',
+      nombre_final: null, duplicado_de: null, motivo_eliminar: null, usuario: 'otro@ejemplo.co', creada_en: haceDias(1), resuelta_en: null, motivo_rechazo: null });
+    const descartadas = async () => (await pool.query('SELECT solicitud_id, territorio_id, tipo, descartada_por FROM territorios_solicitudes_descartadas ORDER BY solicitud_id'))[0];
+    ok((await descartadas()).length === 0, 'la tabla de avisos quitados empieza vacía');
+
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'la ficha abre (superadministrador)');
+    await ev("window.__alertas = []; window.alert = function (m) { window.__alertas.push(String(m)); }; window.__confirms = []; window.confirm = function (m) { window.__confirms.push(String(m)); return true; }; window.__marca168 = 'sin recargar';");
+    ok(await esperar(`!!document.querySelector('[data-tg-rechazada="${id168c}"]')`, 15000), 'salen las etiquetas de rechazo');
+
+    /* ---- A. la etiqueta y su botón ---- */
+    console.log('  · la etiqueta y su botón «Quitar aviso»');
+    const fila = (idT) => `(() => { const e = document.querySelector('[data-tg-rechazada="${idT}"]'); if (!e) return null; const tr = e.closest('tr');
+      const b = tr.querySelector('[data-tg-quitar-aviso]'); return { texto: e.textContent.trim(), boton: b ? b.getAttribute('data-tg-quitar-aviso') : null, botonTexto: b ? b.textContent.trim() : null, botonTitulo: b ? b.title : null,
+      corregir: !!tr.querySelector('[data-tg-corregir]'), eliminar: !!tr.querySelector('[data-tg-eliminar-cat]'), titulo: e.title }; })()`;
+    const fC = await ev(fila(id168c)); const fE = await ev(fila(id168e)); const fD = await ev(fila(idComunaCentro)); const fS = await ev(fila(idCorregSur));
+    ok(fC && fC.texto === 'Corrección rechazada' && fC.boton === '70' && /Ya existe uno con ese nombre/.test(fC.titulo) && /Barrio Corregido Bien/.test(fC.titulo), '«Corrección rechazada» (con su motivo y el nombre pedido) lleva su botón, de la solicitud MÁS RECIENTE (70, no la vieja 73)', fC);
+    ok(fE && fE.texto === 'Eliminación rechazada' && fE.boton === '71', '«Eliminación rechazada» (sin duplicado) lleva su botón', fE);
+    ok(fD && fD.texto === 'Eliminación rechazada' && fD.boton === '60', 'la de DUPLICADO también', fD);
+    ok(fS && fS.texto === 'Eliminación rechazada' && fS.boton === '62', 'y la de la 165 (corregimiento)', fS);
+    ok([fC, fE, fD, fS].every((f) => /^✕\s*Quitar aviso$/.test(f.botonTexto) && /sigue rechazada en Territorios/.test(f.botonTitulo)), 'el botón dice «✕ Quitar aviso» y, al pasar el mouse, que la solicitud sigue rechazada en Territorios');
+    ok([fC, fE, fD, fS].every((f) => f.corregir && f.eliminar), '«Corregir nombre» y «Eliminar» siguen en cada fila');
+    ok((await ev("document.querySelectorAll('.tg-tag-rechazada').length")) === (await ev("document.querySelectorAll('[data-tg-quitar-aviso]').length")), 'hay un botón por cada etiqueta de rechazo (ni más ni menos)');
+    const pend168 = await ev(`(() => { const e = document.querySelector('[data-tg-pendiente="${id168p}"]'); return e ? { texto: e.textContent.trim(), boton: !!e.closest('tr').querySelector('[data-tg-quitar-aviso]') } : null; })()`);
+    ok(pend168 && pend168.texto === 'Corrección pendiente' && pend168.boton === false, 'la «Corrección pendiente» NO lleva «Quitar aviso»', pend168);
+    ok((await ev("document.querySelectorAll('.tg-tag-pendiente [data-tg-quitar-aviso], [data-tg-pendiente] ~ [data-tg-quitar-aviso]').length")) === 0, 'ninguna pendiente lleva el botón (ni al lado)');
+    const antes168 = await ev("window.dcTerritorios.estado().rechazadas");
+    await ev("document.getElementById('tg-conteo').scrollIntoView({ block: 'start' })");
+    await espera(200);
+    await foto('168-etiquetas-con-quitar-aviso');
+
+    /* ---- B. la caja: cancelar no hace nada ---- */
+    console.log('  · la caja de confirmación');
+    const llamadasAntes = falso.visto.consultas.length;
+    await clic(`[data-tg-quitar-aviso="70"]`);
+    ok(await esperar("document.getElementById('tg-qa-overlay').classList.contains('abierto')", 5000), 'el botón abre la caja');
+    ok((await texto('#tg-qa-texto')) === '¿Quitar el aviso de rechazo de "Barrio Corregido 168"? La solicitud sigue rechazada en Territorios; solo deja de verse en esta campaña.', 'la pregunta, palabra por palabra', await texto('#tg-qa-texto'));
+    ok((await texto('#tg-qa-confirmar')) === 'Quitar aviso' && (await texto('#tg-qa-cancelar')) === 'Cancelar', 'con «Quitar aviso» y «Cancelar»');
+    ok(await enVista('tg-qa-confirmar') && await enVista('tg-qa-cancelar') && await enVista('tg-qa-texto'), 'la caja y sus botones están a la vista');
+    await foto('168-caja-quitar-aviso');
+    await clic('#tg-qa-cancelar');
+    ok(await esperar("!document.getElementById('tg-qa-overlay').classList.contains('abierto')", 5000), 'Cancelar cierra la caja');
+    ok(!!(await ev(`document.querySelector('[data-tg-rechazada="${id168c}"]')`)) && (await descartadas()).length === 0, 'y no quitó nada: la etiqueta sigue y la tabla está vacía');
+    await clic(`[data-tg-quitar-aviso="70"]`);
+    ok(await esperar("document.getElementById('tg-qa-overlay').classList.contains('abierto')", 5000), 'se vuelve a abrir');
+    await clic('#tg-qa-cerrar');
+    ok(await esperar("!document.getElementById('tg-qa-overlay').classList.contains('abierto')", 5000) && (await descartadas()).length === 0, 'la × también cierra sin quitar');
+
+    /* ---- C. confirmar: desaparece sin recargar ---- */
+    console.log('  · confirmar: la etiqueta se va sin recargar');
+    await clic(`[data-tg-quitar-aviso="70"]`);
+    ok(await esperar("document.getElementById('tg-qa-overlay').classList.contains('abierto')", 5000), 'se abre otra vez');
+    await clic('#tg-qa-confirmar');
+    ok(await esperar(`!document.querySelector('[data-tg-rechazada="${id168c}"]') && !document.getElementById('tg-qa-overlay').classList.contains('abierto')`, 10000), 'la etiqueta desaparece y la caja se cierra');
+    ok((await ev('window.__marca168')) === 'sin recargar', 'sin recargar la página (la marca puesta en window sigue ahí)');
+    ok(!(await ev(`!!document.querySelector('[data-tg-quitar-aviso="70"]')`)) && !(await ev(`!!document.querySelector('[data-tg-quitar-aviso="73"]')`)), 'el botón también se va, y la solicitud VIEJA (73) del mismo barrio no aparece en su lugar');
+    const filaC2 = await ev(`(() => { const b = document.querySelector('[data-tg-corregir="${id168c}"]'); return b ? { eliminar: !!b.closest('tr').querySelector('[data-tg-eliminar-cat]') } : null; })()`);
+    ok(filaC2 && filaC2.eliminar === true, '«Corregir nombre» y «Eliminar» de esa fila siguen ahí', filaC2);
+    ok((await ev("window.dcTerritorios.estado().rechazadas")) === antes168 - 1, 'estado(): una rechazada menos', antes168);
+    ok((await ev("document.querySelectorAll('.tg-tag-rechazada').length")) === 4 && !!(await ev(`document.querySelector('[data-tg-rechazada="${id168e}"]')`)), 'las otras cuatro etiquetas siguen (la 60, la 62, la 71 y la 75)');
+    const d1 = await descartadas();
+    ok(d1.length === 1 && Number(d1[0].solicitud_id) === 70 && Number(d1[0].territorio_id) === id168c && d1[0].tipo === 'cambio_nombre' && Number(d1[0].descartada_por) === 2, 'en la tabla: la solicitud 70, su territorio, su tipo y quién la quitó (el superadministrador)', d1);
+    const aud = (await pool.query("SELECT usuario_id, entidad, entidad_id, detalle FROM auditoria WHERE accion = 'quitar_aviso_rechazo' ORDER BY id"))[0];
+    ok(aud.length === 1 && Number(aud[0].usuario_id) === 2 && aud[0].entidad === 'territorios' && Number(aud[0].entidad_id) === id168c && /#70/.test(aud[0].detalle) && /sigue rechazada/.test(aud[0].detalle), 'y quedó el apunte de auditoría (quién, qué solicitud, que sigue rechazada allá)', aud);
+    ok(falso.visto.patches.every((x) => x.id !== id168c) && falso.visto.deletes.every((x) => x.id !== id168c), 'a Territorios NO se le mandó ninguna corrección ni eliminación: la solicitud sigue rechazada allá');
+    ok((await ev("window.__alertas.length")) === 0 && (await ev("window.__confirms.length")) === 0, 'ni un alert ni un confirm del navegador');
+    await foto('168-despues-de-quitar-aviso');
+
+    /* ---- D. sigue desaparecida al recargar ---- */
+    console.log('  · recargar');
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se vuelve a abrir la ficha (recarga)');
+    ok(await esperar(`!!document.querySelector('[data-tg-rechazada="${id168e}"]')`, 15000), 'salen las etiquetas que quedaban');
+    ok(await ev(`!document.querySelector('[data-tg-rechazada="${id168c}"]')`), 'la quitada SIGUE desaparecida (y la vieja 73 tampoco aparece)');
+    ok((await ev("document.querySelectorAll('.tg-tag-rechazada').length")) === 4, 'quedan las otras cuatro');
+    await ev("window.__alertas = []; window.alert = function (m) { window.__alertas.push(String(m)); };");
+
+    /* La de eliminación, también desde la pantalla. */
+    await clic(`[data-tg-quitar-aviso="71"]`);
+    ok(await esperar("document.getElementById('tg-qa-overlay').classList.contains('abierto') && /Barrio Eliminar 168/.test(document.getElementById('tg-qa-texto').textContent)", 5000), 'la de «Eliminación rechazada»: abre su caja con su nombre');
+    await clic('#tg-qa-confirmar');
+    ok(await esperar(`!document.querySelector('[data-tg-rechazada="${id168e}"]')`, 10000), 'y también desaparece');
+    ok((await descartadas()).map((x) => Number(x.solicitud_id)).join() === '70,71' && (await descartadas())[1].tipo === 'eliminar', 'la tabla tiene la 70 y la 71 (de tipo eliminar)', await descartadas());
+
+    /* ---- E. el servidor ---- */
+    console.log('  · el servidor');
+    const ruta = (id) => `/api/territorial/territorios/catalogo/solicitudes/${id}/descartar`;
+    const r60 = await pedirJson(base, 'POST', ruta(60), 2, {});
+    ok(r60.status === 200 && r60.json.ok === true && r60.json.tipo === 'eliminar_duplicado' && Number(r60.json.territorio_id) === idComunaCentro, 'descartar la de DUPLICADO (60) por la ruta: 200', r60);
+    const r60b = await pedirJson(base, 'POST', ruta(60), 2, {});
+    ok(r60b.status === 200 && r60b.json.ok === true && r60b.json.yaDescartada === true, 'repetir el descarte NO falla: 200, «yaDescartada»', r60b);
+    ok((await descartadas()).filter((x) => Number(x.solicitud_id) === 60).length === 1, 'y no se duplica la fila (solicitud_id es único)');
+    ok((await pool.query("SELECT COUNT(*) n FROM auditoria WHERE accion = 'quitar_aviso_rechazo'"))[0][0].n === 3, 'la auditoría tiene 3 apuntes (70, 71 y 60); el repetido NO escribe otro');
+    const antesNo = (await descartadas()).length;
+    const rPend = await pedirJson(base, 'POST', ruta(72), 2, {});
+    ok(rPend.status === 409 && rPend.json.codigo === 'no_rechazada' && /no figura como rechazada en Territorios/.test(rPend.json.error), 'una PENDIENTE (72): 409 con mensaje claro', rPend);
+    const rApr = await pedirJson(base, 'POST', ruta(54), 2, {});
+    ok(rApr.status === 409 && rApr.json.codigo === 'no_rechazada', 'una APROBADA (54): 409', rApr);
+    const rNo = await pedirJson(base, 'POST', ruta(987654), 2, {});
+    ok(rNo.status === 409 && rNo.json.codigo === 'no_rechazada', 'una que no existe: 409', rNo);
+    const rMal = await pedirJson(base, 'POST', ruta('abc'), 2, {});
+    ok(rMal.status === 400, 'un identificador que no es número: 400', rMal);
+    ok((await descartadas()).length === antesNo, 'ninguna de las cuatro guardó nada');
+    for (const [quien, id] of [['coordinador', coord && coord.id], ['líder', lid && lid.id]]) {
+      const x = await pedirJson(base, 'POST', ruta(62), id, {});
+      ok(x.status === 403, `al ${quien} el servidor le niega quitar el aviso (403)`, x);
+    }
+    const rAdmin = await pedirJson(base, 'POST', ruta(62), 1, {});
+    ok(rAdmin.status === 200 && rAdmin.json.ok === true, 'el administrador SÍ puede (200)', rAdmin);
+    ok(!JSON.stringify([r60, rPend, rApr, rNo, rAdmin]).includes(LLAVE_FALSA), 'ninguna respuesta lleva la llave de Territorios');
+    await pool.query('DELETE FROM territorios_solicitudes_descartadas WHERE solicitud_id IN (60, 62)');   // se devuelven a la tabla de la prueba: 62 se necesita en la captura de 1366
+    await pool.query("DELETE FROM auditoria WHERE accion = 'quitar_aviso_rechazo' AND entidad_id IN (?, ?)", [idComunaCentro, idCorregSur]);
+
+    /* Territorios caído: no puede confirmar, no se quita nada. */
+    falso.visto.fallarSolicitudes = true;
+    const rCaido = await pedirJson(base, 'POST', ruta(62), 2, {});
+    falso.visto.fallarSolicitudes = false;
+    ok(rCaido.status === 502 && /Territorios no pudo confirmar que la solicitud esté rechazada/.test(rCaido.json.error) && (await descartadas()).filter((x) => Number(x.solicitud_id) === 62).length === 0, 'con Territorios caído: 502 con su texto, y no se quita nada (no se confía en el navegador)', rCaido);
+
+    /* ---- F. una solicitud NUEVA sobre el mismo territorio vuelve a mostrar la etiqueta ---- */
+    console.log('  · una solicitud nueva sobre el mismo territorio');
+    rechaz(74, 'cambio_nombre', id168c, 'Barrio Corregido 168', { nombre_nuevo: 'Barrio Otra Vez', creada_en: haceDias(1), resuelta_en: new Date().toISOString(), motivo_rechazo: 'De nuevo' });
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se reabre la ficha');
+    await ev("window.__alertas = []; window.alert = function (m) { window.__alertas.push(String(m)); }; window.__confirms = []; window.confirm = function (m) { window.__confirms.push(String(m)); return true; };");
+    ok(await esperar(`!!document.querySelector('[data-tg-rechazada="${id168c}"]')`, 15000), 'la etiqueta de «Barrio Corregido 168» VUELVE: la solicitud nueva tiene otro id');
+    const fN = await ev(fila(id168c));
+    ok(fN && fN.boton === '74' && /Barrio Otra Vez/.test(fN.titulo), 'con su botón (de la 74) y el nombre que se pidió esta vez', fN);
+    ok(await ev(`!document.querySelector('[data-tg-rechazada="${id168e}"]')`), 'mientras la de «Barrio Eliminar 168» (71) sigue quitada');
+    await clic('[data-tg-quitar-aviso="74"]');
+    await esperar("document.getElementById('tg-qa-overlay').classList.contains('abierto')", 5000);
+    await clic('#tg-qa-confirmar');
+    ok(await esperar(`!document.querySelector('[data-tg-rechazada="${id168c}"]')`, 10000), 'se quita la nueva y la etiqueta se va');
+    ok((await descartadas()).map((x) => Number(x.solicitud_id)).join() === '70,71,74', 'la tabla guarda las tres: 70, 71 y 74 (cada solicitud por su id)', await descartadas());
+
+    /* ---- G. si Territorios cambia la solicitud mientras la caja está abierta ---- */
+    console.log('  · la solicitud cambió en Territorios');
+    ok(await esperar(`!!document.querySelector('[data-tg-rechazada="${id168x}"]')`, 5000), 'sale la etiqueta de «Barrio Cambia 168» (75)');
+    await clic('[data-tg-quitar-aviso="75"]');
+    ok(await esperar("document.getElementById('tg-qa-overlay').classList.contains('abierto')", 5000), 'abre la caja');
+    falso.visto.solicitudes.find((x) => x.id === 75).estado = 'pendiente';   // alguien la volvió a pedir / Territorios la reabrió
+    await clic('#tg-qa-confirmar');
+    ok(await esperar("document.getElementById('tg-qa-error').classList.contains('visible')", 10000), 'el error sale EN LA MISMA CAJA');
+    ok(/no figura como rechazada en Territorios/.test((await texto('#tg-qa-error')) || ''), 'con el motivo dicho en español', await texto('#tg-qa-error'));
+    ok(await ev("document.getElementById('tg-qa-overlay').classList.contains('abierto')") && !(await ev("document.getElementById('tg-qa-confirmar').disabled")), 'la caja sigue abierta y el botón se puede volver a pulsar');
+    ok((await ev("window.__alertas.length")) === 0, 'sin alert');
+    await foto('168-error-409-en-la-caja');
+    await clic('#tg-qa-cancelar');
+    ok(await esperar(`!document.querySelector('[data-tg-rechazada="${id168x}"]') && !!document.querySelector('[data-tg-pendiente="${id168x}"]')`, 10000), 'la fila se pone al día sola: ya no es «rechazada» sino «pendiente», sin botón');
+    ok((await descartadas()).filter((x) => Number(x.solicitud_id) === 75).length === 0, 'y no se guardó nada');
+
+    /* ---- H. el aviso amarillo de eliminados lo decide LA VISTA ---- */
+    console.log('  · aviso amarillo: la vista manda y baja sin reiniciar');
+    const fusionadosCfg = require('../config/territoriosFusionados');
+    await pool.query('ALTER TABLE territorios_local ADD COLUMN fusionado_en INT NULL');
+    const vista5 = `CREATE VIEW territorios AS
+      SELECT t.id, CAST(t.tipo AS CHAR) AS tipo, t.nombre, t.padre_id, t.created_at
+        FROM territorios_local t
+       WHERE t.id IN (SELECT id FROM territorios_local)`;
+    const vista6 = vista5.replace('t.created_at\n', 't.created_at, t.fusionado_en\n');
+    ok(vista6 !== vista5, '(la vista de prueba trae la sexta columna)');
+    await pool.query('DROP VIEW territorios'); await pool.query(vista6);
+    await pool.query('UPDATE territorios_local SET fusionado_en = id WHERE id = ?', [idEliminado]);      // Territorios lo eliminó: apunta a SÍ MISMO
+    modoTerritorios.olvidarCache(); fusionadosCfg.olvidarCache(); lib163.olvidar();
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se abre la ficha con la vista nueva y un territorio eliminado en uso');
+    ok(await esperar("document.getElementById('tg-eliminados').style.display === 'block'", 15000) && /3 registros usan territorios eliminados\./.test((await texto('#tg-eliminados-texto')) || ''), 'sale el aviso amarillo: 3 registros', await texto('#tg-eliminados-texto'));
+    /* «Reactivan» el territorio en Territorios: la vista lo suelta. NO se reinicia nada, NO se olvida lo que contestó /eliminaciones (lo sigue listando). */
+    await pool.query('UPDATE territorios_local SET fusionado_en = NULL WHERE id = ?', [idEliminado]);
+    ok(falso.visto.eliminaciones.some((x) => x.id === idEliminado), '(Territorios sigue listando ese id en /eliminaciones)');
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se vuelve a abrir la ficha');
+    await espera(1200);
+    ok((await ev("document.getElementById('tg-eliminados').style.display")) !== 'block' && (await ev("window.dcTerritorios.estado().eliminadosEnUso")) === 0, 'el aviso BAJA A 0 al abrir la ficha, sin reiniciar el servidor', await ev("window.dcTerritorios.estado().eliminadosEnUso"));
+    ok((await pedirJson(base, 'GET', '/api/territorial/territorios/catalogo/eliminados-en-uso', 2)).json.total === 0, 'y el servidor también dice 0');
+    await foto('168-aviso-amarillo-en-cero');
+    await pool.query('UPDATE territorios_local SET fusionado_en = id WHERE id = ?', [idEliminado]);
+    ok((await pedirJson(base, 'GET', '/api/territorial/territorios/catalogo/eliminados-en-uso', 2)).json.total === 3, 'si lo vuelven a eliminar, el aviso vuelve (3)');
+    /* Se deja la vista como estaba para las secciones que siguen. */
+    await pool.query('UPDATE territorios_local SET fusionado_en = NULL WHERE id = ?', [idEliminado]);
+    await pool.query('DROP VIEW territorios'); await pool.query(vista5);
+    await pool.query('ALTER TABLE territorios_local DROP COLUMN fusionado_en');
+    modoTerritorios.olvidarCache(); fusionadosCfg.olvidarCache(); lib163.olvidar();
+
+    /* ---- 1366×768 ---- */
+    console.log('  · 1366×768');
+    await recoger('K7');
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se reabre la ficha');
+    ok(await esperar(`!!document.querySelector('[data-tg-rechazada="${idCorregSur}"]')`, 15000), 'sale una etiqueta con «Quitar aviso» (la 62, que se devolvió a la prueba)');
+    await cmd('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+    await espera(350);
+    await ev(`document.querySelector('[data-tg-quitar-aviso="62"]').scrollIntoView({ block: 'center' })`);
+    await espera(250);
+    ok(await ev(`(() => { const b = document.querySelector('[data-tg-quitar-aviso="62"]'); const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth; })()`), '1366×768: la etiqueta de rechazo y su «Quitar aviso» están a la vista');
+    const cortados168 = await ev(`[...document.querySelectorAll('#tg-tbody [data-tg-corregir], #tg-tbody [data-tg-eliminar-cat], #tg-tbody [data-tg-quitar-aviso]')].filter((b) => { const r = b.getBoundingClientRect(); const c = b.closest('.tabla-contenedor').getBoundingClientRect(); return r.right > c.right + 1 || r.left < c.left - 1; }).length`);
+    ok(cortados168 === 0, '1366×768: «Quitar aviso», «Corregir nombre» y «Eliminar» no se salen de la tabla', cortados168);
+    ok((await ev("document.documentElement.scrollWidth <= window.innerWidth + 1")), '1366×768: sin desbordar hacia el lado');
+    await foto('168-etiquetas-1366x768');
+    await clic(`[data-tg-quitar-aviso="62"]`);
+    ok(await esperar("document.getElementById('tg-qa-overlay').classList.contains('abierto')", 5000), '1366×768: abre la caja');
+    await espera(200);
+    ok(await enVista('tg-qa-texto') && await enVista('tg-qa-confirmar') && await enVista('tg-qa-cancelar'), '1366×768: el texto y los dos botones están a la vista a la vez');
+    await foto('168-caja-quitar-aviso-1366x768');
+    await clic('#tg-qa-cancelar');
+    await cmd('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    await espera(250);
+    await recoger('K7-1366');
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se vuelve a la ficha para las secciones que siguen (K7)');
 
     console.log('\n[L. La plantilla trae los nombres REALES del municipio]');
     const plantillaCat = await pedir(base, '/api/territorial/territorios/exportar-excel?plantilla=1', 2);

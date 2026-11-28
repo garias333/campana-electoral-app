@@ -3889,6 +3889,27 @@ async function main() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
   console.log('Tabla territorios_fusiones_aplicadas lista (registro y cursor del reapuntado de territorios fusionados).');
 
+  /* ------------------------------------------------------------------------------------------------------------
+     AVISOS DE SOLICITUD RECHAZADA QUE LA CAMPAÑA YA QUITÓ (orden 168, parche 389). En modo Catálogo, la fila de «Barrios y veredas» muestra «Corrección
+     rechazada» / «Eliminación rechazada» (con el motivo) cuando Territorios rechazó lo que esta campaña pidió. Quien administra puede «Quitar aviso»:
+     la solicitud SIGUE rechazada en Territorios (esto no le avisa ni le cambia nada); solo deja de verse en ESTA campaña. Esta tabla guarda cuáles.
+       · `solicitud_id` es el id de la solicitud EN TERRITORIOS y es ÚNICO: descartar dos veces la misma no falla ni duplica. Una solicitud NUEVA sobre el
+         mismo territorio trae otro id, así que su aviso vuelve a salir sola.
+       · sin llaves foráneas: `territorio_id` es un id del catálogo (otra base) y el usuario puede borrarse; el apunte de auditoría guarda quién fue.
+     Es chica, no estorba en modo propio y se crea siempre, como territorios_fusiones_aplicadas. */
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS territorios_solicitudes_descartadas (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      solicitud_id BIGINT UNSIGNED NOT NULL COMMENT 'El id de la solicitud en Territorios (rechazada): único',
+      territorio_id BIGINT UNSIGNED NOT NULL COMMENT 'El territorio al que se refería (id del catálogo)',
+      tipo VARCHAR(20) NOT NULL COMMENT 'cambio_nombre | eliminar_duplicado | eliminar',
+      descartada_por INT NOT NULL COMMENT 'usuarios.id de quien quitó el aviso (sin llave foránea)',
+      descartada_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_solicitud_descartada (solicitud_id),
+      KEY idx_descartada_territorio (territorio_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+  console.log('Tabla territorios_solicitudes_descartadas lista (avisos de solicitud rechazada que la campaña ya quitó).');
+
   await sembrarPoliticaPrivacidadPorDefecto(connection);
   await agregarFinalidadSolicitudes(connection);
   await agregarFinalidadEncuestas(connection);

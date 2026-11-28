@@ -325,6 +325,25 @@
       '</div>';
   }
 
+  /**
+   * LA CAJA DE «QUITAR AVISO» (orden 168). Una confirmación PROPIA —nunca el `confirm` del navegador—, en <body> como las otras. Quitar el aviso de
+   * una solicitud RECHAZADA no toca nada en Territorios (sigue rechazada allá): solo deja de verse en esta campaña, y la caja lo dice.
+   */
+  function marcadoQuitarAviso(p) {
+    return '' +
+      '<div class="modal" style="max-width:460px;">' +
+        '<div class="modal-header"><h3>Quitar aviso</h3>' +
+          '<button class="modal-cerrar" type="button" id="' + p + '-qa-cerrar">×</button></div>' +
+        '<p id="' + p + '-qa-texto" class="tg-qa-texto"></p>' +
+        '<div class="mensaje-error" id="' + p + '-qa-error"></div>' +
+        '<div class="tg-co-botones">' +
+          /* type="button": ver la nota de marcadoCorregir (el «Guardando…» global de common.js solo engancha los submit). */
+          '<button type="button" class="cfg-btn cfg-btn-amarillo" id="' + p + '-qa-confirmar">Quitar aviso</button>' +
+          '<button type="button" class="cfg-btn btn-secundario" id="' + p + '-qa-cancelar">Cancelar</button>' +
+        '</div>' +
+      '</div>';
+  }
+
   /** Una fecha UTC (con Z) en hora de Colombia, que es la que lee quien la mira. */
   function fechaColombia(iso) {
     try {
@@ -359,6 +378,7 @@
     var pendientes = {};            // territorio_id → solicitud pendiente en Territorios: corrección de nombre (160) o eliminación (163)
     var rechazadas = {};            // territorio_id → eliminación que Territorios rechazó hace poco, con su motivo (orden 163)
     var simuladaEliminar = null;    // { id, por, destino, motivo } de la última simulación buena de «Eliminar»
+    var quitando = null;            // { solicitud_id, territorio_id } mientras la caja de «Quitar aviso» está abierta (orden 168)
     var eliminadosEnUso = { total: 0, territorios: [] };   // territorios eliminados que aún usan registros de esta campaña (orden 165)
     var simuladaCorreccion = null;  // { id, nuevo, motivo } de la última simulación buena de «Corregir nombre»
     var usa = { comunas: true, barrios: true, corregimientos: true, veredas: true };
@@ -384,6 +404,11 @@
     overlayEliminar.id = p + '-el-overlay';
     overlayEliminar.innerHTML = marcadoEliminar(p);
     document.body.appendChild(overlayEliminar);
+    var overlayQuitar = document.createElement('div');
+    overlayQuitar.className = 'overlay';
+    overlayQuitar.id = p + '-qa-overlay';
+    overlayQuitar.innerHTML = marcadoQuitarAviso(p);
+    document.body.appendChild(overlayQuitar);
 
     function mostrar(sufijo, visible) {
       var e = el(sufijo);
@@ -507,7 +532,10 @@
         } else if (corrige) {
           var rech = rechazadas[t.id];
           if (rech) {
-            etiquetaPendiente = ' <span class="tg-tag-rechazada" data-tg-rechazada="' + t.id + '" title="' + esc(tituloRechazada(rech)) + '">Eliminación rechazada</span>';
+            etiquetaPendiente = ' <span class="tg-tag-rechazada" data-tg-rechazada="' + t.id + '" title="' + esc(tituloRechazada(rech)) + '">' +
+              (rech.tipo === 'cambio_nombre' ? 'Corrección rechazada' : 'Eliminación rechazada') + '</span>' +
+              /* Orden 168: solo las RECHAZADAS llevan «Quitar aviso» (las pendientes no: están esperando a Territorios). */
+              ' <button type="button" class="btn-secundario btn-sm tg-btn-quitar" data-tg-quitar-aviso="' + rech.solicitud_id + '" title="Quitar el aviso de rechazo. La solicitud sigue rechazada en Territorios; solo deja de verse en esta campaña.">✕ Quitar aviso</button>';
           }
           acciones += '<button type="button" class="btn-secundario btn-sm" data-tg-corregir="' + t.id + '" title="Pedirle a Territorios que corrija el nombre">✏️ Corregir nombre</button> ';
           acciones += '<button type="button" class="btn-secundario btn-sm" data-tg-eliminar-cat="' + t.id + '" title="Pedirle a Territorios que lo elimine (está repetido, no corresponde o no existe)">🗑 Eliminar</button>';
@@ -545,9 +573,11 @@
     function tituloRechazada(rech) {
       var cuando = fechaColombia(rech.resuelta_en);
       var motivo = rech.motivo_rechazo_texto || rech.motivo_rechazo;
-      var que = rech.tipo === 'eliminar'
-        ? 'Territorios no aprobó eliminarlo (' + (RAZONES[rech.motivo_eliminar] || 'sin duplicado') + ')'
-        : 'Territorios no aprobó eliminarlo como duplicado' + (rech.duplicado_de && rech.duplicado_de.nombre ? ' de «' + lugar(rech.duplicado_de.nombre) + '»' : '');
+      var que = rech.tipo === 'cambio_nombre'
+        ? 'Territorios no aprobó cambiar el nombre' + (rech.nombre_nuevo ? ' a «' + lugar(rech.nombre_nuevo) + '»' : '')
+        : (rech.tipo === 'eliminar'
+          ? 'Territorios no aprobó eliminarlo (' + (RAZONES[rech.motivo_eliminar] || 'sin duplicado') + ')'
+          : 'Territorios no aprobó eliminarlo como duplicado' + (rech.duplicado_de && rech.duplicado_de.nombre ? ' de «' + lugar(rech.duplicado_de.nombre) + '»' : ''));
       return que + (cuando ? ' (' + cuando + ')' : '') + (motivo ? '. Motivo: ' + motivo : '.') + ' Puede volver a pedirlo.';
     }
 
@@ -1492,6 +1522,49 @@
       }
     }
 
+    /* ---------------------------------------------- quitar aviso de una solicitud rechazada (orden 168) */
+
+    function qaError(texto) {
+      var e = el('qa-error');
+      e.textContent = texto || '';
+      e.classList.toggle('visible', !!texto);
+    }
+
+    function abrirQuitarAviso(solicitudId) {
+      var rech = null;
+      Object.keys(rechazadas).forEach(function (k) { if (String(rechazadas[k].solicitud_id) === String(solicitudId)) rech = rechazadas[k]; });
+      if (!rech) return;
+      var t = lista.find(function (x) { return x.id === rech.territorio_id; });
+      quitando = { solicitud_id: rech.solicitud_id, territorio_id: rech.territorio_id };
+      qaError('');
+      el('qa-texto').textContent = '¿Quitar el aviso de rechazo de "' + lugar(t ? t.nombre : (rech.nombre_actual || ('id ' + rech.territorio_id))) +
+        '"? La solicitud sigue rechazada en Territorios; solo deja de verse en esta campaña.';
+      el('qa-confirmar').disabled = false;
+      overlayQuitar.classList.add('abierto');
+    }
+
+    function cerrarQuitarAviso() { overlayQuitar.classList.remove('abierto'); quitando = null; }
+
+    /** Confirmado: el servidor lo comprueba contra Territorios y lo guarda; la etiqueta se va SIN recargar la página. */
+    async function confirmarQuitarAviso() {
+      if (!quitando) return;
+      var q = quitando;
+      qaError('');
+      var boton = el('qa-confirmar');
+      boton.disabled = true;
+      try {
+        await api('/territorial/territorios/catalogo/solicitudes/' + encodeURIComponent(q.solicitud_id) + '/descartar', { method: 'POST', body: {} });
+        if (rechazadas[q.territorio_id] && String(rechazadas[q.territorio_id].solicitud_id) === String(q.solicitud_id)) delete rechazadas[q.territorio_id];
+        renderTabla();
+        cerrarQuitarAviso();
+      } catch (err) {
+        qaError(err.message);
+        boton.disabled = false;
+        /* Un 409 (ya no figura como rechazada) cambia lo que hay que mostrar: se vuelve a leer. */
+        if (err && err.status === 409) { await cargarPendientes(); renderTabla(); }
+      }
+    }
+
     /* ------------------------------------------------------------- cablear */
 
     el('departamento').addEventListener('input', function () { municipiosDelDepartamento(); camposPadre(); });
@@ -1542,8 +1615,14 @@
       if (bCorregir) return abrirCorregir(Number(bCorregir.getAttribute('data-tg-corregir')));
       var bQuitar = e.target.closest('[data-tg-eliminar-cat]');
       if (bQuitar) return abrirEliminar(Number(bQuitar.getAttribute('data-tg-eliminar-cat')));
+      var bAviso = e.target.closest('[data-tg-quitar-aviso]');
+      if (bAviso) return abrirQuitarAviso(bAviso.getAttribute('data-tg-quitar-aviso'));
     });
 
+    el('qa-confirmar').addEventListener('click', confirmarQuitarAviso);
+    el('qa-cancelar').addEventListener('click', cerrarQuitarAviso);
+    el('qa-cerrar').addEventListener('click', cerrarQuitarAviso);
+    overlayQuitar.addEventListener('click', function (e) { if (e.target === overlayQuitar) cerrarQuitarAviso(); });
     el('eliminados-ver').addEventListener('click', function (e) {
       e.preventDefault();
       var d = el('eliminados-detalle');
