@@ -705,6 +705,23 @@ html :is(#seccion-campana, body) .barra-acciones-diad .cfg-btn.cfg-btn-excel:hov
   cursor: help;
 }
 /* ----- ORDEN 163: «Eliminar duplicado» ----- */
+/* ----- ORDEN 165: «Eliminar» ----- */
+.tg-el-pregunta { font-weight: 700; margin: 0 0 6px; color: #1B2333; }
+.tg-el-opciones { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+.tg-el-op { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 500; cursor: pointer; }
+.tg-el-op input { width: auto; height: auto; min-height: 0; margin: 0; }
+@media (max-width: 640px) { .tg-el-opciones { grid-template-columns: 1fr; } }
+/* El cuadro de «lo que usa» se pone ROJIZO cuando impide enviar. */
+.tg-el-uso.tg-el-uso-bloquea { background: #FDECEA; border-left-color: #B3261E; color: #5C1410; }
+/* El aviso AMARILLO de la ficha: registros que usan territorios que Territorios ya eliminó. */
+.tg-aviso-eliminados {
+  margin: 0 0 14px; padding: 11px 14px; border-radius: 8px; background: #FFF6E6; border: 1px solid #E8C26A; border-left: 4px solid #E0A100;
+  color: #5C3A00; font-size: 0.9rem; line-height: 1.45;
+}
+.tg-aviso-eliminados a { color: #7A4A00; font-weight: 700; text-decoration: underline; }
+.tg-eliminados-detalle { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(122, 74, 0, .25); }
+.tg-eliminados-detalle p { margin: 0 0 6px; }
+.tg-eliminados-detalle ul { margin: 0; padding-left: 20px; }
 .tg-tag-rechazada {
   display: inline-block;
   margin-left: 8px;

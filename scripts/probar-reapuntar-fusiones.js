@@ -7,6 +7,8 @@
 //   A. EL FILTRO `fusionado_en` (config/territoriosFusionados.js): la vista `territorios` trae una SEXTA columna (NULL en los normales).
 //      Un id fusionado se sigue RESOLVIENDO con el nombre del que se queda, pero NINGUNA lista ni desplegable lo muestra. Con una vista
 //      VIEJA (sin la columna) y en modo propio (una tabla) no se filtra y no se rompe nada.
+//   A2. (ORDEN 165) LOS ELIMINADOS: un territorio que Territorios eliminó SIN duplicado tiene, en la vista, `fusionado_en` = SU PROPIO id (un
+//      fusionado apunta a OTRO). Sale de las listas como un fusionado y se sigue resolviendo con lo suyo.
 //   B. EL REAPUNTADO (lib/reapuntarFusiones.js): por cada par id_viejo → id_nuevo mueve las 14 columnas en una transacción; no repite al
 //      volver a correr (cursor + clave única); las cadenas A→B→C llegan a C; lo que una persona tenía en los dos territorios no choca con
 //      la clave única; páginas de 1000; sin llave o en modo propio no hace nada; Territorios caído no rompe nada; una sola corrida a la
@@ -45,7 +47,7 @@ const LLAVE = 'ctc_prueba_163';
 
 /* ---- el Territorios falso: solo /fusiones ---- */
 function crearFalso() {
-  const visto = { consultas: [], fusiones: [], fallar: false, llaves: [] };
+  const visto = { consultas: [], fusiones: [], fallar: false, llaves: [], eliminaciones: [], consultasElim: [], fallarElim: false };
   const srv = http.createServer((req, res) => {
     const llave = (req.headers.authorization || '').replace(/^Bearer /, '') || req.headers['x-api-key'] || '';
     visto.llaves.push(llave);
@@ -62,6 +64,16 @@ function crearFalso() {
       const todas = visto.fusiones.filter((x) => !Number.isFinite(Date.parse(x.aprobada_en)) || Date.parse(x.aprobada_en) >= desde)
         .sort((a, b) => (Date.parse(a.aprobada_en) || 0) - (Date.parse(b.aprobada_en) || 0));
       return responder(200, { campana: 'campana-prueba', desde: q.get('desde'), total: todas.length, limite, fusiones: todas.slice(0, limite) });
+    }
+    if (req.method === 'GET' && ruta === '/eliminaciones') {
+      visto.consultasElim.push(req.url);
+      if (visto.fallarElim) return responder(500, { error: 'error_interno', mensaje: 'se cayó' });
+      const q = new URL(req.url, 'http://x').searchParams;
+      const desde = Date.parse(q.get('desde') || '');
+      if (!Number.isFinite(desde)) return responder(400, { error: 'fecha_invalida', mensaje: 'desde' });
+      const limite = Math.min(Number(q.get('limite') || 1000), 1000);
+      const todas = visto.eliminaciones.filter((x) => Date.parse(x.aprobada_en) >= desde).sort((a, b) => Date.parse(a.aprobada_en) - Date.parse(b.aprobada_en));
+      return responder(200, { campana: 'campana-prueba', desde: q.get('desde'), total: todas.length, limite, eliminaciones: todas.slice(0, limite) });
     }
     return responder(404, { error: 'no_encontrado' });
   });
@@ -115,17 +127,20 @@ function pedirJson(base, metodo, ruta, idUsuario) {
   const D = await mk('Barrio Doble 163');          // duplicado de B: se fusiona
   const B = await mk('Barrio Doble 163');          // el que se queda (mismo nombre a propósito)
   const C = await mk('Barrio Destino Final C');
+  const E = await mk('Barrio Eliminado 163');       // Territorios lo eliminó (sin duplicado): fusionado_en = SU id
+  const F = await mk('Barrio Solo API 163');        // la vista (vieja) no lo marca, pero /eliminaciones sí
 
   /* ===================================================================== A. EL FILTRO */
   console.log('\n[A. La sexta columna `fusionado_en`: las listas no muestran los fusionados]');
   await q('RENAME TABLE territorios TO territorios_local');
-  await q('ALTER TABLE territorios_local ADD COLUMN fusionado_en DATETIME NULL, ADD COLUMN sucesor_id INT NULL');
+  await q('ALTER TABLE territorios_local ADD COLUMN fusionado_en INT NULL, ADD COLUMN sucesor_id INT NULL');   // el id del que se queda (el suyo, si lo eliminaron)
   const crearVista = (conColumna) => q(`CREATE VIEW territorios AS
     SELECT t.id, CAST(t.tipo AS CHAR) AS tipo, COALESCE(s.nombre, t.nombre) AS nombre, COALESCE(s.padre_id, t.padre_id) AS padre_id, t.created_at${conColumna ? ', t.fusionado_en' : ''}
       FROM territorios_local t LEFT JOIN territorios_local s ON s.id = t.sucesor_id
      WHERE t.id IN (SELECT id FROM territorios_local)`);
   await crearVista(true);
-  await q('UPDATE territorios_local SET fusionado_en = NOW(), sucesor_id = ? WHERE id = ?', [B, D]);   // D quedó fusionado en B
+  await q('UPDATE territorios_local SET fusionado_en = ?, sucesor_id = ? WHERE id = ?', [B, B, D]);   // D quedó fusionado en B
+  await q('UPDATE territorios_local SET fusionado_en = id, sucesor_id = id WHERE id = ?', [E]);        // E, eliminado: apunta a SÍ MISMO
   modoTerritorios.olvidarCache();
   fusionados.olvidarCache();
   ok(await fusionados.hayColumnaFusionado() === true, 'el detector ve la sexta columna en la vista nueva');
@@ -134,6 +149,15 @@ function pedirJson(base, metodo, ruta, idUsuario) {
 
   const lista = await pedirJson(base, 'GET', '/api/territorial/territorios', ADMIN);
   ok(lista.status === 200 && !lista.json.some((t) => t.id === D) && lista.json.some((t) => t.id === B), 'GET /territorios (el árbol de los desplegables): NO trae al fusionado, sí al que se queda');
+  /* A2: el ELIMINADO. La sexta columna ya lo saca de las listas (fusionado_en IS NULL): no hace falta tocar ninguna lista. */
+  ok(!lista.json.some((t) => t.id === E), 'orden 165: GET /territorios tampoco trae al ELIMINADO (fusionado_en = su propio id): el filtro de la 163 ya lo saca');
+  const resE = await uno('SELECT nombre, tipo, padre_id, fusionado_en FROM territorios WHERE id = ?', [E]);
+  ok(resE.nombre === 'Barrio Eliminado 163' && resE.tipo === 'barrio' && Number(resE.padre_id) === com && Number(resE.fusionado_en) === E, 'orden 165: y el eliminado se SIGUE resolviendo por su id, con su propio nombre, tipo y padre (no con los de otro)', resE);
+  const lzE = await zonas.listaDeZonas({}, pool);
+  const tzE = await tareas.todasLasZonas();
+  ok(!lzE.zonas.some((z) => z.id === E) && !tzE.zonas.some((z) => z.id === E) && (await tareas.buscarZonas('Eliminado 163')).zonas.length === 0, 'orden 165: ni las zonas del celular, ni el selector de Tareas, ni su buscador lo ofrecen');
+  const rsE = await resolverTerritorioDesdeNombres(pool, { area: 'urbano', barrio: 'Barrio Eliminado 163', comuna: 'Comuna 163' });
+  ok(!rsE.territorioId, 'orden 165: una importación por nombre no lo resuelve (no se puede asignar gente a un eliminado)', rsE);
   ok(lista.json.every((t) => t.fusionado_en === null || t.fusionado_en === undefined), '(y a nadie fusionado)');
   const xls = await fetch(base + '/api/territorial/territorios/exportar-excel', { headers: { Cookie: `ej_usuario=${ADMIN}` } });
   const XLSX = require('xlsx');
@@ -178,8 +202,9 @@ function pedirJson(base, metodo, ruta, idUsuario) {
 
   /* Se vuelve a la vista NUEVA para el resto. */
   await q('RENAME TABLE territorios TO territorios_local');
-  await q('ALTER TABLE territorios_local ADD COLUMN fusionado_en DATETIME NULL, ADD COLUMN sucesor_id INT NULL');
-  await q('UPDATE territorios_local SET fusionado_en = NOW(), sucesor_id = ? WHERE id = ?', [B, D]);
+  await q('ALTER TABLE territorios_local ADD COLUMN fusionado_en INT NULL, ADD COLUMN sucesor_id INT NULL');   // el id del que se queda (el suyo, si lo eliminaron)
+  await q('UPDATE territorios_local SET fusionado_en = ?, sucesor_id = ? WHERE id = ?', [B, B, D]);
+  await q('UPDATE territorios_local SET fusionado_en = id, sucesor_id = id WHERE id = ?', [E]);
   await crearVista(true);
   modoTerritorios.olvidarCache();
   fusionados.olvidarCache();
@@ -321,6 +346,79 @@ function pedirJson(base, metodo, ruta, idUsuario) {
   reapuntarFusiones.olvidar();
   const [a1, a2] = await Promise.all([reapuntarFusiones.reapuntar(), reapuntarFusiones.reapuntar()]);
   ok(a1 === a2 || JSON.stringify(a1) === JSON.stringify(a2), 'dos disparos a la vez comparten UNA sola corrida');
+
+  /* ===================================================================== C. ELIMINACIONES (orden 165) */
+  console.log('\n[C. Los territorios ELIMINADOS que todavía usan registros: se avisa, no se mueve nada]');
+  /* Registros de la campaña que apuntan a E (eliminado) y a F (que solo la API dice que está eliminado), y uno a D (fusionado: NO es una eliminación). */
+  await insertar('votantes', 'nombre, territorio_id', '"Votante E1", ?', [E]);
+  await insertar('votantes', 'nombre, territorio_id', '"Votante E2", ?', [E]);
+  await insertar('tareas', 'titulo, creada_por, asignada_a, territorio_id', '"Tarea E", ?, ?, ?', [ADMIN, ADMIN, E]);
+  await insertar('solicitudes', 'cliente_uuid, categoria_id, descripcion, territorio_id', 'UUID(), 1, "Solicitud E", ?', [E]);
+  await insertar('votantes', 'nombre, territorio_id', '"Votante F1", ?', [F]);
+  await insertar('votantes', 'nombre, territorio_id', '"Votante D1", ?', [D]);
+  const contarTodo = async (t) => (await n('SELECT COUNT(*) n FROM votantes WHERE territorio_id = ?', [t])) + (await n('SELECT COUNT(*) n FROM tareas WHERE territorio_id = ?', [t])) + (await n('SELECT COUNT(*) n FROM solicitudes WHERE territorio_id = ?', [t]));
+  const antes = { E: await contarTodo(E), F: await contarTodo(F), D: await contarTodo(D) };
+  falso.visto.fusiones = falso.visto.fusiones.slice(0, 2);
+
+  /* 1) Solo lo que dice LA VISTA (Territorios no contesta /eliminaciones): el aviso sale igual. */
+  falso.visto.fallarElim = true;
+  reapuntarFusiones.olvidar();
+  reapuntarFusiones.olvidarEliminaciones();
+  const lineasE = [];
+  console.log = (...a) => { lineasE.push(a.join(' ')); };
+  const warn3 = console.warn; console.warn = () => {};
+  let c1; try { c1 = await reapuntarFusiones.reapuntar(); } finally { console.log = logOriginal; console.warn = warn3; }
+  ok(c1.estado === 'ok' && c1.eliminaciones && c1.eliminaciones.estado === 'sin_respuesta' && c1.eliminaciones.conRegistros === 1 && c1.eliminaciones.registros === 4,
+    'con /eliminaciones caído, la vista sola basta: 1 eliminado con 4 registros (el ciclo no se cae)', c1.eliminaciones);
+  const elLog = lineasE.filter((l) => /^\[eliminaciones\]/.test(l));
+  ok(elLog.length === 1 && elLog[0] === `[eliminaciones] ${E} (barrio): 4 registro(s) aún lo usan [votantes 2, solicitudes 1, tareas 1]. No se tocan.`, 'el log: una línea con el id, el tipo y los conteos por módulo', lineasE);
+  ok(!/Votante|Tarea|Solicitud|E1|E2|@|Laura|Admin|Ejemplo|163/.test(elLog[0].replace(String(E), '')), 'y ninguna palabra de una persona ni de un nombre: solo ids, tipo y conteos');
+  const det1 = await reapuntarFusiones.eliminadosEnUso();
+  ok(det1.total === 4 && det1.territorios.length === 1 && det1.territorios[0].id === E && det1.territorios[0].nombre === 'Barrio Eliminado 163' && det1.territorios[0].modulos.length === 3, 'eliminadosEnUso(): E con 4 registros en 3 módulos, y con su nombre', det1);
+  ok(!det1.territorios.some((t) => t.id === D), 'el FUSIONADO (D) NO cuenta como eliminado: su fusionado_en apunta a OTRO id');
+
+  /* 2) Territorios contesta: E ya estaba en la vista; F solo lo dice la API. Cada uno cuenta UNA vez. */
+  falso.visto.fallarElim = false;
+  const t0 = Date.now() - 3600 * 1000;
+  falso.visto.eliminaciones = [{ id: E, aprobada_en: new Date(t0).toISOString(), tipo: 'barrio', nombre: 'Barrio Eliminado 163', motivo_eliminar: 'no_existe' },
+    { id: F, aprobada_en: new Date(t0 + 60000).toISOString(), tipo: 'barrio', nombre: 'Barrio Solo API 163', motivo_eliminar: 'no_corresponde' },
+    { id: 99999991, aprobada_en: new Date(t0 + 120000).toISOString(), tipo: 'vereda', nombre: 'Sin registros', motivo_eliminar: 'otro' }];
+  reapuntarFusiones.olvidar();
+  reapuntarFusiones.olvidarEliminaciones();
+  const consultasAntesE = falso.visto.consultasElim.length;
+  const lineasE2 = [];
+  console.log = (...a) => { lineasE2.push(a.join(' ')); };
+  let c2; try { c2 = await reapuntarFusiones.reapuntar(); } finally { console.log = logOriginal; }
+  ok(c2.eliminaciones.estado === 'ok' && c2.eliminaciones.revisadas === 3 && c2.eliminaciones.conRegistros === 2 && c2.eliminaciones.registros === 5, '/eliminaciones: 3 revisadas, 2 con registros (E y F) y 5 registros en total; el que no tiene ninguno no cuenta', c2.eliminaciones);
+  ok(/desde=1970-01-01T00:00:00.000Z/.test(decodeURIComponent(falso.visto.consultasElim[consultasAntesE])) && /limite=1000/.test(falso.visto.consultasElim[consultasAntesE]), 'la primera vez pidió desde 1970 (válido) de a 1000', falso.visto.consultasElim.slice(consultasAntesE));
+  ok(lineasE2.filter((l) => /^\[eliminaciones\]/.test(l)).length === 2, 'el log: una línea por eliminado con registros (dos)', lineasE2);
+
+  /* 3) Nada se movió ni se borró; y no se anotó como si fuera una fusión. */
+  const despues = { E: await contarTodo(E), F: await contarTodo(F), D: await contarTodo(D) };
+  ok(despues.E === antes.E && despues.F === antes.F && despues.D === antes.D, 'NO se movió ni se borró ningún registro (de E, de F ni de D)', { antes, despues });
+  ok(await n('SELECT COUNT(*) n FROM territorios_fusiones_aplicadas WHERE id_viejo IN (?, ?)', [E, F]) === 0, 'y no quedó anotado en territorios_fusiones_aplicadas: un eliminado NO es una fusión, no se reapunta');
+  const [[{ nVista }]] = await cx.query('SELECT COUNT(*) AS nVista FROM territorios_local WHERE fusionado_en = id');
+  ok(Number(nVista) === 1, 'en la vista hay UN apuntando a sí mismo (E); D apunta a B, y el reapuntado de fusiones ignora a los que apuntan a sí mismos');
+
+  /* 4) El siguiente ciclo: pregunta desde el último aprobada_en (inclusivo), cuenta lo mismo y NO repite el log. */
+  reapuntarFusiones.olvidar();
+  const lineasE3 = [];
+  console.log = (...a) => { lineasE3.push(a.join(' ')); };
+  let c3; try { c3 = await reapuntarFusiones.reapuntar(); } finally { console.log = logOriginal; }
+  const ultimaElim = falso.visto.consultasElim[falso.visto.consultasElim.length - 1];
+  ok(decodeURIComponent(ultimaElim).includes('desde=' + new Date(t0 + 120000).toISOString()), 'el siguiente ciclo pidió desde la fecha del último aprobado (el cursor)', ultimaElim);
+  ok(c3.eliminaciones.conRegistros === 2 && c3.eliminaciones.registros === 5, 'y sigue contando lo mismo', c3.eliminaciones);
+  ok(lineasE3.filter((l) => /^\[eliminaciones\]/.test(l)).length === 0, 'sin repetir el log si nada cambió (no llena el log cada 30 segundos)', lineasE3);
+
+  /* 5) Se resuelve a mano (la persona cambia el territorio de sus fichas): el aviso baja solo. */
+  await q('UPDATE votantes SET territorio_id = ? WHERE territorio_id = ?', [B, F]);
+  reapuntarFusiones.olvidar();
+  const c4 = await reapuntarFusiones.reapuntar();
+  ok(c4.eliminaciones.conRegistros === 1 && c4.eliminaciones.registros === 4, 'cuando alguien reasigna los registros de F, el aviso baja a E (4) sin tocar nada más', c4.eliminaciones);
+
+  /* 6) La ruta de la ficha. */
+  const rutaEU = await pedirJson(base, 'GET', '/api/territorial/territorios/catalogo/eliminados-en-uso', ADMIN);
+  ok(rutaEU.status === 200 && rutaEU.json.total === 4 && rutaEU.json.territorios[0].id === E && rutaEU.json.territorios[0].modulos.some((m) => m.clave === 'votantes' && m.cantidad === 2), 'GET /eliminados-en-uso: lo mismo que cuenta el aviso de la ficha', rutaEU.json);
 
   /* Más de una página. */
   console.log('  · más de 1000 pares: varias páginas');

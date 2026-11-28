@@ -1215,6 +1215,15 @@ const MAX_MOTIVO = 300;
  * `codigo` y los datos extra (`solicitud_id`, `existente`…) viajan para quien los
  * quiera; el texto `error` ya lo dice todo.
  */
+/** Los hijos que devuelve Territorios (`tiene_hijos`) como texto, sea cual sea su forma: «Nombre» o {nombre, tipo}. Hasta 10. */
+function hijosComoTexto(hijos) {
+  if (!Array.isArray(hijos)) return [];
+  return hijos.slice(0, 10).map((h) => {
+    if (h && typeof h === 'object') return String(h.nombre || h.name || h.id || '').slice(0, 80);
+    return String(h === undefined || h === null ? '' : h).slice(0, 80);
+  }).filter(Boolean);
+}
+
 function traducirErrorTerritorios(status, cuerpo, accion = 'corregir') {
   const c = cuerpo && typeof cuerpo === 'object' ? cuerpo : {};
   const codigo = String(c.error || '');
@@ -1234,7 +1243,7 @@ function traducirErrorTerritorios(status, cuerpo, accion = 'corregir') {
     nombre_largo: 'El nombre nuevo es demasiado largo.',
     sin_cambio: 'El nombre nuevo es igual al actual. Cámbielo para poder pedir la corrección.',
     tipo_no_renombrable: 'Solo se corrigen comunas, corregimientos, barrios y veredas.',
-    territorio_inactivo: accion === 'eliminar'
+    territorio_inactivo: (accion === 'eliminar' || accion === 'quitar')
       ? 'Ese territorio ya no está activo en el catálogo, así que no se puede eliminar.'
       : 'Ese territorio ya no está activo en el catálogo, así que no se puede corregir.',
     /* ORDEN 163, «Eliminar duplicado» */
@@ -1242,15 +1251,25 @@ function traducirErrorTerritorios(status, cuerpo, accion = 'corregir') {
     mismo_territorio: 'Un territorio no puede ser duplicado de sí mismo. Elija el otro.',
     tipo_distinto: 'Solo se puede eliminar como duplicado de otro del mismo tipo (un barrio de otro barrio, una vereda de otra vereda…).',
     municipio_distinto: 'El territorio que se queda tiene que estar en el mismo municipio.',
-    tipo_no_eliminable: 'Solo se eliminan como duplicado las comunas, los corregimientos, los barrios y las veredas.'
+    tipo_no_eliminable: accion === 'quitar'
+      ? 'Solo se eliminan comunas, corregimientos, barrios y veredas.'
+      : 'Solo se eliminan como duplicado las comunas, los corregimientos, los barrios y las veredas.',
+    /* ORDEN 165, «Eliminar» sin duplicado */
+    motivo_requerido: 'Falta el motivo de la eliminación: elija por qué se elimina y, con «Otro», escríbalo.',
+    motivo_y_duplicado: 'Un territorio se elimina por un motivo O como duplicado de otro, no las dos cosas a la vez. Elija una.'
   };
   let error;
   if (codigo === 'solicitud_abierta') {
     /* Desde la orden 162 la solicitud abierta puede ser una corrección de nombre o una eliminación: cualquiera de las dos bloquea a la otra. */
-    const cual = c.tipo === 'eliminar_duplicado' ? 'una eliminación' : 'una corrección';
+    const cual = (c.tipo === 'eliminar_duplicado' || c.tipo === 'eliminar') ? 'una eliminación' : 'una corrección';
     error = c.es_de_esta_campana
       ? `Ya hay ${cual} de este territorio pendiente de revisión, pedida desde esta campaña. Espere a que la revisen en Territorios.`
       : `Ya hay ${cual} de este territorio pendiente de revisión, pedida desde otra campaña del municipio. Espere a que la revisen en Territorios.`;
+  } else if (codigo === 'tiene_hijos') {
+    /* Los hijos activos se rechazan ya al pedir: se muestran, porque son lo que hay que resolver primero. */
+    const nombres = hijosComoTexto(c.hijos);
+    const n = Number(c.hijos_activos) || nombres.length;
+    error = `No se puede eliminar: tiene ${n} territorio(s) activo(s) que cuelgan de él${nombres.length ? ' (' + nombres.join(', ') + ')' : ''}. Elimínelos o páselos a otro primero.`;
   } else if (codigo === 'territorio_inactivo' && c.cual === 'duplicado_de') {
     error = 'El territorio que se queda ya no está activo en el catálogo. Elija otro.';
   } else if (codigo === 'ya_existe') {
@@ -1270,6 +1289,8 @@ function traducirErrorTerritorios(status, cuerpo, accion = 'corregir') {
   if (c.solicitud_id !== undefined) cuerpoSalida.solicitud_id = c.solicitud_id;
   if (c.es_de_esta_campana !== undefined) cuerpoSalida.es_de_esta_campana = !!c.es_de_esta_campana;
   if (c.existente) cuerpoSalida.existente = c.existente;
+  if (codigo === 'tiene_hijos') { cuerpoSalida.hijos_activos = Number(c.hijos_activos) || 0; cuerpoSalida.hijos = hijosComoTexto(c.hijos); }
+  if (codigo === 'motivo_requerido' && Array.isArray(c.validos)) cuerpoSalida.validos = c.validos.map(String);
   return { status: salida, cuerpo: cuerpoSalida };
 }
 
@@ -1335,6 +1356,21 @@ router.post('/territorios/catalogo/:id/corregir-nombre', soloMandoTerritorios, s
  * del navegador de quien abre la ficha, por nada.) Si solo fallan las rechazadas, las pendientes salen igual.
  */
 const DIAS_RECHAZO_VISIBLE = 30;
+
+/**
+ * El motivo con que Territorios rechazó una solicitud al aprobarla, dicho en español. Los códigos que se conocen (orden 164: datos propios,
+ * fusionados) se traducen; cualquier otro texto se deja tal cual, que ya viene escrito por una persona o por Territorios.
+ */
+function describirRechazo(motivo) {
+  const m = String(motivo === undefined || motivo === null ? '' : motivo).trim();
+  if (!m) return null;
+  const CONOCIDOS = {
+    datos_propios: 'Tiene datos propios en Territorios (códigos, geometría, resultados o puestos).',
+    con_fusionados: 'Hay otros territorios fusionados en él.',
+    tiene_hijos: 'Tiene territorios activos que cuelgan de él.'
+  };
+  return CONOCIDOS[m] || m.slice(0, 300);
+}
 router.get('/territorios/catalogo/solicitudes', soloMandoTerritorios, soloCatalogoConectado, async (req, res) => {
   const LIMITE = 500;
   const MAX_PAGINAS = 10;
@@ -1348,10 +1384,10 @@ router.get('/territorios/catalogo/solicitudes', soloMandoTerritorios, soloCatalo
         return res.json({ pendientes: [], rechazadas: [], disponible: false });
       }
       for (const sol of r.cuerpo.solicitudes) {
-        if (!sol || sol.estado !== 'pendiente' || !['cambio_nombre', 'eliminar_duplicado'].includes(sol.tipo)) continue;
+        if (!sol || sol.estado !== 'pendiente' || !['cambio_nombre', 'eliminar_duplicado', 'eliminar'].includes(sol.tipo)) continue;
         pendientes.push({
           solicitud_id: sol.id, tipo: sol.tipo, territorio_id: sol.territorio_id, nombre_actual: sol.nombre_actual,
-          nombre_nuevo: sol.nombre_nuevo || null, duplicado_de: duplicadoDe(sol), motivo: sol.motivo || null,
+          nombre_nuevo: sol.nombre_nuevo || null, duplicado_de: duplicadoDe(sol), motivo: sol.motivo || null, motivo_eliminar: sol.motivo_eliminar || null,
           usuario: sol.usuario || null, creada_en: sol.creada_en || null
         });
       }
@@ -1359,28 +1395,30 @@ router.get('/territorios/catalogo/solicitudes', soloMandoTerritorios, soloCatalo
       if (pagina * LIMITE >= total || !r.cuerpo.solicitudes.length) break;
     }
 
-    /* Las eliminaciones que Territorios rechazó al aprobar (el duplicado tenía datos propios, hijos con el mismo nombre…): una por
-       territorio, la más reciente, y solo las de los últimos días. Si esta consulta falla, no se pierden las pendientes. */
+    /* Las eliminaciones que Territorios rechazó al aprobar (el duplicado o el territorio tenía datos propios, había fusionados, hijos con el
+       mismo nombre…): de los DOS tipos —«eliminar_duplicado» y «eliminar»—, una por territorio, la más reciente, y solo las de los últimos días.
+       Son dos consultas (`?tipo=` admite un solo valor). Si fallan, no se pierden las pendientes. */
     const rechazadas = [];
     try {
-      const r = await territoriosApi.llamar('/solicitudes', undefined,
-        { metodo: 'GET', consulta: { estado: 'rechazada', tipo: 'eliminar_duplicado', limite: 100, pagina: 1 } });
-      if (r.status === 200 && r.cuerpo && Array.isArray(r.cuerpo.solicitudes)) {
-        const limiteMs = Date.now() - DIAS_RECHAZO_VISIBLE * 24 * 3600 * 1000;
-        const porTerritorio = new Map();
+      const limiteMs = Date.now() - DIAS_RECHAZO_VISIBLE * 24 * 3600 * 1000;
+      const porTerritorio = new Map();
+      for (const tipoSol of ['eliminar_duplicado', 'eliminar']) {
+        const r = await territoriosApi.llamar('/solicitudes', undefined,
+          { metodo: 'GET', consulta: { estado: 'rechazada', tipo: tipoSol, limite: 100, pagina: 1 } });
+        if (!(r.status === 200 && r.cuerpo && Array.isArray(r.cuerpo.solicitudes))) continue;
         for (const sol of r.cuerpo.solicitudes) {
-          if (!sol || sol.estado !== 'rechazada' || sol.tipo !== 'eliminar_duplicado') continue;
+          if (!sol || sol.estado !== 'rechazada' || sol.tipo !== tipoSol) continue;
           const cuando = Date.parse(sol.resuelta_en || sol.creada_en || '');
           if (!Number.isFinite(cuando) || cuando < limiteMs) continue;
           const previa = porTerritorio.get(sol.territorio_id);
           if (!previa || cuando > previa.cuando) porTerritorio.set(sol.territorio_id, { cuando, sol });
         }
-        for (const { sol } of porTerritorio.values()) {
-          rechazadas.push({
-            solicitud_id: sol.id, territorio_id: sol.territorio_id, duplicado_de: duplicadoDe(sol),
-            motivo_rechazo: sol.motivo_rechazo || null, resuelta_en: sol.resuelta_en || null
-          });
-        }
+      }
+      for (const { sol } of porTerritorio.values()) {
+        rechazadas.push({
+          solicitud_id: sol.id, tipo: sol.tipo, territorio_id: sol.territorio_id, duplicado_de: duplicadoDe(sol), motivo_eliminar: sol.motivo_eliminar || null,
+          motivo_rechazo: sol.motivo_rechazo || null, motivo_rechazo_texto: describirRechazo(sol.motivo_rechazo), resuelta_en: sol.resuelta_en || null
+        });
       }
     } catch (_) { /* sin rechazadas: la tabla sale igual */ }
     return res.json({ pendientes, rechazadas, disponible: true });
@@ -1462,6 +1500,91 @@ router.post('/territorios/catalogo/:id/eliminar-duplicado', soloMandoTerritorios
 });
 
 /**
+ * ORDEN 165 — «ELIMINAR» UN TERRITORIO QUE NO ES UN DUPLICADO. Mismo DELETE de Territorios, sin `duplicado_de`, con
+ * `motivo_eliminar`: «no_corresponde» (no pertenece a este municipio), «no_existe» u «otro» (con `motivo` en texto, obligatorio).
+ * Con un duplicado se sigue usando la ruta de arriba (la fusión, que pasa los registros sola).
+ *
+ * AQUÍ NO HAY A DÓNDE PASAR LOS REGISTROS. Por eso, si alguno de ESTA campaña usa el territorio, esta ruta NO envía nada
+ * (ni simulando): 422 `en_uso` con el detalle por módulo, y se le dice a quien pide que primero los pase a otro territorio, o que use
+ * «Está repetido» para que se pasen solos. Territorios, por su lado, rechaza ya al pedir si tiene hijos activos (`tiene_hijos`), y al
+ * aprobar puede negarse por datos propios o por fusionados.
+ */
+const MOTIVOS_ELIMINAR = ['no_corresponde', 'no_existe', 'otro'];
+router.post('/territorios/catalogo/:id/eliminar', soloMandoTerritorios, soloCatalogoConectado, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Identificador no válido.' });
+  const usuario = correoDeQuienSube(req);
+  if (!usuario) return res.status(400).json({ error: 'Su cuenta no tiene correo y Territorios lo exige para saber quién pide la eliminación.' });
+
+  const motivoEliminar = String(req.body && req.body.motivo_eliminar || '');
+  if (!MOTIVOS_ELIMINAR.includes(motivoEliminar)) {
+    return res.status(400).json({ error: 'Falta el motivo de la eliminación: elija por qué se elimina.', codigo: 'motivo_requerido', validos: MOTIVOS_ELIMINAR });
+  }
+  const motivo = limpiarNombre(req.body && req.body.motivo ? req.body.motivo : '');
+  if (motivo.length > MAX_MOTIVO) {
+    return res.status(400).json({ error: `El motivo tiene ${motivo.length} caracteres; el máximo es ${MAX_MOTIVO}.` });
+  }
+  if (motivoEliminar === 'otro' && !motivo) {
+    return res.status(400).json({ error: 'Con «Otro» el motivo es obligatorio: escríbalo.', codigo: 'motivo_requerido', validos: MOTIVOS_ELIMINAR });
+  }
+
+  let territorio, refs;
+  try {
+    territorio = await cargarTerritorio(pool, id);
+    if (territorio) refs = await referenciasDe(pool, [id]);
+  } catch (err) {
+    console.error('[territorios] eliminar, leyendo el territorio:', err.code || err.message);
+    return res.status(500).json({ error: 'No se pudo leer el territorio.' });
+  }
+  if (!territorio) return res.status(404).json({ error: 'Ese territorio no existe en esta campaña. Actualice la lista.' });
+  if (!TIPOS_CORREGIBLES.includes(territorio.tipo)) {
+    return res.status(400).json({ error: 'Solo se eliminan comunas, corregimientos, barrios y veredas.', codigo: 'tipo_no_eliminable' });
+  }
+  if (refs.total > 0) {
+    const modulos = COLUMNAS_CON_TERRITORIO.map((c) => ({ clave: c.clave, etiqueta: c.etiqueta, cantidad: refs.porTabla[c.clave] || 0 })).filter((m) => m.cantidad > 0);
+    return res.status(422).json({
+      error: `Antes de eliminarlo, pase estos ${refs.total} registro(s) a otro territorio (${describirReferencias(refs)}), o use «Está repetido» para que se pasen solos.`,
+      codigo: 'en_uso', total: refs.total, modulos
+    });
+  }
+
+  try {
+    const cuerpo = { usuario, motivo_eliminar: motivoEliminar };
+    if (motivo) cuerpo.motivo = motivo;
+    const r = await territoriosApi.llamar('/' + id, cuerpo, { metodo: 'DELETE', simular: req.query.simular === '1' });
+    if (r.status >= 200 && r.status < 300) {
+      const c = r.cuerpo || {};
+      /* `datos_propios` (códigos, geometría, resultados, puestos…): solo valores simples, para que la pantalla los diga. */
+      const propios = {};
+      if (c.datos_propios && typeof c.datos_propios === 'object') {
+        for (const [k, v] of Object.entries(c.datos_propios)) if (['number', 'boolean', 'string'].includes(typeof v)) propios[String(k).slice(0, 40)] = v;
+      }
+      return res.status(r.status).json({
+        simulacion: !!c.simulacion, estado: c.estado, hijos_activos: Number(c.hijos_activos) || 0, tiene_datos_propios: !!c.tiene_datos_propios,
+        datos_propios: propios, aviso: c.aviso || undefined, mensaje: c.mensaje, solicitud: c.solicitud || undefined
+      });
+    }
+    const t = traducirErrorTerritorios(r.status, r.cuerpo, 'quitar');
+    return res.status(t.status).json(t.cuerpo);
+  } catch (err) {
+    return responderFalloApi(res, err);
+  }
+});
+
+/**
+ * ORDEN 165 — Los territorios ELIMINADOS que todavía usan registros de esta campaña, por módulo: el aviso amarillo de la ficha («N registros
+ * usan territorios eliminados») y su detalle. No mueve ni borra nada. Ver lib/reapuntarFusiones.js.
+ */
+router.get('/territorios/catalogo/eliminados-en-uso', soloMandoTerritorios, soloCatalogoConectado, async (req, res) => {
+  try {
+    return res.json(await reapuntarFusiones.eliminadosEnUso());
+  } catch (err) {
+    console.error('[territorios] eliminados en uso:', err.code || err.message);
+    return res.status(500).json({ error: 'No se pudo contar los registros de territorios eliminados.' });
+  }
+});
+
+/**
  * Cuántos registros de ESTA campaña usan un territorio, por módulo (las 14 columnas de COLUMNAS_CON_TERRITORIO), y cuántos
  * territorios cuelgan de él. Es lo que muestra la caja de «Eliminar duplicado»: lo que se va a pasar al que se queda.
  * No le pregunta nada a Territorios: lee la base de la campaña.
@@ -1490,7 +1613,8 @@ router.get('/territorios/catalogo/:id/uso', soloMandoTerritorios, soloCatalogoCo
  */
 router.post('/territorios/catalogo/reapuntar', soloMandoTerritorios, soloCatalogoConectado, async (req, res) => {
   const r = await reapuntarFusiones.reapuntarSiToca();
-  return res.json({ estado: r.estado, aplicadas: r.aplicadas || 0, filas: r.filas || 0, revisadas: r.revisadas || 0 });
+  return res.json({ estado: r.estado, aplicadas: r.aplicadas || 0, filas: r.filas || 0, revisadas: r.revisadas || 0,
+    eliminaciones: r.eliminaciones ? { estado: r.eliminaciones.estado, conRegistros: r.eliminaciones.conRegistros || 0, registros: r.eliminaciones.registros || 0 } : undefined });
 });
 
 /**
