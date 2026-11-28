@@ -5,6 +5,7 @@
  * las analiza). Todo de solo lectura; nada de esto crea ni modifica votantes.
  */
 const express = require('express');
+const { sinFusionados, condSinFusionados } = require('../config/territoriosFusionados');   // orden 163: las listas no muestran los fusionados
 const XLSX = require('xlsx');
 const pool = require('../config/db');
 const { requireAuth, requireRole, calcularAlcance } = require('../middleware/auth');
@@ -196,22 +197,22 @@ router.get('/cobertura', async (req, res) => {
     const [comunas] = await pool.query(`
       SELECT c.id,
         EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'c.id', puente)} AND e.cargo = 'coordinador' AND e.activo = 1) AS tiene_coordinador
-      FROM territorios c WHERE c.tipo = 'comuna'
+      FROM territorios c WHERE c.tipo = 'comuna'${await sinFusionados('c')}
     `);
     const [barrios] = await pool.query(`
       SELECT b.id, b.padre_id,
         EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'b.id', puente)} AND e.cargo = 'lider' AND e.activo = 1) AS tiene_lider
-      FROM territorios b WHERE b.tipo = 'barrio'
+      FROM territorios b WHERE b.tipo = 'barrio'${await sinFusionados('b')}
     `);
     const [corregimientos] = await pool.query(`
       SELECT c.id,
         EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'c.id', puente)} AND e.cargo = 'coordinador' AND e.activo = 1) AS tiene_coordinador
-      FROM territorios c WHERE c.tipo = 'corregimiento'
+      FROM territorios c WHERE c.tipo = 'corregimiento'${await sinFusionados('c')}
     `);
     const [veredas] = await pool.query(`
       SELECT v.id, v.padre_id,
         EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'v.id', puente)} AND e.cargo = 'lider' AND e.activo = 1) AS tiene_lider
-      FROM territorios v WHERE v.tipo = 'vereda'
+      FROM territorios v WHERE v.tipo = 'vereda'${await sinFusionados('v')}
     `);
 
     const barriosConLider = barrios.filter(b => !!b.tiene_lider).length;
@@ -276,13 +277,13 @@ async function obtenerDetalleCobertura(tipo, estado) {
     const [zonas] = await pool.query(`
       SELECT c.id, c.nombre,
         EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'c.id', puente)} AND e.cargo = 'coordinador' AND e.activo = 1) AS tiene_coordinador
-      FROM territorios c WHERE c.tipo = ?
+      FROM territorios c WHERE c.tipo = ?${await sinFusionados('c')}
     `, [tipo]);
     const [hijos] = await pool.query(`
       SELECT h.id, h.nombre, h.padre_id,
         (SELECT u.nombre FROM estructura e JOIN usuarios u ON u.id = e.usuario_id
          WHERE ${territoriosPersona.sqlAsignado('e', 'h.id', puente)} AND e.cargo = 'lider' AND e.activo = 1 LIMIT 1) AS lider_nombre
-      FROM territorios h WHERE h.tipo = ?
+      FROM territorios h WHERE h.tipo = ?${await sinFusionados('h')}
     `, [tipoHijo]);
     return { modo: 'zonas', tipoHijo, zonas: detalleCoberturaPorEstado(zonas, hijos, estado) };
   }
@@ -292,7 +293,7 @@ async function obtenerDetalleCobertura(tipo, estado) {
         (SELECT u.nombre FROM estructura e JOIN usuarios u ON u.id = e.usuario_id
          WHERE ${territoriosPersona.sqlAsignado('e', 'h.id', puente)} AND e.cargo = 'lider' AND e.activo = 1 LIMIT 1) AS lider_nombre
       FROM territorios h LEFT JOIN territorios padre ON padre.id = h.padre_id
-      WHERE h.tipo = ?
+      WHERE h.tipo = ?${await sinFusionados('h')}
     `, [tipo]);
     return { modo: 'plano', hijos: hijos.filter(h => !!h.lider_nombre).map(h => ({ nombre: h.nombre, zona_nombre: h.zona_nombre, lider_nombre: h.lider_nombre })) };
   }
@@ -438,19 +439,19 @@ router.get('/exportar-excel', requiereImportarExportar('votantes_dashboard'), as
     if (seccion === 'cobertura') {
       const [comunas] = await pool.query(`
         SELECT c.id, EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'c.id', puente)} AND e.cargo = 'coordinador' AND e.activo = 1) AS tiene_coordinador
-        FROM territorios c WHERE c.tipo = 'comuna'
+        FROM territorios c WHERE c.tipo = 'comuna'${await sinFusionados('c')}
       `);
       const [barrios] = await pool.query(`
         SELECT b.id, b.padre_id, EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'b.id', puente)} AND e.cargo = 'lider' AND e.activo = 1) AS tiene_lider
-        FROM territorios b WHERE b.tipo = 'barrio'
+        FROM territorios b WHERE b.tipo = 'barrio'${await sinFusionados('b')}
       `);
       const [corregimientos] = await pool.query(`
         SELECT c.id, EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'c.id', puente)} AND e.cargo = 'coordinador' AND e.activo = 1) AS tiene_coordinador
-        FROM territorios c WHERE c.tipo = 'corregimiento'
+        FROM territorios c WHERE c.tipo = 'corregimiento'${await sinFusionados('c')}
       `);
       const [veredas] = await pool.query(`
         SELECT v.id, v.padre_id, EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'v.id', puente)} AND e.cargo = 'lider' AND e.activo = 1) AS tiene_lider
-        FROM territorios v WHERE v.tipo = 'vereda'
+        FROM territorios v WHERE v.tipo = 'vereda'${await sinFusionados('v')}
       `);
       const barriosConLider = barrios.filter(b => !!b.tiene_lider).length;
       const veredasConLider = veredas.filter(v => !!v.tiene_lider).length;
@@ -552,19 +553,19 @@ router.get('/exportar-word', requiereImportarExportar('votantes_dashboard'), asy
     if (seccion === 'cobertura') {
       const [comunas] = await pool.query(`
         SELECT c.id, EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'c.id', puente)} AND e.cargo = 'coordinador' AND e.activo = 1) AS tiene_coordinador
-        FROM territorios c WHERE c.tipo = 'comuna'
+        FROM territorios c WHERE c.tipo = 'comuna'${await sinFusionados('c')}
       `);
       const [barrios] = await pool.query(`
         SELECT b.id, b.padre_id, EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'b.id', puente)} AND e.cargo = 'lider' AND e.activo = 1) AS tiene_lider
-        FROM territorios b WHERE b.tipo = 'barrio'
+        FROM territorios b WHERE b.tipo = 'barrio'${await sinFusionados('b')}
       `);
       const [corregimientos] = await pool.query(`
         SELECT c.id, EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'c.id', puente)} AND e.cargo = 'coordinador' AND e.activo = 1) AS tiene_coordinador
-        FROM territorios c WHERE c.tipo = 'corregimiento'
+        FROM territorios c WHERE c.tipo = 'corregimiento'${await sinFusionados('c')}
       `);
       const [veredas] = await pool.query(`
         SELECT v.id, v.padre_id, EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'v.id', puente)} AND e.cargo = 'lider' AND e.activo = 1) AS tiene_lider
-        FROM territorios v WHERE v.tipo = 'vereda'
+        FROM territorios v WHERE v.tipo = 'vereda'${await sinFusionados('v')}
       `);
       const barriosConLider = barrios.filter(b => !!b.tiene_lider).length;
       const veredasConLider = veredas.filter(v => !!v.tiene_lider).length;
@@ -651,19 +652,19 @@ router.get('/exportar-word', requiereImportarExportar('votantes_dashboard'), asy
 
       const [comunasCob] = await pool.query(`
         SELECT c.id, EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'c.id', puente)} AND e.cargo = 'coordinador' AND e.activo = 1) AS tiene_coordinador
-        FROM territorios c WHERE c.tipo = 'comuna'
+        FROM territorios c WHERE c.tipo = 'comuna'${await sinFusionados('c')}
       `);
       const [barriosCob] = await pool.query(`
         SELECT b.id, b.padre_id, EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'b.id', puente)} AND e.cargo = 'lider' AND e.activo = 1) AS tiene_lider
-        FROM territorios b WHERE b.tipo = 'barrio'
+        FROM territorios b WHERE b.tipo = 'barrio'${await sinFusionados('b')}
       `);
       const [corregimientosCob] = await pool.query(`
         SELECT c.id, EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'c.id', puente)} AND e.cargo = 'coordinador' AND e.activo = 1) AS tiene_coordinador
-        FROM territorios c WHERE c.tipo = 'corregimiento'
+        FROM territorios c WHERE c.tipo = 'corregimiento'${await sinFusionados('c')}
       `);
       const [veredasCob] = await pool.query(`
         SELECT v.id, v.padre_id, EXISTS(SELECT 1 FROM estructura e WHERE ${territoriosPersona.sqlAsignado('e', 'v.id', puente)} AND e.cargo = 'lider' AND e.activo = 1) AS tiene_lider
-        FROM territorios v WHERE v.tipo = 'vereda'
+        FROM territorios v WHERE v.tipo = 'vereda'${await sinFusionados('v')}
       `);
       const barriosConLiderCob = barriosCob.filter(b => !!b.tiene_lider).length;
       const veredasConLiderCob = veredasCob.filter(v => !!v.tiene_lider).length;

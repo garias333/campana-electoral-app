@@ -247,8 +247,6 @@
           '<button class="modal-cerrar" type="button" id="' + p + '-co-cerrar">×</button></div>' +
         '<p class="tg-co-ayuda">Solo se corrige el nombre: el tipo y a qué pertenece no cambian aquí. ' +
           'La corrección se le envía a Territorios, que la revisa; cuando la aprueben, el nombre cambia solo en todas las campañas del municipio.</p>' +
-        '<div class="mensaje-error" id="' + p + '-co-error"></div>' +
-        '<div class="tg-resultado tg-resultado-ok" id="' + p + '-co-resumen" style="display:none;"></div>' +
         '<form id="' + p + '-co-form" autocomplete="off">' +
           '<input type="hidden" id="' + p + '-co-id">' +
           '<div class="campo"><label for="' + p + '-co-tipo">Tipo</label><input id="' + p + '-co-tipo" disabled></div>' +
@@ -256,6 +254,10 @@
           '<div class="campo"><label for="' + p + '-co-nuevo">Nombre nuevo</label><input id="' + p + '-co-nuevo" maxlength="120"></div>' +
           '<div class="campo"><label for="' + p + '-co-motivo">Motivo <small>(opcional)</small></label>' +
             '<textarea id="' + p + '-co-motivo" rows="3" maxlength="300" placeholder="Por qué se corrige: ayuda a quien lo revisa en Territorios."></textarea></div>' +
+          /* EL RESULTADO VA JUSTO ENCIMA DE LOS BOTONES (orden 163): con la caja más alta que la pantalla, un resumen arriba y el «Enviar» abajo
+             obligaba a subir para leer y bajar para enviar. */
+          '<div class="mensaje-error" id="' + p + '-co-error"></div>' +
+          '<div class="tg-resultado tg-resultado-ok" id="' + p + '-co-resumen" style="display:none;"></div>' +
           '<div class="tg-co-botones">' +
             /* type="button" Y NO "submit", A PROPÓSITO: common.js pone en «Guardando…» el botón submit de CUALQUIER
                formulario y solo lo suelta cuando aparece un .mensaje-ok, así que tras simular se quedaba diciendo
@@ -263,6 +265,44 @@
             '<button type="button" class="cfg-btn btn-secundario" id="' + p + '-co-revisar">Revisar corrección</button>' +
             '<button type="button" class="cfg-btn cfg-btn-amarillo" id="' + p + '-co-enviar" style="display:none;">Enviar a Territorios</button>' +
             '<button type="button" class="cfg-btn btn-secundario" id="' + p + '-co-cancelar">Cancelar</button>' +
+          '</div>' +
+        '</form>' +
+      '</div>';
+  }
+
+  /**
+   * LA CAJA DE «ELIMINAR DUPLICADO» (orden 163), solo en modo Catálogo, en <body> como las otras. Se elimina UNO (el duplicado, fijo)
+   * y se elige de cuál es duplicado (el que se queda, del mismo tipo y municipio): sin eso no se envía. Muestra cuántos registros de
+   * ESTA campaña usa el duplicado, por módulo, y avisa que pasarán al que se queda cuando Territorios apruebe. Dos pasos, como
+   * «Corregir nombre»: «Revisar» simula (`?simular=1`) y solo entonces aparece «Enviar a Territorios». Errores en la misma caja.
+   */
+  function marcadoEliminar(p) {
+    return '' +
+      '<div class="modal" style="max-width:560px;">' +
+        '<div class="modal-header"><h3>Eliminar duplicado</h3>' +
+          '<button class="modal-cerrar" type="button" id="' + p + '-el-cerrar">×</button></div>' +
+        '<p class="tg-co-ayuda">Un territorio repetido: elija el que se <b>elimina</b> y de cuál es duplicado (el que se <b>queda</b>). Territorios lo revisa antes de aplicarlo.</p>' +
+        '<form id="' + p + '-el-form" autocomplete="off">' +
+          '<input type="hidden" id="' + p + '-el-id">' +
+          '<div class="tg-fila-el">' +
+            '<div class="campo"><label for="' + p + '-el-tipo">Tipo</label><input id="' + p + '-el-tipo" disabled></div>' +
+            '<div class="campo"><label for="' + p + '-el-actual">El que se elimina (el duplicado)</label><input id="' + p + '-el-actual" disabled></div>' +
+          '</div>' +
+          '<div class="campo"><label for="' + p + '-el-buscar">Es duplicado de <small>(el que se queda)</small></label>' +
+            '<input id="' + p + '-el-buscar" placeholder="Buscar por nombre…" aria-label="Buscar el territorio que se queda">' +
+            '<select id="' + p + '-el-destino" size="3" aria-label="Territorios del mismo tipo y municipio" class="tg-el-lista"></select>' +
+            '<small id="' + p + '-el-lista-nota" class="tg-el-nota"></small></div>' +
+          '<div class="campo"><label for="' + p + '-el-motivo">Motivo <small>(opcional)</small></label>' +
+            '<textarea id="' + p + '-el-motivo" class="tg-el-motivo" rows="2" maxlength="300" placeholder="Por qué es un duplicado: ayuda a quien lo revisa en Territorios."></textarea></div>' +
+          '<div class="tg-el-uso" id="' + p + '-el-uso">Contando los registros de esta campaña…</div>' +
+          /* El resultado, JUSTO ENCIMA de los botones (ver la nota de marcadoCorregir). */
+          '<div class="mensaje-error" id="' + p + '-el-error"></div>' +
+          '<div class="tg-resultado tg-resultado-ok" id="' + p + '-el-resumen" style="display:none;"></div>' +
+          '<div class="tg-co-botones">' +
+            /* type="button" Y NO "submit": ver la nota de marcadoCorregir (el «Guardando…» global de common.js). */
+            '<button type="button" class="cfg-btn btn-secundario" id="' + p + '-el-revisar">Revisar</button>' +
+            '<button type="button" class="cfg-btn cfg-btn-amarillo" id="' + p + '-el-enviar" style="display:none;">Enviar a Territorios</button>' +
+            '<button type="button" class="cfg-btn btn-secundario" id="' + p + '-el-cancelar">Cancelar</button>' +
           '</div>' +
         '</form>' +
       '</div>';
@@ -299,7 +339,9 @@
     var conectado = false;   // ¿la campaña tiene llave de Territorios? (orden 152)
     var ambito = null;       // { departamento, municipio } del ámbito, para el formulario de catálogo
     var pendienteDeEnviar = null;   // las filas ya simuladas, esperando el «Enviar a Territorios»
-    var pendientes = {};            // territorio_id → corrección de nombre pendiente en Territorios (orden 160)
+    var pendientes = {};            // territorio_id → solicitud pendiente en Territorios: corrección de nombre (160) o eliminación (163)
+    var rechazadas = {};            // territorio_id → eliminación que Territorios rechazó hace poco, con su motivo (orden 163)
+    var simuladaEliminar = null;    // { id, destino, motivo } de la última simulación buena de «Eliminar duplicado»
     var simuladaCorreccion = null;  // { id, nuevo, motivo } de la última simulación buena de «Corregir nombre»
     var usa = { comunas: true, barrios: true, corregimientos: true, veredas: true };
     var iniciado = false;
@@ -319,6 +361,11 @@
     overlayCorregir.id = p + '-co-overlay';
     overlayCorregir.innerHTML = marcadoCorregir(p);
     document.body.appendChild(overlayCorregir);
+    var overlayEliminar = document.createElement('div');
+    overlayEliminar.className = 'overlay';
+    overlayEliminar.id = p + '-el-overlay';
+    overlayEliminar.innerHTML = marcadoEliminar(p);
+    document.body.appendChild(overlayEliminar);
 
     function mostrar(sufijo, visible) {
       var e = el(sufijo);
@@ -437,23 +484,40 @@
         var corrige = !editable && mando && conectado && TIPOS_EDITABLES.indexOf(t.tipo) !== -1;
         var pend = corrige ? pendientes[t.id] : null;
         if (pend) {
-          etiquetaPendiente = ' <span class="tg-tag-pendiente" data-tg-pendiente="' + t.id + '" title="' + esc(tituloPendiente(pend)) + '">Corrección pendiente</span>';
+          etiquetaPendiente = ' <span class="tg-tag-pendiente" data-tg-pendiente="' + t.id + '" title="' + esc(tituloPendiente(pend)) + '">' +
+            (pend.tipo === 'eliminar_duplicado' ? 'Eliminación pendiente' : 'Corrección pendiente') + '</span>';
         } else if (corrige) {
-          acciones += '<button type="button" class="btn-secundario btn-sm" data-tg-corregir="' + t.id + '" title="Pedirle a Territorios que corrija el nombre">✏️ Corregir nombre</button>';
+          var rech = rechazadas[t.id];
+          if (rech) {
+            etiquetaPendiente = ' <span class="tg-tag-rechazada" data-tg-rechazada="' + t.id + '" title="' + esc(tituloRechazada(rech)) + '">Eliminación rechazada</span>';
+          }
+          acciones += '<button type="button" class="btn-secundario btn-sm" data-tg-corregir="' + t.id + '" title="Pedirle a Territorios que corrija el nombre">✏️ Corregir nombre</button> ';
+          acciones += '<button type="button" class="btn-secundario btn-sm" data-tg-duplicado="' + t.id + '" title="Está repetido: pedirle a Territorios que lo elimine y pase todo al que se queda">🗑 Eliminar duplicado</button>';
         }
         return '<tr>' +
           '<td><span class="tag-tipo">' + esc(t.tipo) + '</span></td>' +
           '<td><strong>' + esc(lugar(t.nombre)) + '</strong>' + etiquetaPendiente + '</td>' +
           '<td>' + esc(padre) + '</td>' +
-          '<td style="white-space:nowrap;">' + acciones + '</td>' +
+          /* Las acciones BAJAN DE LÍNEA si no caben (orden 163): a 1366 px, «Corregir nombre» + «Eliminar duplicado» no entran en una sola y la segunda se cortaba. */
+          '<td><div class="tg-acciones-fila">' + acciones + '</div></td>' +
         '</tr>';
       }).join('');
     }
 
     function tituloPendiente(pend) {
       var cuando = fechaColombia(pend.creada_en);
+      if (pend.tipo === 'eliminar_duplicado') {
+        return 'Pedida a Territorios: eliminar «' + lugar(pend.nombre_actual) + '» como duplicado de «' + lugar(pend.duplicado_de ? pend.duplicado_de.nombre : '') + '»' +
+          (cuando ? ' (' + cuando + ')' : '') + '. Cuando la aprueben, desaparece en todas las campañas del municipio y sus registros pasan al que se queda.';
+      }
       return 'Pedida a Territorios: «' + lugar(pend.nombre_actual) + '» → «' + lugar(pend.nombre_nuevo) + '»' +
         (cuando ? ' (' + cuando + ')' : '') + '. Cuando la aprueben, el nombre cambia solo en todas las campañas del municipio.';
+    }
+
+    function tituloRechazada(rech) {
+      var cuando = fechaColombia(rech.resuelta_en);
+      return 'Territorios no aprobó eliminarlo como duplicado' + (rech.duplicado_de && rech.duplicado_de.nombre ? ' de «' + lugar(rech.duplicado_de.nombre) + '»' : '') +
+        (cuando ? ' (' + cuando + ')' : '') + (rech.motivo_rechazo ? '. Motivo: ' + rech.motivo_rechazo : '.') + ' Puede volver a pedirlo.';
     }
 
     /**
@@ -464,11 +528,24 @@
      */
     async function cargarPendientes() {
       pendientes = {};
+      rechazadas = {};
       if (!(!editable && mando && conectado)) return;
       try {
         var r = await api('/territorial/territorios/catalogo/solicitudes');
         ((r && r.pendientes) || []).forEach(function (x) { pendientes[x.territorio_id] = x; });
-      } catch (_) { pendientes = {}; }
+        ((r && r.rechazadas) || []).forEach(function (x) { rechazadas[x.territorio_id] = x; });
+      } catch (_) { pendientes = {}; rechazadas = {}; }
+    }
+
+    /**
+     * AL ABRIR LA FICHA (orden 163): pide al servidor que pase al que se queda los registros de los territorios que Territorios fusionó
+     * desde la última vez. No espera ni da error: si movió algo, se vuelve a leer la lista; si no, no pasó nada.
+     */
+    function reapuntarAlAbrir() {
+      if (!(!editable && mando && conectado)) return;
+      api('/territorial/territorios/catalogo/reapuntar', { method: 'POST' }).then(function (r) {
+        if (r && r.aplicadas > 0) return cargarLista().then(function () { return cargarPendientes(); }).then(renderTabla);
+      }).catch(function () { /* Territorios no contestó: se reintenta en el próximo ciclo */ });
     }
 
     /* --------------------------------------------------------- cargar datos */
@@ -978,10 +1055,20 @@
 
     /* ---------------------------------------------- corregir nombre (orden 160) */
 
+    /**
+     * LLEVA A LA VISTA LA FILA DE BOTONES de una de las cajas (el resultado está pegado encima). La caja es más alta que una pantalla
+     * de 768 px y se desplaza por dentro: sin esto, el error o el resumen salían fuera de vista, o el resumen sí y el «Enviar» no.
+     */
+    function verLosBotones(prefijo) {
+      var boton = el(prefijo + '-revisar');
+      if (boton && boton.parentNode && boton.parentNode.scrollIntoView) boton.parentNode.scrollIntoView({ block: 'end' });
+    }
+
     function coError(texto) {
       var e = el('co-error');
       e.textContent = texto || '';
       e.classList.toggle('visible', !!texto);
+      if (texto) verLosBotones('co');
     }
 
     function coReiniciarPasos() {
@@ -1040,6 +1127,7 @@
           (r && r.aviso ? '<p class="tg-co-aviso">' + esc(r.aviso) + '</p>' : '');
         caja.style.display = 'block';
         mostrar('co-enviar', true);
+        verLosBotones('co');
       } catch (err) {
         coError(err.message);
       } finally {
@@ -1076,6 +1164,197 @@
       } catch (err) {
         coError(err.message);
         /* Un 409 (ya hay una pendiente) cambia la tabla: se vuelve a leer. */
+        if (err && err.status === 409) { await cargarPendientes(); renderTabla(); }
+      } finally {
+        boton.disabled = false;
+      }
+    }
+
+    /* ---------------------------------------------- eliminar duplicado (orden 163) */
+
+    var usoDelDuplicado = null;      // { modulos, total, hijos } de ESTA campaña, o null si no se pudo contar
+    var TOPE_CANDIDATOS = 300;
+
+    function elError(texto) {
+      var e = el('el-error');
+      e.textContent = texto || '';
+      e.classList.toggle('visible', !!texto);
+      if (texto) verLosBotones('el');
+    }
+
+    function elReiniciarPasos() {
+      simuladaEliminar = null;
+      el('el-resumen').style.display = 'none';
+      el('el-resumen').innerHTML = '';
+      mostrar('el-enviar', false);
+      mostrar('el-revisar', true);
+    }
+
+    /** El municipio de un territorio: se sube por `padre_id` hasta uno de tipo municipio (null si no hay). */
+    function municipioDeTerritorio(t, porId) {
+      var actual = t;
+      for (var i = 0; i < 8 && actual; i++) {
+        if (actual.tipo === 'municipio') return actual.id;
+        actual = actual.padre_id ? porId[actual.padre_id] : null;
+      }
+      return null;
+    }
+
+    /** Los que pueden quedarse: del MISMO tipo y del MISMO municipio, y no él mismo. Territorios lo vuelve a comprobar. */
+    function candidatosDe(t) {
+      var porId = {};
+      lista.forEach(function (x) { porId[x.id] = x; });
+      var muni = municipioDeTerritorio(t, porId);
+      return lista.filter(function (x) {
+        return x.id !== t.id && x.tipo === t.tipo && municipioDeTerritorio(x, porId) === muni;
+      }).map(function (x) {
+        return { id: x.id, nombre: x.nombre, padre: x.padre_id && porId[x.padre_id] ? porId[x.padre_id].nombre : '' };
+      }).sort(function (a, b) { return norm(a.nombre) < norm(b.nombre) ? -1 : (norm(a.nombre) > norm(b.nombre) ? 1 : 0); });
+    }
+
+    var candidatosActuales = [];
+
+    function pintarCandidatos() {
+      var sel = el('el-destino');
+      var texto = norm(el('el-buscar').value);
+      var previo = sel.value;
+      var visibles = candidatosActuales.filter(function (c) { return !texto || norm(c.nombre).indexOf(texto) !== -1; });
+      var recortados = visibles.length > TOPE_CANDIDATOS;
+      if (recortados) visibles = visibles.slice(0, TOPE_CANDIDATOS);
+      sel.innerHTML = visibles.map(function (c) {
+        return '<option value="' + c.id + '">' + esc(lugar(c.nombre)) + (c.padre ? ' — ' + esc(lugar(c.padre)) : '') + '</option>';
+      }).join('');
+      if (previo && visibles.some(function (c) { return String(c.id) === previo; })) sel.value = previo; else sel.selectedIndex = -1;
+      el('el-lista-nota').textContent = !candidatosActuales.length
+        ? 'No hay otro de este tipo en el mismo municipio.'
+        : (!visibles.length ? 'Ninguno coincide con la búsqueda.'
+          : (recortados ? 'Se muestran los primeros ' + TOPE_CANDIDATOS + ': escriba para acotar.' : visibles.length + ' del mismo tipo y municipio.'));
+    }
+
+    function nombreDelDestino() {
+      var id = el('el-destino').value;
+      var c = candidatosActuales.find(function (x) { return String(x.id) === id; });
+      return c ? c.nombre : '';
+    }
+
+    /** Lo que se pasa: cuántos registros de ESTA campaña usan el duplicado, por módulo, y a dónde irán. */
+    function pintarUso() {
+      var caja = el('el-uso');
+      var actual = lugar(el('el-actual').value);
+      if (!usoDelDuplicado) { caja.innerHTML = 'No se pudo contar los registros de esta campaña; la solicitud se puede enviar igual.'; return; }
+      var destino = nombreDelDestino();
+      var adonde = destino ? 'a «' + esc(lugar(destino)) + '»' : 'al que se queda';
+      if (!usoDelDuplicado.total && !usoDelDuplicado.hijos) {
+        caja.innerHTML = 'Esta campaña no tiene registros que usen «' + esc(actual) + '»: no hay nada que pasar.';
+        return;
+      }
+      caja.innerHTML = '<b>' + usoDelDuplicado.total + '</b> registro(s) de esta campaña usan «' + esc(actual) + '»' +
+        (usoDelDuplicado.modulos.length
+          ? ': ' + usoDelDuplicado.modulos.map(function (m) { return '<span class="tg-el-mod"><b>' + m.cantidad + '</b> ' + esc(m.etiqueta) + '</span>'; }).join(' · ') + '. '
+          : '. ') +
+        'Se pasarán ' + adonde + ' cuando Territorios apruebe la eliminación.' +
+        (usoDelDuplicado.hijos ? ' Además cuelga(n) de él ' + usoDelDuplicado.hijos + ' territorio(s), que también pasarán.' : '');
+    }
+
+    async function abrirEliminar(id) {
+      var t = lista.find(function (x) { return x.id === id; });
+      if (!t) return;
+      elError('');
+      elReiniciarPasos();
+      var porId = {};
+      lista.forEach(function (x) { porId[x.id] = x; });
+      el('el-id').value = t.id;
+      el('el-tipo').value = t.tipo.charAt(0).toUpperCase() + t.tipo.slice(1);
+      el('el-actual').value = t.nombre + (t.padre_id && porId[t.padre_id] ? ' — ' + porId[t.padre_id].nombre : '');
+      el('el-buscar').value = '';
+      el('el-buscar').disabled = false;
+      el('el-destino').disabled = false;
+      el('el-motivo').value = '';
+      el('el-motivo').disabled = false;
+      el('el-cancelar').textContent = 'Cancelar';
+      candidatosActuales = candidatosDe(t);
+      pintarCandidatos();
+      usoDelDuplicado = null;
+      el('el-uso').innerHTML = 'Contando los registros de esta campaña…';
+      overlayEliminar.classList.add('abierto');
+      el('el-buscar').focus();
+      try {
+        usoDelDuplicado = await api('/territorial/territorios/catalogo/' + encodeURIComponent(id) + '/uso');
+      } catch (_) { usoDelDuplicado = null; }
+      if (overlayEliminar.classList.contains('abierto') && el('el-id').value === String(id)) pintarUso();
+    }
+
+    function cerrarEliminar() { overlayEliminar.classList.remove('abierto'); }
+
+    function elCuerpo() {
+      return { duplicado_de: Number(el('el-destino').value) || null, motivo: el('el-motivo').value.trim() };
+    }
+
+    function elLlamar(simular) {
+      return api('/territorial/territorios/catalogo/' + encodeURIComponent(el('el-id').value) + '/eliminar-duplicado' + (simular ? '?simular=1' : ''),
+        { method: 'POST', body: elCuerpo() });
+    }
+
+    /** Primer paso: simular. Sin «Es duplicado de» no se envía nada. */
+    async function elRevisar() {
+      elError('');
+      elReiniciarPasos();
+      var c = elCuerpo();
+      if (!c.duplicado_de) { elError('Elija de cuál territorio es duplicado.'); el('el-buscar').focus(); return; }
+      var boton = el('el-revisar');
+      boton.disabled = true;
+      try {
+        var r = await elLlamar(true);
+        simuladaEliminar = { id: el('el-id').value, destino: c.duplicado_de, motivo: c.motivo };
+        var caja = el('el-resumen');
+        caja.className = 'tg-resultado tg-resultado-ok';
+        caja.innerHTML = '<div class="tg-res-titulo">Esto es lo que pasaría</div>' +
+          '<p style="margin:0 0 6px;"><b>«' + esc(lugar(el('el-actual').value)) + '»</b> se eliminaría como duplicado de <b>«' + esc(lugar(nombreDelDestino())) +
+          '»</b>: quedaría <b>pendiente de revisión</b> en Territorios.' +
+          (usoDelDuplicado && usoDelDuplicado.total ? ' Sus ' + usoDelDuplicado.total + ' registro(s) de esta campaña pasarían al que se queda cuando lo aprueben.' : '') +
+          (r && r.hijos_a_mover ? ' Los ' + r.hijos_a_mover + ' territorio(s) que cuelgan de él también pasarían.' : '') +
+          ' Si está de acuerdo, pulse «Enviar a Territorios».</p>';
+        caja.style.display = 'block';
+        mostrar('el-enviar', true);
+        verLosBotones('el');
+      } catch (err) {
+        elError(err.message);
+      } finally {
+        boton.disabled = false;
+      }
+    }
+
+    /** Segundo paso: enviar de verdad lo que se simuló (y solo eso). */
+    async function elEnviar() {
+      elError('');
+      var c = elCuerpo();
+      if (!simuladaEliminar || simuladaEliminar.destino !== c.duplicado_de || simuladaEliminar.motivo !== c.motivo) {
+        elReiniciarPasos();
+        elError('Cambió algo después de revisarlo: vuelva a pulsar «Revisar».');
+        return;
+      }
+      var boton = el('el-enviar');
+      boton.disabled = true;
+      var nombreQueSeQueda = nombreDelDestino();
+      try {
+        await elLlamar(false);
+        simuladaEliminar = null;
+        var caja = el('el-resumen');
+        caja.className = 'tg-resultado tg-resultado-ok';
+        caja.innerHTML = '<div class="tg-res-titulo">Enviada</div>' +
+          'La eliminación quedó pendiente de revisión en Territorios. Cuando la aprueben, desaparece en todas las campañas del municipio y sus registros pasan a "' +
+          esc(lugar(nombreQueSeQueda)) + '".';
+        caja.style.display = 'block';
+        mostrar('el-enviar', false);
+        mostrar('el-revisar', false);
+        el('el-buscar').disabled = true;
+        el('el-destino').disabled = true;
+        el('el-motivo').disabled = true;
+        el('el-cancelar').textContent = 'Cerrar';
+        await cargarPendientes();
+        renderTabla();
+      } catch (err) {
+        elError(err.message);
         if (err && err.status === 409) { await cargarPendientes(); renderTabla(); }
       } finally {
         boton.disabled = false;
@@ -1130,8 +1409,20 @@
       if (bBorrar) return eliminar(Number(bBorrar.getAttribute('data-tg-eliminar')));
       var bCorregir = e.target.closest('[data-tg-corregir]');
       if (bCorregir) return abrirCorregir(Number(bCorregir.getAttribute('data-tg-corregir')));
+      var bDuplicado = e.target.closest('[data-tg-duplicado]');
+      if (bDuplicado) return abrirEliminar(Number(bDuplicado.getAttribute('data-tg-duplicado')));
     });
 
+    el('el-form').addEventListener('submit', function (e) { e.preventDefault(); });
+    el('el-revisar').addEventListener('click', elRevisar);
+    el('el-enviar').addEventListener('click', elEnviar);
+    el('el-cancelar').addEventListener('click', cerrarEliminar);
+    el('el-cerrar').addEventListener('click', cerrarEliminar);
+    el('el-buscar').addEventListener('input', function () { pintarCandidatos(); elReiniciarPasos(); pintarUso(); });
+    el('el-buscar').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+    el('el-destino').addEventListener('change', function () { elReiniciarPasos(); pintarUso(); });
+    el('el-motivo').addEventListener('input', function () { if (simuladaEliminar) elReiniciarPasos(); });
+    overlayEliminar.addEventListener('click', function (e) { if (e.target === overlayEliminar) cerrarEliminar(); });
     el('co-form').addEventListener('submit', function (e) { e.preventDefault(); });   // Enter no envía el formulario: revisa (abajo)
     el('co-revisar').addEventListener('click', coRevisar);
     el('co-nuevo').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); coRevisar(); } });
@@ -1161,7 +1452,7 @@
       if (iniciado) {
         renderTabla();
         /* Al volver a abrir la ficha se vuelve a mirar qué correcciones siguen pendientes. */
-        if (!editable && mando && conectado) cargarPendientes().then(renderTabla);
+        if (!editable && mando && conectado) { cargarPendientes().then(renderTabla); reapuntarAlAbrir(); }
         return;
       }
       iniciado = true;
@@ -1179,13 +1470,14 @@
          lista, así que se arman cuando ya está cargada. */
       calcularAmbito();
       catalogoCamposPadre();
+      reapuntarAlAbrir();                 // orden 163: pasa lo que Territorios fusionó (no espera, no da error)
     }
 
     return {
       iniciar: iniciar,
       recargar: cargarLista,
       /** Para las pruebas y para quien necesite saber si se puede escribir. */
-      estado: function () { return { editable: editable, mando: mando, total: lista.length, conectado: conectado, pendientes: Object.keys(pendientes).length }; }
+      estado: function () { return { editable: editable, mando: mando, total: lista.length, conectado: conectado, pendientes: Object.keys(pendientes).length, rechazadas: Object.keys(rechazadas).length }; }
     };
   }
 

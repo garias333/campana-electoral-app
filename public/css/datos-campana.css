@@ -704,6 +704,35 @@ html :is(#seccion-campana, body) .barra-acciones-diad .cfg-btn.cfg-btn-excel:hov
   white-space: nowrap;
   cursor: help;
 }
+/* ----- ORDEN 163: «Eliminar duplicado» ----- */
+.tg-tag-rechazada {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid #B3261E;
+  background: #FDECEA;
+  color: #8A1C15;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: help;
+}
+.tg-el-lista { width: 100%; height: auto; min-height: 76px; margin-top: 6px; padding: 4px; }
+.tg-el-motivo { min-height: 56px; height: 56px; resize: vertical; }
+#tg-el-overlay .campo, #tg-co-overlay .campo { margin-bottom: 10px; }
+.tg-fila-el { display: grid; grid-template-columns: 1fr 2fr; gap: 0 14px; }
+.tg-fila-el > .campo { min-width: 0; }
+.tg-el-mod { white-space: nowrap; }
+.tg-acciones-fila { display: flex; flex-wrap: wrap; gap: 6px; }
+.tg-acciones-fila > button { white-space: nowrap; }
+@media (max-width: 640px) { .tg-fila-el { grid-template-columns: 1fr; } }
+.tg-el-nota { display: block; margin-top: 4px; color: var(--color-text-muted, #5B6472); font-size: 0.8rem; }
+.tg-el-uso {
+  margin: 4px 0 12px; padding: 9px 12px; border-radius: 8px; background: #F3F6FB; border-left: 3px solid #9DB4D9;
+  font-size: 0.86rem; line-height: 1.45; color: #1F2937;
+}
+.tg-el-uso ul { margin: 4px 0 6px; padding-left: 20px; }
 .tg-co-ayuda { margin: 0 0 12px; color: var(--color-text-muted, #5B6472); font-size: 0.86rem; line-height: 1.45; }
 .tg-co-aviso { margin: 0; padding: 6px 9px; border-radius: 6px; background: #FFF6E6; border-left: 3px solid #B26A00; color: #5C3A00; font-size: 0.86rem; }
 .tg-co-botones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }

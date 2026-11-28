@@ -1,3 +1,5 @@
+const { sinFusionados } = require('./territoriosFusionados');   // orden 163: las listas no muestran los territorios fusionados
+
 /**
  * Resuelve un territorio_id a partir de nombres de texto — usado por las
  * importaciones de Excel de Estructura y Votantes, donde el archivo trae el
@@ -17,7 +19,7 @@ async function resolverTerritorioDesdeNombres(pool, { area, comuna, barrio, corr
     if (!barrio) {
       if (permitirSoloZona && comuna) {
         const [[fila]] = await pool.query(
-          `SELECT id FROM territorios WHERE tipo = 'comuna' AND LOWER(nombre) COLLATE utf8mb4_unicode_ci = LOWER(?) COLLATE utf8mb4_unicode_ci LIMIT 1`,
+          `SELECT id FROM territorios WHERE tipo = 'comuna' AND LOWER(nombre) COLLATE utf8mb4_unicode_ci = LOWER(?) COLLATE utf8mb4_unicode_ci${await sinFusionados('territorios')} LIMIT 1`,
           [String(comuna).trim()]
         );
         if (!fila) return { error: `Comuna "${comuna}" no encontrada. Créela primero en "Gestionar territorios".` };
@@ -31,6 +33,7 @@ async function resolverTerritorioDesdeNombres(pool, { area, comuna, barrio, corr
       query += ` AND b.padre_id IN (SELECT id FROM territorios WHERE tipo = 'comuna' AND LOWER(nombre) COLLATE utf8mb4_unicode_ci = LOWER(?) COLLATE utf8mb4_unicode_ci)`;
       params.push(String(comuna).trim());
     }
+    query += await sinFusionados('b');
     query += ' LIMIT 1';
     const [[fila]] = await pool.query(query, params);
     if (!fila) {
@@ -43,7 +46,7 @@ async function resolverTerritorioDesdeNombres(pool, { area, comuna, barrio, corr
     if (!vereda) {
       if (permitirSoloZona && corregimiento) {
         const [[fila]] = await pool.query(
-          `SELECT id FROM territorios WHERE tipo = 'corregimiento' AND LOWER(nombre) COLLATE utf8mb4_unicode_ci = LOWER(?) COLLATE utf8mb4_unicode_ci LIMIT 1`,
+          `SELECT id FROM territorios WHERE tipo = 'corregimiento' AND LOWER(nombre) COLLATE utf8mb4_unicode_ci = LOWER(?) COLLATE utf8mb4_unicode_ci${await sinFusionados('territorios')} LIMIT 1`,
           [String(corregimiento).trim()]
         );
         if (!fila) return { error: `Corregimiento "${corregimiento}" no encontrado. Créelo primero en "Gestionar territorios".` };
@@ -57,6 +60,7 @@ async function resolverTerritorioDesdeNombres(pool, { area, comuna, barrio, corr
       query += ` AND v.padre_id IN (SELECT id FROM territorios WHERE tipo = 'corregimiento' AND LOWER(nombre) COLLATE utf8mb4_unicode_ci = LOWER(?) COLLATE utf8mb4_unicode_ci)`;
       params.push(String(corregimiento).trim());
     }
+    query += await sinFusionados('v');
     query += ' LIMIT 1';
     const [[fila]] = await pool.query(query, params);
     if (!fila) {

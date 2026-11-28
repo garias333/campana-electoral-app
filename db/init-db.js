@@ -3861,6 +3861,34 @@ async function main() {
   console.log(`Tareas de dirección: responsable enlazado a su origen (${enlaceCand.affectedRows} del candidato, ${enlaceCoord.affectedRows} de coordinadores); ${huerfanas.n} con responsable escrito a mano (se marcan «Responsable fuera del organigrama»).`);
   console.log('Tablas tareas_direccion y tareas_direccion_eventos listas (Tareas de dirección: solo candidato y superadministrador).');
 
+  /* ------------------------------------------------------------------------------------------------------------
+     TERRITORIOS FUSIONADOS (orden 163, parche 387). Solo tiene sentido en una campaña en modo Catálogo, pero la tabla se crea siempre: es
+     chica, no estorba en modo propio y así el reapuntado no tiene que decidir si la hay.
+     Cuando Territorios aprueba «este territorio es un duplicado de aquel», cada campaña del municipio le pregunta (GET /fusiones) qué pares
+     id_viejo → id_nuevo hay y PASA los registros del viejo al nuevo en las 14 columnas que guardan un id de territorio
+     (config/territoriosValidacion.js, COLUMNAS_CON_TERRITORIO). Esta tabla es el REGISTRO de lo ya aplicado y, de paso, el CURSOR:
+       · la clave única (id_viejo, id_nuevo, aprobada_en_ms) impide aplicar dos veces el mismo par (Territorios devuelve el último otra vez
+         porque `desde` es inclusivo);
+       · el mayor `aprobada_en_ms` es desde dónde se vuelve a preguntar.
+     Lo que guarda son ids y NOMBRES DE TERRITORIO (un barrio, una vereda), y cuántas filas se movieron: ningún dato de una persona. */
+  await connection.query(`
+    CREATE TABLE IF NOT EXISTS territorios_fusiones_aplicadas (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      id_viejo BIGINT UNSIGNED NOT NULL COMMENT 'El territorio que se eliminó como duplicado',
+      id_nuevo BIGINT UNSIGNED NOT NULL COMMENT 'El que se queda',
+      aprobada_en_ms BIGINT NOT NULL COMMENT 'Cuándo lo aprobó Territorios (UTC, milisegundos): es el cursor del siguiente GET /fusiones',
+      aprobada_en VARCHAR(40) NULL COMMENT 'La misma fecha, tal como la mandó Territorios',
+      tipo VARCHAR(20) NULL,
+      nombre_viejo VARCHAR(200) NULL,
+      nombre_nuevo VARCHAR(200) NULL,
+      filas_movidas INT NOT NULL DEFAULT 0 COMMENT 'Cuántas filas de esta campaña pasaron del viejo al nuevo, sumando las 14 columnas',
+      detalle TEXT NULL COMMENT 'JSON: filas movidas por columna (solo las que movieron algo)',
+      aplicada_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_fusion_aplicada (id_viejo, id_nuevo, aprobada_en_ms),
+      KEY idx_fusion_aprobada (aprobada_en_ms)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+  console.log('Tabla territorios_fusiones_aplicadas lista (registro y cursor del reapuntado de territorios fusionados).');
+
   await sembrarPoliticaPrivacidadPorDefecto(connection);
   await agregarFinalidadSolicitudes(connection);
   await agregarFinalidadEncuestas(connection);

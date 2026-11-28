@@ -333,6 +333,10 @@ require('./lib/avisosAlertas').iniciar();
 // El SMS de confirmación de quien se inscribió por enlace: sale dentro de la franja, uno por persona.
 require('./config/inscripcionRegistro').iniciarCola();
 
+// Territorios fusionados (orden 163): en modo Catálogo con llave, pasa a CADA campaña lo que Territorios fusionó (a los 45 s y cada 6 horas).
+// Sin llave o en modo propio no hace nada. Si Territorios no responde, reintenta en el siguiente ciclo. Ver lib/reapuntarFusiones.js.
+require('./lib/reapuntarFusiones').iniciar();
+
 // Recordatorios automáticos (Fase 1): APAGADOS de fábrica. Cada minuto, solo lee configuracion_campana.recordatorios_activos y,
 // si está en 0, sale. Ver lib/recordatorios.js: sin duplicados, con catch-up, silencio de 20:00 a 08:00 y consentimiento estricto.
 require('./lib/recordatorios').iniciar();

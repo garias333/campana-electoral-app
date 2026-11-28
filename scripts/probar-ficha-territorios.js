@@ -30,6 +30,11 @@
 //       no (403 en el servidor); revisar (simula) → enviar → etiqueta «Corrección pendiente»; 403/404/409/422 con su texto en la
 //       misma caja y sin `alert`; sin variables, sin botón y 503; en modo propio, sin cambios (Editar sigue) y 409; si el GET de
 //       solicitudes falla, la tabla sale igual sin etiquetas; la llave no sale al navegador; las fechas, en hora de Colombia.
+//   K5. (ORDEN 163) «ELIMINAR DUPLICADO» EN MODO CATÁLOGO, contra el Territorios falso (DELETE, GET /solicitudes con eliminar_duplicado y
+//       rechazadas): administrador y superadministrador ven el botón, el coordinador no; el buscador ofrece solo los del MISMO tipo y
+//       municipio; la caja cuenta los registros de la campaña por módulo; sin «Es duplicado de» no deja enviar; revisar (simula) →
+//       enviar → «Eliminación pendiente»; «Eliminación rechazada» con su motivo; errores 403/404/409/422 con su texto en la misma caja y
+//       sin `alert`; sin variables (503) y modo propio (409); la llave no sale al navegador.
 //   Cero errores de consola en todas. Capturas en SALIDA.
 //
 // USO (base desechable ya inicializada con init-db; NO correr junto a otra prueba con Chromium):
@@ -157,7 +162,9 @@ function estadoPorNombre(nombre) {
 function crearTerritoriosFalso() {
   const visto = { llaves: [], usuarios: [], simulaciones: 0, envios: 0, cuerpos: [],
     // ORDEN 160: lo que el falso sabe de las correcciones de nombre
-    patches: [], consultas: [], solicitudes: [], seq: 100, fallarSolicitudes: false };
+    patches: [], consultas: [], solicitudes: [], seq: 100, fallarSolicitudes: false,
+    // ORDEN 163
+    deletes: [], fusiones: [], consultasFusiones: [], fallarFusiones: false };
   const srv = http.createServer((req, res) => {
     let cuerpo = '';
     req.on('data', (c) => { cuerpo += c; });
@@ -175,8 +182,54 @@ function crearTerritoriosFalso() {
         if (visto.fallarSolicitudes) return responder(500, { error: 'error_interno', mensaje: 'se cayó' });
         const q = new URL(req.url, 'http://x').searchParams;
         const estado = q.get('estado');
-        const lista = visto.solicitudes.filter((x) => !estado || x.estado === estado);
+        const tipoPedido = q.get('tipo');
+        const lista = visto.solicitudes.filter((x) => (!estado || x.estado === estado) && (!tipoPedido || x.tipo === tipoPedido));
         return responder(200, { campana: 'campana-prueba', usuario: null, total: lista.length, pagina: Number(q.get('pagina') || 1), limite: Number(q.get('limite') || 50), solicitudes: lista });
+      }
+
+      /* ORDEN 163 — GET /fusiones?desde=&limite=: los pares id_viejo → id_nuevo aprobados, en orden cronológico; `desde` es INCLUSIVO. */
+      if (req.method === 'GET' && rutaSola === '/fusiones') {
+        visto.consultasFusiones.push(req.url);
+        if (visto.fallarFusiones) return responder(500, { error: 'error_interno', mensaje: 'se cayó' });
+        const q = new URL(req.url, 'http://x').searchParams;
+        const desde = Date.parse(q.get('desde') || '');
+        if (!Number.isFinite(desde)) return responder(400, { error: 'fecha_invalida', mensaje: 'desde' });
+        const limite = Math.min(Number(q.get('limite') || 1000), 1000);
+        const todas = visto.fusiones.filter((x) => Date.parse(x.aprobada_en) >= desde).sort((a, b) => Date.parse(a.aprobada_en) - Date.parse(b.aprobada_en));
+        return responder(200, { campana: 'campana-prueba', desde: q.get('desde'), total: todas.length, limite, fusiones: todas.slice(0, limite) });
+      }
+
+      /* ORDEN 163 — DELETE /{territorio_id}: pedir eliminar un duplicado. Decide por lo que trae `motivo` (no hay otro texto libre). */
+      if (req.method === 'DELETE' && /^\/\d+$/.test(rutaSola)) {
+        let d = {};
+        try { d = JSON.parse(cuerpo || '{}'); } catch (_) { return responder(400, { error: 'cuerpo_invalido', mensaje: 'json' }); }
+        const idT = Number(rutaSola.slice(1));
+        const simula = /simular=1/.test(req.url || '');
+        visto.deletes.push({ id: idT, simula, cuerpo: d, llave });
+        const M = String(d.motivo || '').toUpperCase();
+        if (!d.usuario) return responder(400, { error: 'usuario_requerido', mensaje: 'falta usuario' });
+        if (!d.duplicado_de) return responder(422, { error: 'sin_duplicado', mensaje: 'falta duplicado_de' });
+        if (M.includes('FUERA')) return responder(403, { error: 'fuera_del_ambito', mensaje: 'fuera' });
+        if (M.includes('NOHALLADO')) return responder(404, { error: 'no_encontrado', mensaje: 'no está' });
+        if (M.includes('ABIERTANOMBRE')) return responder(409, { error: 'solicitud_abierta', mensaje: 'ya hay una', solicitud_id: 79, tipo: 'cambio_nombre', es_de_esta_campana: true });
+        if (M.includes('ABIERTA')) return responder(409, { error: 'solicitud_abierta', mensaje: 'ya hay una', solicitud_id: 77, tipo: 'eliminar_duplicado', es_de_esta_campana: true });
+        if (M.includes('AJENA')) return responder(409, { error: 'solicitud_abierta', mensaje: 'ya hay una', solicitud_id: 78, tipo: 'eliminar_duplicado', es_de_esta_campana: false });
+        if (M.includes('TIPODIST')) return responder(422, { error: 'tipo_distinto', mensaje: 'tipo' });
+        if (M.includes('MUNIDIST')) return responder(422, { error: 'municipio_distinto', mensaje: 'municipio' });
+        if (M.includes('INACTIVODUP')) return responder(422, { error: 'territorio_inactivo', cual: 'duplicado_de', mensaje: 'inactivo' });
+        if (M.includes('INACTIVO')) return responder(422, { error: 'territorio_inactivo', mensaje: 'inactivo' });
+        if (M.includes('NOELIM')) return responder(422, { error: 'tipo_no_eliminable', mensaje: 'tipo' });
+        if (M.includes('CAIDO')) return responder(500, { error: 'error_interno', mensaje: 'se cayó' });
+        const [[actual]] = await pool.query('SELECT nombre, tipo FROM territorios WHERE id = ?', [idT]);
+        const [[queSeQueda]] = await pool.query('SELECT nombre FROM territorios WHERE id = ?', [Number(d.duplicado_de)]);
+        const [[{ h }]] = await pool.query('SELECT COUNT(*) AS h FROM territorios WHERE padre_id = ?', [idT]);
+        const solicitud = { id: simula ? null : ++visto.seq, tipo: 'eliminar_duplicado', estado: 'pendiente', territorio_id: idT, territorio_tipo: actual ? actual.tipo : null,
+          municipio: 'Ciudad de ejemplo', municipio_dane: '99999', nombre_actual: actual ? actual.nombre : null, nombre_nuevo: null, nombre_final: null,
+          duplicado_de: { id: Number(d.duplicado_de), nombre: queSeQueda ? queSeQueda.nombre : null }, motivo: d.motivo || null, usuario: d.usuario,
+          motivo_rechazo: null, creada_en: new Date().toISOString(), resuelta_en: null };
+        if (!simula) visto.solicitudes.push(solicitud);
+        return responder(202, { simulacion: simula, campana: 'campana-prueba', usuario: d.usuario, estado: simula ? 'quedaria_pendiente' : 'pendiente', hijos_a_mover: Number(h),
+          mensaje: simula ? 'Quedaría pendiente de revisión.' : 'Quedó pendiente de revisión.', solicitud });
       }
 
       /* ORDEN 160 — PATCH /{territorio_id}: pedir la corrección de un nombre. Decide por lo que trae `nombre_nuevo`, que es lo que
@@ -272,6 +325,9 @@ function pedir(base, ruta, idUsuario) {
      No basta con que exista el panel: su contenido lo pinta JavaScript. */
   const LISTO_CONF = "!!document.getElementById('dc-fichas') && !!document.getElementById('campo-nombre-candidato') && document.getElementById('campo-nombre-candidato').value !== ''";
   const LISTO_FICHA = "!!document.getElementById('tg-tbody') && document.getElementById('tg-tbody').children.length > 0";
+
+  /* ¿El elemento está ENTERO dentro de la pantalla, sin tener que desplazar nada? (orden 163: el resultado y el botón no pueden quedar fuera de vista.) */
+  const enVista = (id) => ev(`(() => { const e = document.getElementById(${JSON.stringify(id)}); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.top >= 0 && r.bottom <= window.innerHeight; })()`);
 
   /* ---- ORDEN 158, B2: los botones de la ficha ---- */
   const medirBotones = () => ev(`(() => {
@@ -403,6 +459,10 @@ function pedir(base, ruta, idUsuario) {
     const propio1 = await pedirJson(base, 'POST', '/api/territorial/territorios/catalogo/1/corregir-nombre', 2, { nombre_nuevo: 'X' });
     const propio2 = await pedirJson(base, 'GET', '/api/territorial/territorios/catalogo/solicitudes', 2);
     ok(propio1.status === 409 && propio2.status === 409, 'orden 160, modo propio: el servidor responde 409 a corregir-nombre y a solicitudes', [propio1.status, propio2.status]);
+    ok(await ev(`!document.querySelector('[data-tg-duplicado]')`), 'orden 163, modo propio: no hay «Eliminar duplicado»');
+    const propio3 = [await pedirJson(base, 'POST', '/api/territorial/territorios/catalogo/1/eliminar-duplicado', 2, { duplicado_de: 2 }),
+      await pedirJson(base, 'GET', '/api/territorial/territorios/catalogo/1/uso', 2), await pedirJson(base, 'POST', '/api/territorial/territorios/catalogo/reapuntar', 2, {})];
+    ok(propio3.every((x) => x.status === 409), 'orden 163, modo propio: eliminar-duplicado, uso y reapuntar responden 409', propio3.map((x) => x.status));
     const ayuda = (await texto('#tg-ayuda')) || '';
     ok(['Departamento', 'Municipio', 'Área', 'Tipo', 'Nombre', 'Pertenece'].every((c) => ayuda.includes(c)),
       'la ayuda nombra las seis columnas');
@@ -632,6 +692,10 @@ function pedir(base, ruta, idUsuario) {
     const sinVar1 = await pedirJson(base, 'POST', '/api/territorial/territorios/catalogo/1/corregir-nombre', 2, { nombre_nuevo: 'X' });
     const sinVar2 = await pedirJson(base, 'GET', '/api/territorial/territorios/catalogo/solicitudes', 2);
     ok(sinVar1.status === 503 && sinVar2.status === 503, 'orden 160: y el servidor responde 503 (corregir-nombre y solicitudes) sin variables', [sinVar1.status, sinVar2.status]);
+    ok(await ev(`!document.querySelector('[data-tg-duplicado]')`), 'orden 163: sin variables no hay botón «Eliminar duplicado»');
+    const sinVar3 = [await pedirJson(base, 'POST', '/api/territorial/territorios/catalogo/1/eliminar-duplicado', 2, { duplicado_de: 2 }),
+      await pedirJson(base, 'GET', '/api/territorial/territorios/catalogo/1/uso', 2), await pedirJson(base, 'POST', '/api/territorial/territorios/catalogo/reapuntar', 2, {})];
+    ok(sinVar3.every((x) => x.status === 503), 'orden 163: y eliminar-duplicado, uso y reapuntar responden 503 sin variables', sinVar3.map((x) => x.status));
     await foto('152-sin-conectar');
     await recoger('J');
 
@@ -890,6 +954,7 @@ function pedir(base, ruta, idUsuario) {
     ok(await visible('tg-co-enviar'), 'y ahora sí aparece «Enviar a Territorios»');
     ok(((await texto('#tg-co-revisar')) || '') === 'Revisar corrección' && (await ev("!document.getElementById('tg-co-revisar').disabled")), 'el botón «Revisar corrección» NO se queda en «Guardando…» (no es un submit)', await texto('#tg-co-revisar'));
     ok(falso.visto.solicitudes.filter((x) => x.territorio_id === idMuestra).length === 0, 'simular no creó ninguna solicitud');
+    ok(await enVista('tg-co-resumen') && await enVista('tg-co-enviar'), 'orden 163: el resumen y «Enviar a Territorios» quedan a la vista a la vez (Corregir nombre)');
     await foto('160-corregir-nombre-simulacion');
 
     await teclear('tg-co-nuevo', 'Barrio La Muestra Alta 2');
@@ -986,6 +1051,237 @@ function pedir(base, ruta, idUsuario) {
     falso.visto.fallarSolicitudes = false;
 
     ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se vuelve a la ficha para las secciones que siguen (otra vez)');
+
+    /* ============================= ORDEN 163: ELIMINAR DUPLICADO EN MODO CATÁLOGO */
+    console.log('\n[K5. Orden 163: «Eliminar duplicado» en modo Catálogo]');
+    const idComunaCentro = await idDe('Comuna Centro');
+    const idComunaNorte = await idDe('Comuna Norte');
+    const idGalan = await idDe('Galán');
+
+    /* Lo que usa «Barrio Los Ejemplos» en la campaña: la caja tiene que contarlo por módulo. FK apagadas en esta conexión: la prueba es del conteo. */
+    const cxFix = await pool.getConnection();
+    await cxFix.query('SET FOREIGN_KEY_CHECKS = 0');
+    await cxFix.query("SET SESSION sql_mode = ''");
+    await cxFix.query('INSERT INTO tareas (titulo, creada_por, asignada_a, territorio_id) VALUES ("Tarea 163 a", 1, 1, ?), ("Tarea 163 b", 1, 1, ?)', [idEjemplos, idEjemplos]);
+    await cxFix.query('INSERT INTO solicitudes (cliente_uuid, categoria_id, descripcion, territorio_id) VALUES (UUID(), 1, "Solicitud 163", ?)', [idEjemplos]);
+    cxFix.release();
+    const votantesEjemplos = (await pool.query('SELECT COUNT(*) n FROM votantes WHERE territorio_id = ?', [idEjemplos]))[0][0].n;
+
+    /* Una eliminación RECHAZADA hace poco (se ve, con su motivo) y otra vieja (no se ve). */
+    const haceDias = (d) => new Date(Date.now() - d * 864e5).toISOString();
+    falso.visto.solicitudes.push({ ...solicitudBase, id: 60, tipo: 'eliminar_duplicado', estado: 'rechazada', territorio_id: idComunaCentro, territorio_tipo: 'comuna', nombre_actual: 'Comuna Centro',
+      nombre_nuevo: null, nombre_final: null, duplicado_de: { id: idComunaNorte, nombre: 'Comuna Norte' }, usuario: 'otro@ejemplo.co', creada_en: haceDias(3), resuelta_en: haceDias(2),
+      motivo_rechazo: 'El duplicado tiene geometría propia' });
+    falso.visto.solicitudes.push({ ...solicitudBase, id: 61, tipo: 'eliminar_duplicado', estado: 'rechazada', territorio_id: idComunaNorte, territorio_tipo: 'comuna', nombre_actual: 'Comuna Norte',
+      nombre_nuevo: null, nombre_final: null, duplicado_de: { id: idComunaCentro, nombre: 'Comuna Centro' }, usuario: 'otro@ejemplo.co', creada_en: haceDias(61), resuelta_en: haceDias(60),
+      motivo_rechazo: 'Una vieja' });
+
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'la ficha abre (superadministrador)');
+    await ev("window.__alertas = []; window.alert = function (m) { window.__alertas.push(String(m)); };");
+    ok(await esperar("!!document.querySelector('.tg-tag-rechazada')", 15000), 'sale la etiqueta de la eliminación rechazada');
+    const pendientesTabla = await ev("document.querySelectorAll('.tg-tag-pendiente').length");
+    ok((await ev("document.querySelectorAll('[data-tg-duplicado]').length")) === corregibles - pendientesTabla,
+      `«Eliminar duplicado» en las ${corregibles - pendientesTabla} filas corregibles sin solicitud pendiente (de ${corregibles}; ${pendientesTabla} tienen una)`, await ev("document.querySelectorAll('[data-tg-duplicado]').length"));
+    ok((await ev("document.querySelectorAll('[data-tg-duplicado]').length")) === (await ev("document.querySelectorAll('[data-tg-corregir]').length")), 'junto a «Corregir nombre»: los mismos tipos y las mismas filas');
+    ok(await ev(`[...document.querySelectorAll('#tg-tbody tr')].every((tr) => { const t = tr.querySelector('.tag-tipo').textContent.trim(); return (t === 'departamento' || t === 'municipio') ? !tr.querySelector('[data-tg-duplicado]') : true; })`),
+      'y en NINGUNA fila de departamento ni de municipio');
+    const rech = await ev(`(() => { const e = document.querySelector('[data-tg-rechazada="${idComunaCentro}"]'); return e ? { texto: e.textContent.trim(), titulo: e.title, boton: !!e.closest('tr').querySelector('[data-tg-duplicado]') } : null; })()`);
+    ok(rech && rech.texto === 'Eliminación rechazada' && /geometría propia/.test(rech.titulo) && /Comuna Norte/.test(rech.titulo) && rech.boton === true,
+      'la rechazada dice «Eliminación rechazada», el motivo de Territorios al pasar el mouse, y deja volver a pedirlo', rech);
+    ok(await ev(`!document.querySelector('[data-tg-rechazada="${idComunaNorte}"]')`), 'la rechazada de hace 60 días NO sale');
+    ok((await ev("window.dcTerritorios.estado().rechazadas")) === 1, 'estado(): una rechazada');
+    ok(falso.visto.consultas.some((u) => /estado=rechazada/.test(u) && /tipo=eliminar_duplicado/.test(u)), 'pidió a Territorios solo las rechazadas de tipo eliminar_duplicado', falso.visto.consultas.slice(-4));
+    await ev("document.getElementById('tg-conteo').scrollIntoView({ block: 'start' })");
+    await espera(200);
+    await foto('163-tabla-eliminar-duplicado-y-rechazada');
+    /* A 1366 px las dos acciones no caben en una línea: tienen que BAJAR, no cortarse por la derecha. */
+    await cmd('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+    await espera(350);
+    await ev("document.getElementById('tg-conteo').scrollIntoView({ block: 'start' })");
+    await espera(200);
+    const cortados = await ev(`[...document.querySelectorAll('#tg-tbody [data-tg-corregir], #tg-tbody [data-tg-duplicado]')].filter((b) => { const r = b.getBoundingClientRect(); const c = b.closest('.tabla-contenedor').getBoundingClientRect(); return r.right > c.right + 1 || r.left < c.left - 1; }).length`);
+    ok(cortados === 0, '1366×768: ningún botón de «Corregir nombre» ni de «Eliminar duplicado» se sale de la tabla (bajan de línea)', cortados);
+    await foto('163-tabla-1366x768');
+    await cmd('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    await espera(250);
+
+    /* ---- la caja ---- */
+    console.log('  · la caja');
+    await clic(`[data-tg-duplicado="${idEjemplos}"]`);
+    ok(await esperar("document.getElementById('tg-el-overlay').classList.contains('abierto')", 5000), 'el botón abre la caja');
+    ok((await ev("document.getElementById('tg-el-tipo').value")) === 'Barrio' && /Barrio Los Ejemplos/.test(await ev("document.getElementById('tg-el-actual').value")), 'con el tipo y el que se elimina (fijo)');
+    ok(await ev("document.getElementById('tg-el-actual').disabled && document.getElementById('tg-el-tipo').disabled"), 'que no se pueden tocar');
+    /* Los candidatos: SOLO barrios del MISMO municipio (Galán es de Manizales: no). */
+    const todos = (await pool.query('SELECT id, tipo, nombre, padre_id FROM territorios'))[0];
+    const porIdT = new Map(todos.map((t) => [t.id, t]));
+    const muniDe = (t) => { let a = t; for (let i = 0; i < 8 && a; i++) { if (a.tipo === 'municipio') return a.id; a = porIdT.get(a.padre_id); } return null; };
+    const meT = porIdT.get(idEjemplos);
+    const esperados = todos.filter((t) => t.tipo === 'barrio' && t.id !== idEjemplos && muniDe(t) === muniDe(meT)).map((t) => t.nombre).sort();
+    const ofrecidos = await ev("Array.from(document.getElementById('tg-el-destino').options).map((o) => o.textContent.split(' — ')[0]).sort()");
+    ok(JSON.stringify(ofrecidos) === JSON.stringify(esperados) && esperados.length >= 2 && !ofrecidos.includes('Galán'),
+      `el buscador ofrece solo los barrios del mismo municipio (${esperados.length}): no ofrece a «Galán» (Manizales), ni al mismo`, { ofrecidos, esperados });
+    ok(await esperar("(document.getElementById('tg-el-uso').textContent || '').includes('registro')", 10000), 'cuenta los registros de la campaña');
+    const uso = (await texto('#tg-el-uso')) || '';
+    ok(/2\s+tareas/.test(uso) && /1\s+solicitudes/.test(uso), 'por módulo: 2 tareas y 1 solicitud', uso);
+    ok(votantesEjemplos === 0 || new RegExp(votantesEjemplos + '\\s+votantes').test(uso), `y los votantes (${votantesEjemplos}) como están en la base`, uso);
+    ok(/Se pasarán al que se queda cuando Territorios apruebe la eliminación/.test(uso), 'avisa que se pasarán al que se queda cuando Territorios lo apruebe', uso);
+    await foto('163-eliminar-duplicado-caja');
+
+    const deletesAntes = falso.visto.deletes.length;
+    await clic('#tg-el-revisar');
+    ok(await esperar("document.getElementById('tg-el-error').classList.contains('visible')", 5000) && ((await texto('#tg-el-error')) || '') === 'Elija de cuál territorio es duplicado.', 'sin «Es duplicado de» no deja revisar', await texto('#tg-el-error'));
+    ok(falso.visto.deletes.length === deletesAntes && !(await visible('tg-el-enviar')), 'no le pregunta nada a Territorios y no ofrece enviar');
+    await teclear('tg-el-buscar', 'muestra');
+    ok(JSON.stringify(await ev("Array.from(document.getElementById('tg-el-destino').options).map((o) => o.textContent)")) === JSON.stringify(['Barrio La Muestra — Comuna Norte']), 'el buscador filtra por nombre («muestra» → Barrio La Muestra — Comuna Norte»)');
+    await ev(`(() => { const s = document.getElementById('tg-el-destino'); s.value = '${idMuestra}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    ok(/Se pasarán a «Barrio La Muestra»/.test((await texto('#tg-el-uso')) || ''), 'al elegir el que se queda, el aviso lo nombra', await texto('#tg-el-uso'));
+    await teclear('tg-el-motivo', 'Es el mismo barrio, cargado dos veces');
+    await clic('#tg-el-revisar');
+    ok(await esperar("document.getElementById('tg-el-resumen').style.display === 'block'", 15000), 'revisar: sale el resumen de lo que pasaría');
+    const simD = falso.visto.deletes[deletesAntes];
+    ok(simD && simD.simula === true && simD.id === idEjemplos && simD.cuerpo.duplicado_de === idMuestra && simD.cuerpo.motivo === 'Es el mismo barrio, cargado dos veces' && simD.cuerpo.usuario === 'super@ejemplo.co',
+      'Territorios recibió una SIMULACIÓN (?simular=1) con duplicado_de, el motivo y el correo de quien lo pide', simD);
+    ok(simD && simD.llave === LLAVE_FALSA, 'con la llave de la campaña (la pone el servidor)');
+    const resSimD = (await texto('#tg-el-resumen')) || '';
+    ok(/Esto es lo que pasaría/.test(resSimD) && /Barrio Los Ejemplos/.test(resSimD) && /Barrio La Muestra/.test(resSimD) && /pendiente de revisión/.test(resSimD), 'el resumen dice qué pasaría, con los dos nombres', resSimD);
+    ok(await visible('tg-el-enviar') && ((await texto('#tg-el-revisar')) || '') === 'Revisar' && (await ev("!document.getElementById('tg-el-revisar').disabled")), 'aparece «Enviar a Territorios» y «Revisar» no se queda en «Guardando…»');
+    ok(falso.visto.solicitudes.filter((x) => x.territorio_id === idEjemplos && x.estado === 'pendiente').length === 0, 'simular no creó ninguna solicitud');
+    ok(await enVista('tg-el-resumen') && await enVista('tg-el-enviar'), 'el resumen y «Enviar a Territorios» quedan A LA VISTA a la vez, sin desplazar la caja (1600×900)');
+    await foto('163-eliminar-duplicado-simulacion');
+    await teclear('tg-el-motivo', 'Es el mismo barrio, cargado dos veces (otra)');
+    ok(!(await visible('tg-el-enviar')) && (await ev("document.getElementById('tg-el-resumen').style.display")) === 'none', 'tocar el motivo después de revisar esconde «Enviar»: hay que revisar de nuevo');
+    await clic('#tg-el-revisar');
+    ok(await esperar("document.getElementById('tg-el-resumen').style.display === 'block'", 15000) && await visible('tg-el-enviar'), 'se vuelve a revisar y «Enviar» vuelve');
+    await clic('#tg-el-enviar');
+    ok(await esperar("(document.getElementById('tg-el-resumen').textContent || '').includes('quedó pendiente')", 15000), 'enviar: dice que quedó pendiente');
+    const realD = falso.visto.deletes.find((x, i) => i > deletesAntes && x.simula === false);
+    ok(realD && realD.id === idEjemplos && realD.cuerpo.duplicado_de === idMuestra, 'Territorios recibió el envío de verdad (sin simular)', realD);
+    ok(((await texto('#tg-el-resumen')) || '').includes('La eliminación quedó pendiente de revisión en Territorios. Cuando la aprueben, desaparece en todas las campañas del municipio y sus registros pasan a "Barrio La Muestra".'),
+      'con el mensaje pedido, palabra por palabra', await texto('#tg-el-resumen'));
+    ok(!(await visible('tg-el-enviar')) && !(await visible('tg-el-revisar')) && (await texto('#tg-el-cancelar')) === 'Cerrar', 'ya no hay nada más que enviar: queda «Cerrar»');
+    await foto('163-eliminar-duplicado-enviada');
+    await clic('#tg-el-cancelar');
+    ok(await esperar("!document.getElementById('tg-el-overlay').classList.contains('abierto')", 5000), 'se cierra');
+    ok(await esperar(`!!document.querySelector('[data-tg-pendiente="${idEjemplos}"]')`, 15000), 'la fila lleva la etiqueta…');
+    const etq = await ev(`(() => { const e = document.querySelector('[data-tg-pendiente="${idEjemplos}"]'); return { texto: e.textContent.trim(), titulo: e.title, botones: e.closest('tr').querySelectorAll('[data-tg-corregir], [data-tg-duplicado]').length }; })()`);
+    ok(etq.texto === 'Eliminación pendiente' && /duplicado de «Barrio La Muestra»/.test(etq.titulo) && etq.botones === 0, '…«Eliminación pendiente», con el que se queda al pasar el mouse, y sin botones', etq);
+    ok((await ev("window.__alertas.length")) === 0, 'nada salió en un alert');
+    await ev("document.getElementById('tg-conteo').scrollIntoView({ block: 'start' })");
+    await espera(200);
+    await foto('163-tabla-eliminacion-pendiente');
+
+    /* ---- errores, con su texto, en la misma caja ---- */
+    console.log('  · errores de Territorios, dichos en español');
+    await clic(`[data-tg-duplicado="${idComunaNorte}"]`);
+    ok(await esperar("document.getElementById('tg-el-overlay').classList.contains('abierto')", 5000), 'abre la caja de una comuna');
+    await ev(`(() => { const s = document.getElementById('tg-el-destino'); s.value = '${idComunaCentro}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    for (const [clave, fragmento] of [['FUERA', /fuera del ámbito/], ['TIPODIST', /mismo tipo/], ['ABIERTA', /una eliminación de este territorio pendiente.*pedida desde esta campaña/]]) {
+      await teclear('tg-el-motivo', 'motivo ' + clave);
+      await clic('#tg-el-revisar');
+      ok(await esperar("document.getElementById('tg-el-error').classList.contains('visible')", 15000) && fragmento.test((await texto('#tg-el-error')) || ''), `${clave}: el error sale en la caja, en español`, await texto('#tg-el-error'));
+      ok(!(await visible('tg-el-enviar')) && (await ev("document.getElementById('tg-el-resumen').style.display")) === 'none', `${clave}: y no ofrece enviar`);
+      if (clave === 'TIPODIST') await foto('163-eliminar-duplicado-error');
+    }
+    ok((await ev("window.__alertas.length")) === 0, 'ningún error salió en un alert');
+    await clic('#tg-el-cancelar');
+
+    /* A 1366×768 la caja es más alta que la pantalla: el error y el botón tienen que seguir juntos a la vista. */
+    await cmd('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false });
+    await espera(300);
+    await clic(`[data-tg-duplicado="${idComunaNorte}"]`);
+    ok(await esperar("document.getElementById('tg-el-overlay').classList.contains('abierto')", 5000), '1366×768: abre la caja');
+    await ev(`(() => { const s = document.getElementById('tg-el-destino'); s.value = '${idComunaCentro}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await teclear('tg-el-motivo', 'motivo TIPODIST');
+    await clic('#tg-el-revisar');
+    ok(await esperar("document.getElementById('tg-el-error').classList.contains('visible')", 15000), '1366×768: el error sale');
+    ok(await enVista('tg-el-error') && await enVista('tg-el-revisar'), '1366×768: el error y el botón «Revisar» están a la vista a la vez (no hay que subir ni bajar)');
+    await foto('163-eliminar-duplicado-error-1366x768');
+    await clic('#tg-el-cancelar');
+    await cmd('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    await espera(250);
+
+    console.log('  · cada código, por el servidor');
+    const rutaDup = `/api/territorial/territorios/catalogo/${idComunaNorte}/eliminar-duplicado`;
+    for (const [palabra, status, fragmento] of [
+      ['FUERA', 403, /fuera del ámbito/], ['NOHALLADO', 404, /no encuentra ese territorio/], ['ABIERTA', 409, /una eliminación de este territorio pendiente.*pedida desde esta campaña/],
+      ['ABIERTANOMBRE', 409, /una corrección de este territorio pendiente.*pedida desde esta campaña/], ['AJENA', 409, /una eliminación de este territorio pendiente.*pedida desde otra campaña del municipio/],
+      ['TIPODIST', 422, /mismo tipo/], ['MUNIDIST', 422, /mismo municipio/], ['INACTIVODUP', 422, /El territorio que se queda ya no está activo/],
+      ['INACTIVO', 422, /ya no está activo en el catálogo, así que no se puede eliminar/], ['NOELIM', 422, /Solo se eliminan como duplicado/], ['CAIDO', 502, /tuvo un problema/]]) {
+      const r = await pedirJson(base, 'POST', rutaDup, 2, { duplicado_de: idComunaCentro, motivo: palabra });
+      ok(r.status === status && r.json && fragmento.test(r.json.error || ''), `${palabra}: ${status} con su texto`, r);
+    }
+    let r163 = await pedirJson(base, 'POST', rutaDup + '?simular=1', 2, { duplicado_de: idComunaCentro });
+    ok(r163.status === 202 && r163.json && r163.json.simulacion === true && r163.json.estado === 'quedaria_pendiente' && r163.json.hijos_a_mover === 2 && falso.visto.deletes[falso.visto.deletes.length - 1].simula === true,
+      '?simular=1 llega a Territorios como simulación (202, quedaria_pendiente) y trae hijos_a_mover (la comuna tiene 2 barrios)', r163);
+    r163 = await pedirJson(base, 'POST', rutaDup, 2, { motivo: 'x' });
+    ok(r163.status === 400 && r163.json.codigo === 'sin_duplicado' && /Elija de cuál/.test(r163.json.error), 'sin duplicado_de: 400, sin llamar a Territorios', r163);
+    r163 = await pedirJson(base, 'POST', rutaDup, 2, { duplicado_de: idComunaNorte });
+    ok(r163.status === 422 && r163.json.codigo === 'mismo_territorio' && /de sí mismo/.test(r163.json.error), 'duplicado de sí mismo: 422', r163);
+    r163 = await pedirJson(base, 'POST', rutaDup, 2, { duplicado_de: 9999999 });
+    ok(r163.status === 404 && /El territorio que se queda no existe/.test(r163.json.error), 'el que se queda no existe aquí: 404', r163);
+    r163 = await pedirJson(base, 'POST', rutaDup, 2, { duplicado_de: idComunaCentro, motivo: 'm'.repeat(301) });
+    ok(r163.status === 400 && /máximo es 300/.test(r163.json.error), 'motivo de más de 300: 400', r163);
+    const idMunicipioT = (await pool.query("SELECT id FROM territorios WHERE tipo = 'municipio' LIMIT 1"))[0][0].id;
+    r163 = await pedirJson(base, 'POST', `/api/territorial/territorios/catalogo/${idMunicipioT}/eliminar-duplicado`, 2, { duplicado_de: idComunaCentro });
+    ok(r163.status === 400 && r163.json.codigo === 'tipo_no_eliminable', 'un municipio no se elimina como duplicado desde aquí (400)', r163);
+    const sinMotivoN = falso.visto.deletes.length;
+    await pedirJson(base, 'POST', rutaDup + '?simular=1', 2, { duplicado_de: idComunaCentro });
+    ok(!('motivo' in falso.visto.deletes[sinMotivoN].cuerpo), 'sin motivo, el cuerpo que viaja a Territorios no lleva la clave');
+
+    console.log('  · el conteo, por el servidor');
+    const usoHttp = await pedirJson(base, 'GET', `/api/territorial/territorios/catalogo/${idEjemplos}/uso`, 2);
+    ok(usoHttp.status === 200 && usoHttp.json.hijos === 0 && usoHttp.json.modulos.some((m) => m.clave === 'tareas' && m.cantidad === 2) && usoHttp.json.modulos.some((m) => m.clave === 'solicitudes' && m.cantidad === 1) && usoHttp.json.total >= 3,
+      'GET /uso: 2 tareas y 1 solicitud (y lo demás que haya), sin hijos', usoHttp.json);
+    const usoComuna = await pedirJson(base, 'GET', `/api/territorial/territorios/catalogo/${idComunaNorte}/uso`, 2);
+    ok(usoComuna.json.hijos === 2, 'una comuna con 2 barrios dice hijos: 2', usoComuna.json);
+    ok((await pedirJson(base, 'GET', '/api/territorial/territorios/catalogo/9999999/uso', 2)).status === 404, 'un id que no existe: 404');
+
+    console.log('  · quién puede');
+    for (const [quien, id] of [['coordinador', coord && coord.id], ['líder', lid && lid.id]]) {
+      const x = [await pedirJson(base, 'POST', rutaDup, id, { duplicado_de: idComunaCentro }), await pedirJson(base, 'GET', `/api/territorial/territorios/catalogo/${idEjemplos}/uso`, id),
+        await pedirJson(base, 'POST', '/api/territorial/territorios/catalogo/reapuntar', id, {})];
+      ok(x.every((y) => y.status === 403), `al ${quien} el servidor le niega eliminar-duplicado, uso y reapuntar (403)`, x.map((y) => y.status));
+    }
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 1, LISTO_FICHA), 'el administrador abre la ficha');
+    ok(await esperar("document.querySelectorAll('[data-tg-duplicado]').length > 0", 15000), 'el administrador también ve «Eliminar duplicado»');
+    await recoger('K5-admin');
+
+    /* ---- reapuntar al abrir la ficha, de punta a punta ---- */
+    console.log('  · al abrir la ficha, Territorios ya fusionó uno: se reapunta');
+    const lib163 = require('../lib/reapuntarFusiones');
+    const antesMoverV = (await pool.query('SELECT COUNT(*) n FROM votantes WHERE territorio_id = ?', [idEjemplos]))[0][0].n;
+    falso.visto.fusiones.push({ id_viejo: idEjemplos, id_nuevo: idMuestra, aprobada_en: new Date(Date.now() - 600000).toISOString(), tipo: 'barrio', nombre_viejo: 'Barrio Los Ejemplos', nombre_nuevo: 'Barrio La Muestra' });
+    lib163.olvidar();
+    const consultasF0 = falso.visto.consultasFusiones.length;
+    const muestraAntes = (await pool.query('SELECT COUNT(*) n FROM votantes WHERE territorio_id = ?', [idMuestra]))[0][0].n;
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'la ficha abre y dispara el reapuntado');
+    let movido = false;
+    for (let i = 0; i < 60 && !movido; i++) {
+      movido = (await pool.query('SELECT COUNT(*) n FROM votantes WHERE territorio_id = ?', [idEjemplos]))[0][0].n === 0 && (await pool.query('SELECT COUNT(*) n FROM tareas WHERE territorio_id = ?', [idEjemplos]))[0][0].n === 0;
+      if (!movido) await espera(250);
+    }
+    ok(movido, 'los votantes, las tareas y las solicitudes de «Los Ejemplos» pasaron a «La Muestra»');
+    ok((await pool.query('SELECT COUNT(*) n FROM votantes WHERE territorio_id = ?', [idMuestra]))[0][0].n === muestraAntes + antesMoverV, `y los ${antesMoverV} votantes están ahora en «La Muestra»`);
+    ok((await pool.query('SELECT COUNT(*) n FROM tareas WHERE territorio_id = ?', [idMuestra]))[0][0].n === 2 && (await pool.query('SELECT COUNT(*) n FROM solicitudes WHERE territorio_id = ?', [idMuestra]))[0][0].n === 1, '2 tareas y 1 solicitud en «La Muestra»');
+    ok(falso.visto.consultasFusiones.length === consultasF0 + 1 && /desde=1970-01-01/.test(falso.visto.consultasFusiones[consultasF0]) && /limite=1000/.test(falso.visto.consultasFusiones[consultasF0]), 'pidió /fusiones desde el principio, de a 1000 (era la primera vez)', falso.visto.consultasFusiones.slice(consultasF0));
+    ok((await pool.query('SELECT COUNT(*) n FROM territorios_fusiones_aplicadas WHERE id_viejo = ? AND id_nuevo = ?', [idEjemplos, idMuestra]))[0][0].n === 1, 'y quedó anotado en territorios_fusiones_aplicadas');
+    /* Volver a abrir enseguida no repite: el mínimo de 30 s entre corridas. */
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se vuelve a abrir la ficha enseguida');
+    await espera(1200);
+    ok(falso.visto.consultasFusiones.length === consultasF0 + 1, 'no le vuelve a preguntar a Territorios (menos de 30 s desde la última)');
+    /* Y pasado ese mínimo, pregunta desde el último par: inclusivo, así que el par vuelve y se salta. */
+    lib163.olvidar();
+    const rr = await pedirJson(base, 'POST', '/api/territorial/territorios/catalogo/reapuntar', 2, {});
+    ok(rr.status === 200 && rr.json.estado === 'ok' && rr.json.aplicadas === 0 && rr.json.revisadas === 1, 'una corrida nueva revisa 1 par (el mismo) y aplica 0: no se repite', rr.json);
+    ok(/desde=2026|desde=20\d\d/.test(falso.visto.consultasFusiones[falso.visto.consultasFusiones.length - 1]) && !/desde=1970/.test(falso.visto.consultasFusiones[falso.visto.consultasFusiones.length - 1]), 'esta vez pidió desde la fecha del último par aplicado (el cursor)', falso.visto.consultasFusiones.slice(-1));
+    /* Territorios caído: no pasa nada. */
+    falso.visto.fallarFusiones = true;
+    lib163.olvidar();
+    const caidoF = await pedirJson(base, 'POST', '/api/territorial/territorios/catalogo/reapuntar', 2, {});
+    ok(caidoF.status === 200 && caidoF.json.estado === 'sin_respuesta' && caidoF.json.aplicadas === 0, 'con Territorios caído (500) el servidor contesta 200 «sin_respuesta» y no pasa nada', caidoF.json);
+    falso.visto.fallarFusiones = false;
+    await recoger('K5-reapuntar');
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se vuelve a la ficha para las secciones que siguen (K5)');
 
     console.log('\n[L. La plantilla trae los nombres REALES del municipio]');
     const plantillaCat = await pedir(base, '/api/territorial/territorios/exportar-excel?plantilla=1', 2);
@@ -1094,6 +1390,12 @@ function pedir(base, ruta, idUsuario) {
         cuerpos.push((await pedirJson(base, 'POST', ruta, 2, { nombre_nuevo: 'Barrio Los Ejemplos Q' })).txt);
         cuerpos.push((await pedirJson(base, 'POST', ruta, 2, { nombre_nuevo: 'Barrio FUERA' })).txt);
       }
+      /* orden 163: uso, reapuntar y eliminar-duplicado (simulando y con error) tampoco llevan la llave */
+      const idMu = (await pool.query("SELECT id FROM territorios WHERE nombre = 'Barrio La Muestra'"))[0][0].id;
+      cuerpos.push((await pedirJson(base, 'GET', `/api/territorial/territorios/catalogo/${idQ}/uso`, 2)).txt);
+      cuerpos.push((await pedirJson(base, 'POST', '/api/territorial/territorios/catalogo/reapuntar', 2, {})).txt);
+      cuerpos.push((await pedirJson(base, 'POST', `/api/territorial/territorios/catalogo/${idQ}/eliminar-duplicado?simular=1`, 2, { duplicado_de: idMu })).txt);
+      cuerpos.push((await pedirJson(base, 'POST', `/api/territorial/territorios/catalogo/${idQ}/eliminar-duplicado`, 2, { duplicado_de: idMu, motivo: 'FUERA' })).txt);
     }
     ok(cuerpos.every((c) => !c.includes(LLAVE_FALSA) && !c.includes('ctc_')), 'ninguna respuesta trae la llave');
     ok(cuerpos[0].includes('catalogoConectado'), 'el modo sí dice si está conectada (sin decir con qué)', cuerpos[0].slice(0, 160));

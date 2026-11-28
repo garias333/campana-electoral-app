@@ -23,6 +23,7 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const pool = require('../config/db');
+const { sinFusionados } = require('../config/territoriosFusionados');   // orden 163: las listas no muestran los territorios fusionados
 const { aspiranteDe } = require('../lib/ramas');
 const { validarCedula } = require('../lib/validarCedula');
 const { normalizarCedula } = require('../lib/normalizarCedula');
@@ -475,14 +476,15 @@ router.get('/:codigo/territorio', async (req, res) => {
         depId ? [ciu, depId] : [ciu]);
       if (m) {
         const [z] = await pool.query(
-          "SELECT id, nombre FROM territorios WHERE tipo IN ('comuna','corregimiento') AND padre_id = ? ORDER BY nombre LIMIT 500", [m.id]);
+          `SELECT id, nombre FROM territorios WHERE tipo IN ('comuna','corregimiento') AND padre_id = ?${await sinFusionados('territorios')} ORDER BY nombre LIMIT 500`, [m.id]);
         zonas = z;
         const zonaElegida = zona ? z.find(x => x.nombre.toLowerCase() === zona.toLowerCase()) : null;
         const [b] = zonaElegida
-          ? await pool.query("SELECT nombre FROM territorios WHERE tipo IN ('barrio','vereda') AND padre_id = ? ORDER BY nombre LIMIT 3000", [zonaElegida.id])
+          ? await pool.query(`SELECT nombre FROM territorios WHERE tipo IN ('barrio','vereda') AND padre_id = ?${await sinFusionados('territorios')} ORDER BY nombre LIMIT 3000`, [zonaElegida.id])
           : await pool.query(
               `SELECT nombre FROM territorios WHERE tipo IN ('barrio','vereda')
                   AND (padre_id = ? OR padre_id IN (SELECT id FROM territorios WHERE tipo IN ('comuna','corregimiento') AND padre_id = ?))
+                ${await sinFusionados('territorios')}
                 ORDER BY nombre LIMIT 3000`, [m.id, m.id]);
         barrios = b;
       }
