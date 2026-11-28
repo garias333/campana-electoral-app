@@ -90,21 +90,20 @@ def fecha(ms):
     return time.strftime('%Y-%m-%d %H:%M', time.gmtime(ms / 1000)) if ms else '?'
 if not lista: print('   (PM2 no tiene procesos en esta cuenta)')
 else:
-    print('   %-26s %-8s %9s %7s %10s %10s %8s %7s %9s %-5s %-5s %-7s' % ('proceso', 'estado', 'restarts', 'inest.', 'uptime', 'edad', 'rest/dia', 'MB', 'max_mem', 'watch', 'auto', 'modo'))
+    print('   %-26s %-8s %9s %7s %10s %10s %7s %9s %-5s %-5s %-7s' % ('proceso', 'estado', 'restarts', 'inest.', 'uptime', 'desde_ult_inicio', 'MB', 'max_mem', 'watch', 'auto', 'modo'))
 for p in lista:
     e = p.get('pm2_env') or {}; mon = p.get('monit') or {}
     creado = e.get('created_at') or 0
     edad = (ahora - creado) if creado else None
     rt = e.get('restart_time') or 0
-    dias = (edad / 86400000.0) if edad and edad > 0 else 0
     up = (ahora - e['pm_uptime']) if (e.get('pm_uptime') and e.get('status') == 'online') else None
     maxm = e.get('max_memory_restart')
-    print('   %-26s %-8s %9s %7s %10s %10s %8s %7s %9s %-5s %-5s %-7s' % (
+    print('   %-26s %-8s %9s %7s %10s %10s %7s %9s %-5s %-5s %-7s' % (
         str(p.get('name'))[:26], e.get('status'), rt, e.get('unstable_restarts', 0), dur(up), dur(edad),
-        ('%.1f' % (rt / dias)) if dias else '-', ('%.0f' % ((mon.get('memory') or 0) / 1048576.0)),
+        ('%.0f' % ((mon.get('memory') or 0) / 1048576.0)),
         ('%.0fM' % (maxm / 1048576.0)) if isinstance(maxm, (int, float)) else str(maxm or '-'),
         str(e.get('watch')), str(e.get('autorestart')), str(e.get('exec_mode'))[:7]))
-    print('        ruta: %s   | creado en PM2: %s UTC   | pid: %s' % (e.get('pm_exec_path'), fecha(creado), p.get('pid')))
+    print('        ruta: %s   | último (re)inicio en PM2: %s UTC   | pid: %s' % (e.get('pm_exec_path'), fecha(creado), p.get('pid')))
     print('@@RES|%s|%s|%s|%s|%s|%s' % (cuenta, p.get('name'), rt, e.get('unstable_restarts', 0), e.get('status'), fecha(creado)[:10]))
     print('@@LOG|%s|%s|%s|%s|%s' % (cuenta, p.get('name'), e.get('pm_err_log_path') or '', e.get('pm_out_log_path') or '', e.get('pm_exec_path') or ''))
 PY
@@ -240,8 +239,9 @@ principal() {
     fi
     node_dir="$(ls -d "$h"/.nvm/versions/node/*/bin 2>/dev/null | tail -1)"
     bin="$node_dir/pm2"
-    if [ -z "$node_dir" ] || [ ! -x "$bin" ]; then bin="$(command -v pm2 2>/dev/null)"; node_dir="$(dirname "${bin:-/nonexistent}")"; fi
-    if [ -z "$bin" ] || [ ! -x "$bin" ]; then nota "no encontré el ejecutable pm2 de esa cuenta (ni global)"; continue; fi
+    if [ -n "$node_dir" ] && [ ! -x "$bin" ] && [ -f "$node_dir/../lib/node_modules/pm2/bin/pm2" ]; then bin="$node_dir/../lib/node_modules/pm2/bin/pm2"; fi
+    if [ -z "$node_dir" ] || [ ! -e "$bin" ]; then bin="$(command -v pm2 2>/dev/null)"; node_dir="$(dirname "${bin:-/nonexistent}")"; fi
+    if [ -z "$bin" ] || [ ! -e "$bin" ]; then nota "no encontré el ejecutable pm2 de esa cuenta (ni global)"; continue; fi
     if [ "$(id -un)" = "$owner" ]; then
       json="$(PM2_HOME="$h/.pm2" PATH="$node_dir:$PATH" timeout 60 "$bin" jlist 2>/dev/null)"
     else
@@ -283,6 +283,25 @@ principal() {
     fi
   done
 
+  # Si PM2 de c001 no contestó (jlist falló), los logs se leen directamente del disco: no dependen del demonio.
+  if ! printf '%s' "$REGISTRO_LOGS" | grep -aq c001; then
+    for h in /home/*c001*; do
+      [ -d "$h/.pm2/logs" ] && [ -x "$h" ] || continue
+      echo
+      nota "[$(basename "$h")]  PM2 no contestó: logs leídos directamente de $h/.pm2/logs"
+      for f in "$h"/.pm2/logs/*error*.log; do
+        [ -r "$f" ] || continue
+        nota "log de error: $f  ($(du -h "$f" 2>/dev/null | cut -f1); última escritura $(stat -c %y "$f" 2>/dev/null | cut -c1-19)); últimas 80 líneas:"
+        tail -n 80 "$f" 2>/dev/null | sano | sed 's/^/      | /'
+      done
+      for f in "$h"/.pm2/logs/*out*.log; do
+        [ -r "$f" ] || continue
+        nota "log de salida: $f  ($(du -h "$f" 2>/dev/null | cut -f1); última escritura $(stat -c %y "$f" 2>/dev/null | cut -c1-19)); últimas 40 líneas:"
+        tail -n 40 "$f" 2>/dev/null | sano | sed 's/^/      | /'
+      done
+    done
+  fi
+
   sec "REINICIOS · ¿algo que reinicie a propósito?"
   sub "crontab de root y de cada cuenta (las líneas que parezcan credencial se ocultan)"
   local usr
@@ -305,7 +324,7 @@ principal() {
     nota "   eventos Started/Stopped/Failed en 7 días: $(journalctl -u "$un" --since '7 days ago' --no-pager 2>/dev/null | grep -aciE 'Started|Stopped|Failed|Deactivated')"
   done
   sub "pm2.log del demonio de las cuentas con muchos reinicios y de c001-2027: salidas por día y las últimas 12 (con código y señal)"
-  printf '%s' "$RESUMEN_PM2" | awk -F'|' '$3+0 >= 100 || $1 ~ /c001/ {print $1}' | sort -u | while read -r cta; do
+  { printf '%s' "$RESUMEN_PM2" | awk -F'|' '$3+0 >= 100 || $1 ~ /c001/ {print $1}'; ls /home 2>/dev/null | grep -a c001; } | sort -u | while read -r cta; do
     local pl="/home/$cta/.pm2/pm2.log"; [ "$cta" = root ] && pl=/root/.pm2/pm2.log
     [ -r "$pl" ] || { nota "$cta: pm2.log no legible ($pl)"; continue; }
     nota "$cta: $pl ($(du -h "$pl" | cut -f1)); salidas por día (últimos 10 días con salidas):"
