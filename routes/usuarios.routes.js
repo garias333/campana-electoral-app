@@ -853,7 +853,7 @@ router.post('/sincronizar-con-identificacion', requireRole('admin'), async (req,
         );
         actualizados++;
       } catch (err) {
-        console.error(`Error sincronizando usuario id ${u.id}:`, err);
+        registrarErrorSinSql(`Error sincronizando usuario id ${u.id}:`, err);   // orden 156: este UPDATE lleva `password_hash`
         fallidos.push(u.id);
       }
     }

@@ -39,6 +39,7 @@ const { geocodificarDireccion } = require('../config/geocoder');
 const { resolverTerritorioDesdeNombres } = require('../config/territorioResolver');
 const { uploadExcel } = require('../middleware/upload');
 const { registrarAuditoria, registrarAuditoriaEn } = require('../config/auditoria');
+const { registrarErrorSinSql } = require('../config/erroresUsuarios');   // orden 156: el error de un INSERT sobre `usuarios` lleva el hash en `err.sql`
 const {
   asegurarEstructuraTestigo, verificarMesasDisponibles, geocodificarTestigoPorPuestoYGuardar
 } = require('../config/testigoElectoral');
@@ -1700,7 +1701,7 @@ router.post('/estructura', requireRole('admin', 'coordinador', 'aspirante', 'can
       const [[existente]] = await pool.query(`SELECT id, usuario_id FROM estructura WHERE cliente_uuid = ?`, [cliente_uuid]).catch(() => [[null]]);
       if (existente) return res.json({ ok: true, id: existente.id, usuarioId: existente.usuario_id, yaExistia: true });
     }
-    console.error(err);
+    registrarErrorSinSql('Error creando el registro de estructura:', err);   // orden 156: `console.error(err)` imprimía el INSERT con el hash
     let msg = 'Error creando el registro de estructura.';
     if (err.code === 'ER_DUP_ENTRY') {
       const sqlMsg = err.sqlMessage || '';

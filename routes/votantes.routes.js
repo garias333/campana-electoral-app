@@ -18,6 +18,7 @@ const { condicionAlcanceVotantes, parametrosAlcanceVotantes,
         filtroAlcanceEstimado } = require('../lib/alcanceVotantes');
 const { armarWhereSql } = require('../config/filtros');
 const { registrarAuditoria, registrarAuditoriaEn } = require('../config/auditoria');
+const { registrarErrorSinSql } = require('../config/erroresUsuarios');   // orden 156: el error de un INSERT sobre `usuarios` lleva el hash en `err.sql`
 const rateLimit = require('express-rate-limit');
 const { validarCedula } = require('../lib/validarCedula');
 // UNA regla de «es la misma cédula» para todas las entradas (orden 30): ver lib/normalizarCedula.js.
@@ -1445,7 +1446,7 @@ async function procesarSublider({ nombre, cedula, email, telefono, liderId, terr
       await require('../lib/claveCelular').sincronizarSinFallar(pool, usuarioId);   // su clave del celular nace sola (orden 66)
     }
   } catch (err) {
-    console.error('Error creando/verificando la cuenta de acceso del sublíder:', err);
+    registrarErrorSinSql('Error creando/verificando la cuenta de acceso del sublíder:', err);
     return { creado: false, estructuraCreada: false, etiqueta: destino.etiqueta, motivo: 'Error interno creando la cuenta de acceso.' };
   }
 
@@ -2226,7 +2227,7 @@ router.post('/:id/asignar-testigo', async (req, res) => {
     );
     res.json({ ok: true, cuenta_creada: resolucion.creado });
   } catch (err) {
-    console.error(err);
+    registrarErrorSinSql('Error asignando la capacidad de testigo electoral:', err);   // orden 156: crea la cuenta de acceso (INSERT con hash)
     res.status(500).json({ error: 'Error asignando la capacidad de testigo electoral.' });
   }
 });

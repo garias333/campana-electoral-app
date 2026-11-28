@@ -12,6 +12,7 @@ const { reconocerEquipo, mensajeDeRechazo, equipoControlado } = require('../conf
 const { esSuperadmin, ERROR_2FA_OBLIGATORIO } = require('../config/superadmin');
 const { esAdminCandidato } = require('../config/esCandidato');
 const { verificarPasswordPropia } = require('../config/verificaciones');
+const { registrarErrorSinSql } = require('../config/erroresUsuarios');   // orden 156: el error de un UPDATE de `password_hash` lleva el hash en `err.sql`
 const { sincronizarClaveCelular, ROLES_DE_BOTON, esRolDeBoton, problemaDeClaveNueva, fijarClaveCelular } = require('../lib/claveCelular');
 const { normalizarCedula, sqlCedulaNormalizada, finDeCedula } = require('../lib/normalizarCedula');
 
@@ -1286,7 +1287,7 @@ router.post('/cambiar-password', requireAuth, async (req, res) => {
     await registrarAuditoria(req.session.usuario.id, 'cambio_password', 'Cambio voluntario de contraseña.', req.ip);
     res.json({ ok: true });
   } catch (err) {
-    console.error('Error cambiando contraseña:', err);
+    registrarErrorSinSql('Error cambiando contraseña:', err);
     res.status(500).json({ error: 'Error interno al cambiar la contraseña.' });
   }
 });
@@ -1471,7 +1472,7 @@ router.post('/resetear-password', async (req, res) => {
 
     res.json({ ok: true });
   } catch (err) {
-    console.error('Error en /resetear-password:', err);
+    registrarErrorSinSql('Error en /resetear-password:', err);
     res.status(500).json({ error: 'Error interno al restablecer la contraseña.' });
   }
 });
