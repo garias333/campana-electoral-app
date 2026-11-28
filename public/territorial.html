@@ -3793,7 +3793,10 @@ document.getElementById('input-importar-estructura').addEventListener('change', 
   fd.append('archivo', archivo);
   try {
     const r = await api('/territorial/estructura/importar-excel', { method: 'POST', body: fd });
-    let mensaje = `Importación completada: ${r.insertados} persona(s) creada(s), ${r.actualizados || 0} actualizada(s).`;
+    // Orden 160: las que se unieron a una cuenta que ya existía (misma cédula) no son «creadas»: se cuentan aparte.
+    const yaExistian = r.yaExistian || 0;
+    let mensaje = `Importación completada: ${r.insertados - yaExistian} persona(s) creada(s), ${r.actualizados || 0} actualizada(s).`;
+    if (yaExistian) mensaje += ` ${yaExistian} ya existía(n): se le(s) agregó el cargo a su cuenta.`;
     // Orden 42: «-» borra a propósito (se cuenta), los avisos dicen lo que se dejó como estaba.
     if (r.camposBorrados) mensaje += ` ${r.camposBorrados} campo(s) borrado(s) con «-».`;
     if (r.errores && r.errores.length) {

@@ -58,9 +58,10 @@ const { verificarPasswordAdmin, verificarPasswordPropia, validarTelefono10Digito
 // hubiera, que no sirvan para editarlo ni borrarlo. Ver config/superadmin.js.
 const { protegerObjetivo, esSuperadmin } = require('../config/superadmin');
 const { territoriosEsVista } = require('../config/territoriosModo');
+const { cuentaParaUnir, MENSAJE_CORREO_AJENO } = require('../lib/cuentaParaUnir');   // orden 160: un correo ajeno no une la fila a otra persona
 const territoriosApi = require('../config/territoriosApi');
 const {
-  validarNombre, validarTipo, validarPadre, municipioDe, buscarDuplicado,
+  validarNombre, validarTipo, validarPadre, municipioDe, buscarDuplicado, cargarTerritorio,
   referenciasDe, referenciasGlobales, describirReferencias, limpiarNombre, abreviar
 } = require('../config/territoriosValidacion');
 
@@ -1183,6 +1184,170 @@ router.post('/territorios/catalogo/agregar', soloMandoTerritorios, soloCatalogoC
   }
 });
 
+/* ======================================================================
+   CORREGIR EL NOMBRE DE UN TERRITORIO DEL CATÁLOGO (orden 160, sobre la 159 de Territorios)
+
+   En modo Catálogo el nombre de una comuna, un corregimiento, un barrio o una
+   vereda no se edita aquí: es de todas las campañas del municipio. Lo que esta
+   campaña puede hacer es PEDIR la corrección —`PATCH {API}/{territorio_id}`— y
+   Territorios la deja PENDIENTE de revisión (202). Cuando la aprueban, el nombre
+   cambia solo en todas las campañas. Solo se corrige el nombre: el tipo y el
+   padre no se tocan desde aquí.
+
+   Las dos rutas son del administrador y el superadministrador (los mismos
+   permisos que agregar e importar), con el mismo tiempo límite, el mismo 409 en
+   modo propio y el mismo 503 sin variables. La llave nunca sale de config/territoriosApi.js.
+   ====================================================================== */
+
+const TIPOS_CORREGIBLES = ['comuna', 'corregimiento', 'barrio', 'vereda'];
+const MAX_MOTIVO = 300;
+
+/**
+ * Lo que contesta Territorios cuando algo no sale, dicho en español claro.
+ * Devuelve `{ status, cuerpo }` listo para el navegador: el código HTTP se
+ * respeta (400, 403, 404, 409, 422) para que la pantalla distinga el caso, con
+ * dos excepciones deliberadas:
+ *   · 401 (y `llave_*`) se traduce a 502, por lo que ya explica
+ *     responderDeTerritorios: `api()` del navegador manda a /login.html ante cualquier 401;
+ *   · un 5xx de Territorios es 502: el problema no es de quien mira.
+ * `codigo` y los datos extra (`solicitud_id`, `existente`…) viajan para quien los
+ * quiera; el texto `error` ya lo dice todo.
+ */
+function traducirErrorTerritorios(status, cuerpo) {
+  const c = cuerpo && typeof cuerpo === 'object' ? cuerpo : {};
+  const codigo = String(c.error || '');
+  const comillas = (t) => '«' + String(t) + '»';
+  const MENSAJES = {
+    usuario_requerido: 'Su cuenta no tiene correo y Territorios lo exige para saber quién pide la corrección.',
+    cuerpo_invalido: 'Territorios no entendió lo que se le envió. Revise el nombre y el motivo.',
+    peticion_invalida: 'Territorios no entendió lo que se le envió. Revise el nombre y el motivo.',
+    estado_invalido: 'Territorios no reconoce ese estado de solicitud.',
+    llave_requerida: 'La llave de Territorios no es válida o fue revocada. Avísele al administrador de la campaña para que la regenere.',
+    llave_invalida: 'La llave de Territorios no es válida o fue revocada. Avísele al administrador de la campaña para que la regenere.',
+    scope_insuficiente: 'La llave de esta campaña no tiene permiso para pedir correcciones de nombre. Hay que pedirle a quien administra Territorios que se lo agregue.',
+    sin_ambito: 'Esta campaña todavía no tiene un ámbito asignado en Territorios, así que no puede pedir correcciones.',
+    fuera_del_ambito: 'Ese territorio queda fuera del ámbito de esta campaña, así que no se puede corregir desde aquí.',
+    no_encontrado: 'Territorios no encuentra ese territorio. Puede que ya no exista: actualice la lista.',
+    nombre_vacio: 'Escriba el nombre nuevo.',
+    nombre_largo: 'El nombre nuevo es demasiado largo.',
+    sin_cambio: 'El nombre nuevo es igual al actual. Cámbielo para poder pedir la corrección.',
+    tipo_no_renombrable: 'Solo se corrigen comunas, corregimientos, barrios y veredas.',
+    territorio_inactivo: 'Ese territorio ya no está activo en el catálogo, así que no se puede corregir.'
+  };
+  let error;
+  if (codigo === 'solicitud_abierta') {
+    error = c.es_de_esta_campana
+      ? 'Ya hay una corrección de este territorio pendiente de revisión, pedida desde esta campaña. Espere a que la revisen en Territorios.'
+      : 'Ya hay una corrección de este territorio pendiente de revisión, pedida desde otra campaña del municipio. Espere a que la revisen en Territorios.';
+  } else if (codigo === 'ya_existe') {
+    const otro = c.existente && c.existente.nombre ? ' ' + comillas(c.existente.nombre) : '';
+    error = 'Ya existe otro territorio con ese nombre en el municipio' + otro + '. Si es el mismo, no hace falta corregir nada.';
+  } else if (MENSAJES[codigo]) {
+    error = MENSAJES[codigo];
+  } else if (status >= 500) {
+    error = 'Territorios tuvo un problema y no pudo atender la petición. Inténtelo de nuevo en un momento.';
+  } else if (typeof c.mensaje === 'string' && c.mensaje.trim()) {
+    error = c.mensaje.trim().slice(0, 300);
+  } else {
+    error = 'Territorios no aceptó la petición.';
+  }
+  const salida = status === 401 || codigo === 'llave_requerida' || codigo === 'llave_invalida' ? 502 : (status >= 500 ? 502 : status);
+  const cuerpoSalida = { error, codigo: codigo || undefined };
+  if (c.solicitud_id !== undefined) cuerpoSalida.solicitud_id = c.solicitud_id;
+  if (c.es_de_esta_campana !== undefined) cuerpoSalida.es_de_esta_campana = !!c.es_de_esta_campana;
+  if (c.existente) cuerpoSalida.existente = c.existente;
+  return { status: salida, cuerpo: cuerpoSalida };
+}
+
+/**
+ * Pide corregir el nombre de UN territorio. Con `?simular=1` no escribe:
+ * Territorios contesta qué pasaría (`estado: quedaria_pendiente`).
+ *
+ * Cuerpo: `{ nombre_nuevo, motivo? }`. El territorio tiene que existir en la
+ * lista de la campaña y ser de un tipo corregible: se comprueba AQUÍ para no
+ * enviarle a Territorios un id que esta campaña ni ve.
+ */
+router.post('/territorios/catalogo/:id/corregir-nombre', soloMandoTerritorios, soloCatalogoConectado, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Identificador no válido.' });
+  const usuario = correoDeQuienSube(req);
+  if (!usuario) return res.status(400).json({ error: 'Su cuenta no tiene correo y Territorios lo exige para saber quién pide la corrección.' });
+
+  const nombre = validarNombre(req.body && req.body.nombre_nuevo, 'El nombre nuevo');
+  if (nombre.error) return res.status(400).json({ error: nombre.error });
+  const motivo = limpiarNombre(req.body && req.body.motivo ? req.body.motivo : '');
+  if (motivo.length > MAX_MOTIVO) {
+    return res.status(400).json({ error: `El motivo tiene ${motivo.length} caracteres; el máximo es ${MAX_MOTIVO}.` });
+  }
+
+  let territorio;
+  try { territorio = await cargarTerritorio(pool, id); } catch (err) {
+    console.error('[territorios] corregir-nombre, leyendo el territorio:', err.code || err.message);
+    return res.status(500).json({ error: 'No se pudo leer el territorio.' });
+  }
+  if (!territorio) return res.status(404).json({ error: 'Ese territorio no existe en esta campaña. Actualice la lista.' });
+  if (!TIPOS_CORREGIBLES.includes(territorio.tipo)) {
+    return res.status(400).json({ error: 'Solo se corrigen comunas, corregimientos, barrios y veredas.' });
+  }
+
+  try {
+    const cuerpo = { usuario, nombre_nuevo: nombre.valor };
+    if (motivo) cuerpo.motivo = motivo;
+    const r = await territoriosApi.llamar('/' + id, cuerpo, { metodo: 'PATCH', simular: req.query.simular === '1' });
+    if (r.status >= 200 && r.status < 300) {
+      /* Solo lo que la pantalla necesita: el resumen de la solicitud, no el
+         cuerpo entero de Territorios. */
+      const c = r.cuerpo || {};
+      return res.status(r.status).json({
+        simulacion: !!c.simulacion, estado: c.estado, mensaje: c.mensaje, aviso: c.aviso || undefined,
+        solicitud: c.solicitud || undefined
+      });
+    }
+    const t = traducirErrorTerritorios(r.status, r.cuerpo);
+    return res.status(t.status).json(t.cuerpo);
+  } catch (err) {
+    return responderFalloApi(res, err);
+  }
+});
+
+/**
+ * Las correcciones de nombre PENDIENTES de esta campaña, para pintar «Corrección
+ * pendiente» en la tabla. Pide a Territorios `GET /solicitudes?estado=pendiente`
+ * (solo las de la llave de esta campaña), recorre las páginas y devuelve lo mínimo.
+ *
+ * NO FALLA: la etiqueta es un adorno informativo. Si Territorios no contesta, o
+ * contesta algo raro, la respuesta es 200 con `disponible: false` y la lista
+ * vacía, y la tabla sale igual sin etiquetas. (Un error aquí se vería en la
+ * consola del navegador de quien abre la ficha, por nada.)
+ */
+router.get('/territorios/catalogo/solicitudes', soloMandoTerritorios, soloCatalogoConectado, async (req, res) => {
+  const LIMITE = 500;
+  const MAX_PAGINAS = 10;
+  try {
+    const pendientes = [];
+    for (let pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
+      const r = await territoriosApi.llamar('/solicitudes', undefined,
+        { metodo: 'GET', consulta: { estado: 'pendiente', limite: LIMITE, pagina } });
+      if (r.status !== 200 || !r.cuerpo || !Array.isArray(r.cuerpo.solicitudes)) {
+        return res.json({ pendientes: [], disponible: false });
+      }
+      for (const sol of r.cuerpo.solicitudes) {
+        if (!sol || sol.tipo !== 'cambio_nombre' || sol.estado !== 'pendiente') continue;
+        pendientes.push({
+          solicitud_id: sol.id, territorio_id: sol.territorio_id, nombre_actual: sol.nombre_actual,
+          nombre_nuevo: sol.nombre_nuevo, motivo: sol.motivo || null, usuario: sol.usuario || null, creada_en: sol.creada_en || null
+        });
+      }
+      const total = Number(r.cuerpo.total) || 0;
+      if (pagina * LIMITE >= total || !r.cuerpo.solicitudes.length) break;
+    }
+    return res.json({ pendientes, disponible: true });
+  } catch (err) {
+    if (!(err && (err.sinRespuesta || err.sinConectar))) console.error('[territorios-api] solicitudes:', err && (err.code || err.message));
+    return res.json({ pendientes: [], disponible: false });
+  }
+});
+
 /**
  * Importa un Excel al catálogo. El archivo se lee AQUÍ (misma librería y mismo
  * tope de 10 MB que el importador de siempre) y lo que viaja a Territorios son
@@ -1612,12 +1777,13 @@ router.post('/estructura', requireRole('admin', 'coordinador', 'aspirante', 'can
     const numeroIdentificacionLookup = (numero_identificacion || '').trim();
     const emailLookup = (email || '').trim() ? email.trim().toLowerCase() : null;
     if (numeroIdentificacionLookup || emailLookup) {
-      const [[coincidencia]] = await pool.query(
-        emailLookup
-          ? `SELECT id FROM usuarios WHERE numero_identificacion = ? OR email = ? LIMIT 1`
-          : `SELECT id FROM usuarios WHERE numero_identificacion = ? LIMIT 1`,
-        emailLookup ? [numeroIdentificacionLookup, emailLookup] : [numeroIdentificacionLookup]
-      );
+      /* Orden 160: se une solo si la cuenta es de ESA cédula. Un correo que ya usa
+         otra persona no une al testigo con ella (ver lib/cuentaParaUnir.js). */
+      const cuentaTestigo = await cuentaParaUnir(pool, { cedula: numeroIdentificacionLookup, email: emailLookup });
+      if (cuentaTestigo.tipo === 'ajena') {
+        return res.status(400).json({ error: MENSAJE_CORREO_AJENO });
+      }
+      const coincidencia = cuentaTestigo.tipo === 'misma' ? { id: cuentaTestigo.id } : null;
       if (coincidencia) {
         // Esta persona ya tenía cuenta (es Líder, Sublíder, etc.), así que
         // el puesto/mesa de vigilancia va en su fila de "estructura" y no
@@ -2567,6 +2733,7 @@ router.post('/estructura/importar-excel', noCoordinador, requireRole('admin', 'c
     const cargosValidos = ['coordinador', 'coordinador_organizaciones', 'lider', 'usuario', 'testigo'];
 
     let insertados = 0;
+    let yaExistian = 0;    // filas unidas a una cuenta que ya existía (misma cédula); cuentan también en `insertados`
     let actualizados = 0;
     const errores = [];
 
@@ -2860,13 +3027,14 @@ router.post('/estructura/importar-excel', noCoordinador, requireRole('admin', 'c
       // ya tenía (bug reportado: "al asignar jurado crea doble usuario").
       let usuarioIdExistenteImport = null;
       if (numeroIdentificacion || email) {
-        const [[coincidenciaImport]] = await pool.query(
-          email
-            ? `SELECT id FROM usuarios WHERE numero_identificacion = ? OR email = ? LIMIT 1`
-            : `SELECT id FROM usuarios WHERE numero_identificacion = ? LIMIT 1`,
-          email ? [numeroIdentificacion, email] : [numeroIdentificacion]
-        );
-        if (coincidenciaImport) usuarioIdExistenteImport = coincidenciaImport.id;
+        /* Orden 160: la cédula manda. Con ella se une (como siempre); con un correo que ya
+           usa OTRA persona la fila NO se une y el resto del archivo sigue. */
+        const cuentaImport = await cuentaParaUnir(pool, { cedula: numeroIdentificacion, email });
+        if (cuentaImport.tipo === 'ajena') {
+          errores.push({ fila: i + 2, error: MENSAJE_CORREO_AJENO });
+          continue;
+        }
+        if (cuentaImport.tipo === 'misma') usuarioIdExistenteImport = cuentaImport.id;
       }
 
       if (usuarioIdExistenteImport) {
@@ -2899,6 +3067,7 @@ router.post('/estructura/importar-excel', noCoordinador, requireRole('admin', 'c
           if (supervisorId) await recalcularMetaVotosCoordinadorOrganizaciones(pool, supervisorId);
           await recalcularMetaVotosCoordinadorOrganizaciones(pool, usuarioIdExistenteImport);
           insertados++;
+          yaExistian++;   // orden 160: la cuenta ya existía (misma cédula) y se le agregó el cargo
 
           const [[personaExistente]] = await pool.query(`SELECT nombre, numero_identificacion FROM usuarios WHERE id = ?`, [usuarioIdExistenteImport]);
           await sincronizarConVotantes(personaExistente.numero_identificacion, nombre || personaExistente.nombre);
@@ -2964,7 +3133,7 @@ router.post('/estructura/importar-excel', noCoordinador, requireRole('admin', 'c
       await sincronizarConVotantes(numeroIdentificacion, nombre);
     }
 
-    res.json({ ok: true, insertados, actualizados, camposBorrados, errores, avisos });
+    res.json({ ok: true, insertados, yaExistian, actualizados, camposBorrados, errores, avisos });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error procesando el archivo Excel. Verifica que el formato de las columnas sea correcto.' });
@@ -3491,6 +3660,7 @@ router.post('/testigos/importar-excel', noCoordinador, requireRole('admin', 'coo
     const filas = XLSX.utils.sheet_to_json(hoja, { defval: '' });
 
     let insertados = 0;
+    let yaExistian = 0;    // filas unidas a una cuenta que ya existía (misma cédula); cuentan también en `insertados` (orden 160)
     let actualizados = 0;
     const errores = [];
 
@@ -3640,13 +3810,14 @@ router.post('/testigos/importar-excel', noCoordinador, requireRole('admin', 'coo
           // testigo a la que ya tenía.
           let usuarioIdExistente = null;
           if (cedula || email) {
-            const [[coincidencia]] = await pool.query(
-              email
-                ? `SELECT id FROM usuarios WHERE numero_identificacion = ? OR email = ? LIMIT 1`
-                : `SELECT id FROM usuarios WHERE numero_identificacion = ? LIMIT 1`,
-              email ? [cedula, email] : [cedula]
-            );
-            if (coincidencia) usuarioIdExistente = coincidencia.id;
+            /* Orden 160: igual que en estructura. Cédula = misma persona (se une); correo de otra
+               persona = error, y el archivo sigue. */
+            const cuentaTestigoImport = await cuentaParaUnir(pool, { cedula, email });
+            if (cuentaTestigoImport.tipo === 'ajena') {
+              errores.push({ fila: i + 2, error: MENSAJE_CORREO_AJENO });
+              continue;
+            }
+            if (cuentaTestigoImport.tipo === 'misma') usuarioIdExistente = cuentaTestigoImport.id;
           }
 
           if (usuarioIdExistente) {
@@ -3662,6 +3833,7 @@ router.post('/testigos/importar-excel', noCoordinador, requireRole('admin', 'coo
               continue;
             }
             insertados++;
+            yaExistian++;   // orden 160: la cuenta ya existía (misma cédula) y se le agregó la capacidad de testigo
             continue;
           }
 
@@ -3694,7 +3866,7 @@ router.post('/testigos/importar-excel', noCoordinador, requireRole('admin', 'coo
       }
     }
 
-    res.json({ ok: true, insertados, actualizados, camposBorrados, errores, avisos });
+    res.json({ ok: true, insertados, yaExistian, actualizados, camposBorrados, errores, avisos });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Error procesando el archivo Excel. Verifica que el formato de las columnas sea correcto.' });

@@ -520,7 +520,10 @@ document.getElementById('input-importar-testigos').addEventListener('change', as
   fd.append('archivo', archivo);
   try {
     const r = await api('/territorial/testigos/importar-excel', { method: 'POST', body: fd });
-    let mensaje = `Importación completada: ${r.insertados} testigo(s) creado(s), ${r.actualizados || 0} actualizado(s).`;
+    // Orden 160: los que se unieron a una cuenta que ya existía (misma cédula) no son «creados»: se cuentan aparte.
+    const yaExistian = r.yaExistian || 0;
+    let mensaje = `Importación completada: ${r.insertados - yaExistian} testigo(s) creado(s), ${r.actualizados || 0} actualizado(s).`;
+    if (yaExistian) mensaje += ` ${yaExistian} ya existía(n): se le(s) agregó la capacidad de testigo a su cuenta.`;
     // Orden 42: «-» borra a propósito (se cuenta), los avisos dicen lo que se dejó como estaba.
     if (r.camposBorrados) mensaje += ` ${r.camposBorrados} campo(s) borrado(s) con «-».`;
     if (r.errores && r.errores.length) {

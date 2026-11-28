@@ -235,6 +235,49 @@
   }
 
   /**
+   * LA CAJA DE «CORREGIR NOMBRE» (orden 160), solo en modo Catálogo. También vive
+   * en <body>. Dos pasos: «Revisar corrección» simula (`?simular=1`: Territorios
+   * dice qué pasaría, sin escribir) y solo entonces aparece «Enviar a Territorios».
+   * Los errores salen en esta misma caja, nunca en un `alert`.
+   */
+  function marcadoCorregir(p) {
+    return '' +
+      '<div class="modal" style="max-width:480px;">' +
+        '<div class="modal-header"><h3>Corregir nombre</h3>' +
+          '<button class="modal-cerrar" type="button" id="' + p + '-co-cerrar">×</button></div>' +
+        '<p class="tg-co-ayuda">Solo se corrige el nombre: el tipo y a qué pertenece no cambian aquí. ' +
+          'La corrección se le envía a Territorios, que la revisa; cuando la aprueben, el nombre cambia solo en todas las campañas del municipio.</p>' +
+        '<div class="mensaje-error" id="' + p + '-co-error"></div>' +
+        '<div class="tg-resultado tg-resultado-ok" id="' + p + '-co-resumen" style="display:none;"></div>' +
+        '<form id="' + p + '-co-form" autocomplete="off">' +
+          '<input type="hidden" id="' + p + '-co-id">' +
+          '<div class="campo"><label for="' + p + '-co-tipo">Tipo</label><input id="' + p + '-co-tipo" disabled></div>' +
+          '<div class="campo"><label for="' + p + '-co-actual">Nombre actual</label><input id="' + p + '-co-actual" disabled></div>' +
+          '<div class="campo"><label for="' + p + '-co-nuevo">Nombre nuevo</label><input id="' + p + '-co-nuevo" maxlength="120"></div>' +
+          '<div class="campo"><label for="' + p + '-co-motivo">Motivo <small>(opcional)</small></label>' +
+            '<textarea id="' + p + '-co-motivo" rows="3" maxlength="300" placeholder="Por qué se corrige: ayuda a quien lo revisa en Territorios."></textarea></div>' +
+          '<div class="tg-co-botones">' +
+            /* type="button" Y NO "submit", A PROPÓSITO: common.js pone en «Guardando…» el botón submit de CUALQUIER
+               formulario y solo lo suelta cuando aparece un .mensaje-ok, así que tras simular se quedaba diciendo
+               «Guardando…» hasta que saltara el plazo de 12 s. Esto no guarda nada: revisa. */
+            '<button type="button" class="cfg-btn btn-secundario" id="' + p + '-co-revisar">Revisar corrección</button>' +
+            '<button type="button" class="cfg-btn cfg-btn-amarillo" id="' + p + '-co-enviar" style="display:none;">Enviar a Territorios</button>' +
+            '<button type="button" class="cfg-btn btn-secundario" id="' + p + '-co-cancelar">Cancelar</button>' +
+          '</div>' +
+        '</form>' +
+      '</div>';
+  }
+
+  /** Una fecha UTC (con Z) en hora de Colombia, que es la que lee quien la mira. */
+  function fechaColombia(iso) {
+    try {
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    } catch (_) { return ''; }
+  }
+
+  /**
    * @param {object} opciones
    *   raiz       {HTMLElement|string} contenedor (o su id) donde se pinta.
    *   prefijo    {string}  prefijo de los ids. Por omisión 'tg'.
@@ -256,6 +299,8 @@
     var conectado = false;   // ¿la campaña tiene llave de Territorios? (orden 152)
     var ambito = null;       // { departamento, municipio } del ámbito, para el formulario de catálogo
     var pendienteDeEnviar = null;   // las filas ya simuladas, esperando el «Enviar a Territorios»
+    var pendientes = {};            // territorio_id → corrección de nombre pendiente en Territorios (orden 160)
+    var simuladaCorreccion = null;  // { id, nuevo, motivo } de la última simulación buena de «Corregir nombre»
     var usa = { comunas: true, barrios: true, corregimientos: true, veredas: true };
     var iniciado = false;
 
@@ -269,6 +314,11 @@
     overlayEditar.id = p + '-ed-overlay';
     overlayEditar.innerHTML = marcadoEditar(p);
     document.body.appendChild(overlayEditar);
+    var overlayCorregir = document.createElement('div');
+    overlayCorregir.className = 'overlay';
+    overlayCorregir.id = p + '-co-overlay';
+    overlayCorregir.innerHTML = marcadoCorregir(p);
+    document.body.appendChild(overlayCorregir);
 
     function mostrar(sufijo, visible) {
       var e = el(sufijo);
@@ -380,13 +430,45 @@
           acciones += '<button type="button" class="btn-secundario btn-sm" data-tg-editar="' + t.id + '" title="Editar">✏️ Editar</button> ';
           acciones += '<button type="button" class="btn-peligro btn-sm" data-tg-eliminar="' + t.id + '">Eliminar</button>';
         }
+        /* EN MODO CATÁLOGO (orden 160): quien tiene mando puede PEDIR la corrección del nombre
+           de una comuna, corregimiento, barrio o vereda. Con una corrección ya pendiente se
+           muestra la etiqueta y no el botón: una segunda sería un 409 de Territorios. */
+        var etiquetaPendiente = '';
+        var corrige = !editable && mando && conectado && TIPOS_EDITABLES.indexOf(t.tipo) !== -1;
+        var pend = corrige ? pendientes[t.id] : null;
+        if (pend) {
+          etiquetaPendiente = ' <span class="tg-tag-pendiente" data-tg-pendiente="' + t.id + '" title="' + esc(tituloPendiente(pend)) + '">Corrección pendiente</span>';
+        } else if (corrige) {
+          acciones += '<button type="button" class="btn-secundario btn-sm" data-tg-corregir="' + t.id + '" title="Pedirle a Territorios que corrija el nombre">✏️ Corregir nombre</button>';
+        }
         return '<tr>' +
           '<td><span class="tag-tipo">' + esc(t.tipo) + '</span></td>' +
-          '<td><strong>' + esc(lugar(t.nombre)) + '</strong></td>' +
+          '<td><strong>' + esc(lugar(t.nombre)) + '</strong>' + etiquetaPendiente + '</td>' +
           '<td>' + esc(padre) + '</td>' +
           '<td style="white-space:nowrap;">' + acciones + '</td>' +
         '</tr>';
       }).join('');
+    }
+
+    function tituloPendiente(pend) {
+      var cuando = fechaColombia(pend.creada_en);
+      return 'Pedida a Territorios: «' + lugar(pend.nombre_actual) + '» → «' + lugar(pend.nombre_nuevo) + '»' +
+        (cuando ? ' (' + cuando + ')' : '') + '. Cuando la aprueben, el nombre cambia solo en todas las campañas del municipio.';
+    }
+
+    /**
+     * Las correcciones pendientes, para las etiquetas. SI FALLA, LA TABLA SALE
+     * IGUAL SIN ETIQUETAS: es información de cortesía, no puede estropear la
+     * ficha. (La ruta del servidor ya contesta 200 con `disponible: false`; el
+     * catch es por si ni eso llega.)
+     */
+    async function cargarPendientes() {
+      pendientes = {};
+      if (!(!editable && mando && conectado)) return;
+      try {
+        var r = await api('/territorial/territorios/catalogo/solicitudes');
+        ((r && r.pendientes) || []).forEach(function (x) { pendientes[x.territorio_id] = x; });
+      } catch (_) { pendientes = {}; }
     }
 
     /* --------------------------------------------------------- cargar datos */
@@ -894,6 +976,112 @@
       }
     }
 
+    /* ---------------------------------------------- corregir nombre (orden 160) */
+
+    function coError(texto) {
+      var e = el('co-error');
+      e.textContent = texto || '';
+      e.classList.toggle('visible', !!texto);
+    }
+
+    function coReiniciarPasos() {
+      simuladaCorreccion = null;
+      el('co-resumen').style.display = 'none';
+      el('co-resumen').innerHTML = '';
+      mostrar('co-enviar', false);
+      mostrar('co-revisar', true);
+    }
+
+    function abrirCorregir(id) {
+      var t = lista.find(function (x) { return x.id === id; });
+      if (!t) return;
+      coError('');
+      coReiniciarPasos();
+      el('co-id').value = t.id;
+      el('co-tipo').value = t.tipo.charAt(0).toUpperCase() + t.tipo.slice(1);
+      el('co-actual').value = t.nombre;
+      el('co-nuevo').value = '';
+      el('co-nuevo').disabled = false;
+      el('co-motivo').value = '';
+      el('co-motivo').disabled = false;
+      el('co-cancelar').textContent = 'Cancelar';
+      overlayCorregir.classList.add('abierto');
+      el('co-nuevo').focus();
+    }
+
+    function cerrarCorregir() { overlayCorregir.classList.remove('abierto'); }
+
+    function coCuerpo() {
+      return { nombre_nuevo: el('co-nuevo').value.trim(), motivo: el('co-motivo').value.trim() };
+    }
+
+    function coLlamar(simular) {
+      return api('/territorial/territorios/catalogo/' + encodeURIComponent(el('co-id').value) + '/corregir-nombre' + (simular ? '?simular=1' : ''),
+        { method: 'POST', body: coCuerpo() });
+    }
+
+    /** Primer paso: simular. Territorios dice qué pasaría y no escribe nada. */
+    async function coRevisar(e) {
+      if (e) e.preventDefault();
+      coError('');
+      coReiniciarPasos();
+      var c = coCuerpo();
+      if (!c.nombre_nuevo) { coError('Escriba el nombre nuevo.'); el('co-nuevo').focus(); return; }
+      var boton = el('co-revisar');
+      boton.disabled = true;
+      try {
+        var r = await coLlamar(true);
+        simuladaCorreccion = { id: el('co-id').value, nuevo: c.nombre_nuevo, motivo: c.motivo };
+        var caja = el('co-resumen');
+        caja.className = 'tg-resultado tg-resultado-ok';
+        caja.innerHTML = '<div class="tg-res-titulo">Esto es lo que pasaría</div>' +
+          '<p style="margin:0 0 6px;">La corrección de <b>«' + esc(lugar(el('co-actual').value)) + '»</b> a <b>«' + esc(lugar(c.nombre_nuevo)) +
+          '»</b> quedaría <b>pendiente de revisión</b> en Territorios. Si está de acuerdo, pulse «Enviar a Territorios».</p>' +
+          (r && r.aviso ? '<p class="tg-co-aviso">' + esc(r.aviso) + '</p>' : '');
+        caja.style.display = 'block';
+        mostrar('co-enviar', true);
+      } catch (err) {
+        coError(err.message);
+      } finally {
+        boton.disabled = false;
+      }
+    }
+
+    /** Segundo paso: enviar de verdad lo que se simuló (y solo eso). */
+    async function coEnviar() {
+      coError('');
+      var c = coCuerpo();
+      if (!simuladaCorreccion || simuladaCorreccion.nuevo !== c.nombre_nuevo || simuladaCorreccion.motivo !== c.motivo) {
+        coReiniciarPasos();
+        coError('Cambió el texto después de revisarlo: vuelva a pulsar «Revisar corrección».');
+        return;
+      }
+      var boton = el('co-enviar');
+      boton.disabled = true;
+      try {
+        await coLlamar(false);
+        simuladaCorreccion = null;
+        var caja = el('co-resumen');
+        caja.className = 'tg-resultado tg-resultado-ok';
+        caja.innerHTML = '<div class="tg-res-titulo">Enviada</div>' +
+          'La corrección quedó pendiente de revisión en Territorios. Cuando la aprueben, el nombre cambia solo en todas las campañas del municipio.';
+        caja.style.display = 'block';
+        mostrar('co-enviar', false);
+        mostrar('co-revisar', false);
+        el('co-nuevo').disabled = true;
+        el('co-motivo').disabled = true;
+        el('co-cancelar').textContent = 'Cerrar';
+        await cargarPendientes();
+        renderTabla();
+      } catch (err) {
+        coError(err.message);
+        /* Un 409 (ya hay una pendiente) cambia la tabla: se vuelve a leer. */
+        if (err && err.status === 409) { await cargarPendientes(); renderTabla(); }
+      } finally {
+        boton.disabled = false;
+      }
+    }
+
     /* ------------------------------------------------------------- cablear */
 
     el('departamento').addEventListener('input', function () { municipiosDelDepartamento(); camposPadre(); });
@@ -940,8 +1128,23 @@
       if (bEditar) return abrirEditar(Number(bEditar.getAttribute('data-tg-editar')));
       var bBorrar = e.target.closest('[data-tg-eliminar]');
       if (bBorrar) return eliminar(Number(bBorrar.getAttribute('data-tg-eliminar')));
+      var bCorregir = e.target.closest('[data-tg-corregir]');
+      if (bCorregir) return abrirCorregir(Number(bCorregir.getAttribute('data-tg-corregir')));
     });
 
+    el('co-form').addEventListener('submit', function (e) { e.preventDefault(); });   // Enter no envía el formulario: revisa (abajo)
+    el('co-revisar').addEventListener('click', coRevisar);
+    el('co-nuevo').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); coRevisar(); } });
+    el('co-enviar').addEventListener('click', coEnviar);
+    el('co-cancelar').addEventListener('click', cerrarCorregir);
+    el('co-cerrar').addEventListener('click', cerrarCorregir);
+    /* Tocar el texto después de revisar obliga a revisar otra vez: lo que se envía es lo que se simuló. */
+    ['co-nuevo', 'co-motivo'].forEach(function (s) {
+      el(s).addEventListener('input', function () { if (simuladaCorreccion) { coReiniciarPasos(); } });
+    });
+    overlayCorregir.addEventListener('click', function (e) {
+      if (e.target === overlayCorregir) cerrarCorregir();
+    });
     el('ed-cerrar').addEventListener('click', cerrarEditar);
     el('ed-form').addEventListener('submit', guardarEditar);
     overlayEditar.addEventListener('click', function (e) {
@@ -955,13 +1158,20 @@
      * vuelve a pedir el catálogo (la ficha se abre y se cierra muchas veces).
      */
     async function iniciar() {
-      if (iniciado) { renderTabla(); return; }
+      if (iniciado) {
+        renderTabla();
+        /* Al volver a abrir la ficha se vuelve a mirar qué correcciones siguen pendientes. */
+        if (!editable && mando && conectado) cargarPendientes().then(renderTabla);
+        return;
+      }
       iniciado = true;
       aplicarModo();                       // el modo cerrado, antes de pintar nada
       await cargarModo();
       await cargarFlagsCampana();
       try { await cargarCatalogo(); } catch (_) { /* sin catálogo, los datalist quedan vacíos */ }
       await cargarLista();
+      await cargarPendientes();           // orden 160: las etiquetas «Corrección pendiente»
+      renderTabla();
       tiposDelArea();
       precargarUbicacion();
       camposPadre();
@@ -975,7 +1185,7 @@
       iniciar: iniciar,
       recargar: cargarLista,
       /** Para las pruebas y para quien necesite saber si se puede escribir. */
-      estado: function () { return { editable: editable, mando: mando, total: lista.length }; }
+      estado: function () { return { editable: editable, mando: mando, total: lista.length, conectado: conectado, pendientes: Object.keys(pendientes).length }; }
     };
   }
 

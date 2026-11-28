@@ -115,7 +115,7 @@ async function conLog(fn) { limpiarLog(); const r = await fn(); return { r, log:
   ok(sinHash(x.log), 'el log NO contiene «$2» ni «password_hash»', x.log.slice(0, 400));
 
   salida('\n[2] territorial POST /estructura/importar-excel — falla el INSERT INTO usuarios de una fila nueva (línea ~2924)');
-  // Ojo: aquí un correo repetido NO falla: la importación reutiliza la cuenta que ya tiene ese correo. Por eso el error se fuerza.
+  // Ojo: aquí un correo repetido NO revienta el INSERT: desde la orden 160 la fila ni llega a él (queda como error «Correo ya usado por otra persona»). Por eso el error se fuerza.
   const filaEstructura = (extra) => excel([{ Nombre: 'Forzado Estructura 156', 'Número de identificación': '1099156002', Cargo: 'lider', Teléfono: '3001560002', Área: 'Urbano', Barrio: bar.nombre, ...extra }]);
   x = await conLog(() => llamar('POST', '/territorial/estructura/importar-excel', filaEstructura({ Email: CORREO_FORZADO })));
   ok(x.r.status === 200 && x.r.datos && Array.isArray(x.r.datos.errores) && x.r.datos.errores.length === 1 && /^Error a/.test(x.r.datos.errores[0].error),
@@ -123,10 +123,11 @@ async function conLog(fn) { limpiarLog(); const r = await fn(); return { r, log:
   ok(sinHash(x.log), 'el log NO contiene «$2» ni «password_hash»', x.log.slice(0, 400));
   x = await conLog(() => llamar('POST', '/territorial/estructura/importar-excel', excel([{
     Nombre: 'Dup Estructura 156', 'Número de identificación': '1099156006', Cargo: 'lider', Email: 'admin@ejemplo.co', Teléfono: '3001560006', Área: 'Urbano', Barrio: bar.nombre }])));
-  ok(x.r.status === 200 && x.r.datos && x.r.datos.errores.length === 0 && sinHash(x.log), 'con un correo repetido la fila se enlaza a la cuenta existente (sin error) y el log sigue limpio', [x.r.texto, x.log.slice(0, 200)]);
+  // Orden 160: una cédula NUEVA con el correo de otra persona ya no se une a su cuenta: es un error de esa fila (y el log sigue sin hash).
+  ok(x.r.status === 200 && x.r.datos && x.r.datos.errores.length === 1 && /Correo ya usado por otra persona/.test(x.r.datos.errores[0].error) && sinHash(x.log), 'con un correo repetido la fila NO se une a la cuenta de otra persona (error «Correo ya usado por otra persona») y el log sigue limpio', [x.r.texto, x.log.slice(0, 200)]);
 
   salida('\n[3] territorial POST /testigos/importar-excel — falla el INSERT INTO usuarios de una fila nueva (línea ~3673)');
-  // Ojo: aquí un correo repetido NO falla: la importación reutiliza la cuenta que ya tiene ese correo. Por eso el error se fuerza.
+  // Ojo: aquí un correo repetido NO revienta el INSERT: desde la orden 160 la fila ni llega a él (queda como error «Correo ya usado por otra persona»). Por eso el error se fuerza.
   x = await conLog(() => llamar('POST', '/territorial/testigos/importar-excel', excel([{
     Nombre: 'Forzado Testigo 156', 'Número de identificación': '1099156003', Email: CORREO_FORZADO, Teléfono: '3001560003' }])));
   ok(x.r.status === 200 && x.r.datos && Array.isArray(x.r.datos.errores) && x.r.datos.errores.length === 1 && x.r.datos.errores[0].error === 'Error al procesar esta fila.',
@@ -134,7 +135,8 @@ async function conLog(fn) { limpiarLog(); const r = await fn(); return { r, log:
   ok(sinHash(x.log), 'el log NO contiene «$2» ni «password_hash»', x.log.slice(0, 400));
   x = await conLog(() => llamar('POST', '/territorial/testigos/importar-excel', excel([{
     Nombre: 'Dup Testigo 156', 'Número de identificación': '1099156005', Email: 'admin@ejemplo.co', Teléfono: '3001560005' }])));
-  ok(x.r.status === 200 && x.r.datos && x.r.datos.errores.length === 0 && sinHash(x.log), 'con un correo repetido la fila se enlaza a la cuenta existente (sin error) y el log sigue limpio', [x.r.texto, x.log.slice(0, 200)]);
+  // Orden 160: una cédula NUEVA con el correo de otra persona ya no se une a su cuenta: es un error de esa fila (y el log sigue sin hash).
+  ok(x.r.status === 200 && x.r.datos && x.r.datos.errores.length === 1 && /Correo ya usado por otra persona/.test(x.r.datos.errores[0].error) && sinHash(x.log), 'con un correo repetido la fila NO se une a la cuenta de otra persona (error «Correo ya usado por otra persona») y el log sigue limpio', [x.r.texto, x.log.slice(0, 200)]);
 
   salida('\n[4] Control: usuarios POST /usuarios con correo repetido (la ruta que ya tenía el arreglo)');
   x = await conLog(() => llamar('POST', '/usuarios', { nombre: 'Dup Admin 156', email: 'admin@ejemplo.co', rol: 'lider', numero_identificacion: '1099156004' }));

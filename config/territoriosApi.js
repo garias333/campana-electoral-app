@@ -53,7 +53,9 @@ function estaConectado() {
 const MENSAJE_SIN_CONECTAR = 'Esta campaña no está conectada con Territorios.';
 
 /**
- * Una llamada POST a la API. Devuelve `{ status, cuerpo }` con lo que haya
+ * Una llamada a la API (POST por omisión; orden 160 añade PATCH y GET con
+ * `opciones.metodo`, y `opciones.consulta` para los parámetros de la dirección).
+ * Devuelve `{ status, cuerpo }` con lo que haya
  * contestado Territorios, SIN interpretarlo: quien llama decide qué hacer con
  * cada código (200 entró, 202 quedó pendiente, 403 fuera del ámbito, 422 error
  * de la fila, 401 llave mala).
@@ -70,18 +72,26 @@ async function llamar(sufijo, cuerpo, opciones = {}) {
     err.sinConectar = true;
     throw err;
   }
-  const destino = url + (sufijo || '') + (opciones.simular ? '?simular=1' : '');
+  const metodo = String(opciones.metodo || 'POST').toUpperCase();
+  const consulta = new URLSearchParams();
+  if (opciones.simular) consulta.set('simular', '1');
+  for (const [k, v] of Object.entries(opciones.consulta || {})) {
+    if (v !== undefined && v !== null && v !== '') consulta.set(k, String(v));
+  }
+  const parametros = consulta.toString();
+  const destino = url + (sufijo || '') + (parametros ? '?' + parametros : '');
+  const llevaCuerpo = metodo !== 'GET' && metodo !== 'HEAD' && cuerpo !== undefined;
   let respuesta;
   try {
     respuesta = await fetch(destino, {
-      method: 'POST',
+      method: metodo,
       headers: {
-        'Content-Type': 'application/json',
+        ...(llevaCuerpo ? { 'Content-Type': 'application/json' } : {}),
         /* Las dos formas que el servicio dice aceptar (ver la nota de arriba). */
         'Authorization': `Bearer ${clave}`,
         'X-API-Key': clave
       },
-      body: JSON.stringify(cuerpo),
+      body: llevaCuerpo ? JSON.stringify(cuerpo) : undefined,
       signal: AbortSignal.timeout(TIEMPO_LIMITE_MS)
     });
   } catch (err) {
