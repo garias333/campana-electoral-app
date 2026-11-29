@@ -44,6 +44,12 @@
 //       la etiqueta se va sin recargar y SIGUE fuera al recargar; la solicitud sigue rechazada en Territorios (no se le manda nada); una pendiente
 //       no lleva botón; el servidor lo comprueba contra Territorios (409), niega a coordinador y líder (403) y repetir no falla (200); una
 //       solicitud NUEVA sobre el mismo territorio vuelve a mostrar su etiqueta; el aviso amarillo de eliminados baja a 0 sin reiniciar.
+//   K8 (Orden 170): IMPORTAR «DEJANDO EL MUNICIPIO IGUAL A MI HOJA» (`modo=reorganizar`) y NOMBRES EN NOMBRE PROPIO, contra el Territorios falso ampliado (modo, PATCH de
+//       padre, solicitudes de tipo «mover», lo que sobra): la casilla (desmarcada por omisión, debajo de los botones); sin ella, la importación es la de siempre; con ella
+//       se simula y se enseña TODO el detalle (35 filas, no 20) agrupado —se crean, se mueven de → a, sin cambio plegado, pendientes, errores traducidos, sobran—; los que
+//       sobran con su casilla «Pedir eliminarlo» (apagada si esta campaña los usa o ya tienen solicitud abierta); al enviar solo se pide eliminar lo marcado; «Movimiento
+//       pendiente» / «Movimiento rechazado» con «Quitar aviso»; modo desconocido 400; coordinador y líder 403; y el nombre propio: lo que viaja a Territorios, «solo
+//       cambian las mayúsculas» no es una corrección, cómo se ve lo viejo en mayúsculas y el Excel exportado.
 //   Cero errores de consola en todas. Capturas en SALIDA.
 //
 // USO (base desechable ya inicializada con init-db; NO correr junto a otra prueba con Chromium):
@@ -66,6 +72,7 @@ const { sembrar } = require('./capturas/semilla');
 const { crear } = require('./capturas/servidor');
 const { lanzar, espera } = require('./capturas/navegador');
 const modoTerritorios = require('../config/territoriosModo');
+const { nombrePropio } = require('../public/js/nombre-propio.js');   // orden 170: así se ven y así viajan los nombres
 
 const SALIDA = process.env.SALIDA || path.join(os.homedir(), 'capturas-orden147');
 
@@ -168,6 +175,48 @@ function estadoPorNombre(nombre) {
   return { http: 200, estado: 'insertada' };
 }
 
+/* ORDEN 170 — lo que contesta el falso a `POST /importar?modo=reorganizar`. Decide por el NOMBRE de cada fila, igual que el resto del falso:
+   ABIERTA / CONTRA / PADREMAL / CICLO → los cuatro errores por fila; SINCAMBIO, REPETIDA, PENDIENTE; MUEVO → mover (busca el territorio en la
+   base de la campaña, de donde saca su padre actual); cualquier otro → crear. Lo que sobra lo pone la prueba en `visto.sobran`. */
+async function reorganizarFalso(visto, datos, simula) {
+  const lote = simula ? null : ++visto.loteSeq;
+  const filas = [];
+  for (const f of datos.filas || []) {
+    const N = String(f.Nombre || '').toUpperCase();
+    const base = { fila: f.fila, Nombre: f.Nombre, Tipo: f.Tipo, Pertenece: f.Pertenece };
+    const error = (codigo, extra) => filas.push({ ...base, estado: 'error', accion: 'error', error: codigo, motivo: codigo, ...extra });
+    if (N.includes('ABIERTA')) { error('solicitud_abierta', { solicitud_abierta: { id: 90, tipo: 'cambio_nombre' } }); continue; }
+    if (N.includes('CONTRA'))  { error('fila_contradictoria'); continue; }
+    if (N.includes('PADREMAL')) { error('padre_invalido'); continue; }
+    if (N.includes('CICLO'))   { error('ciclo'); continue; }
+    if (N.includes('SINCAMBIO')) { filas.push({ ...base, estado: 'existia', accion: 'sin_cambio' }); continue; }
+    if (N.includes('REPETIDA')) { filas.push({ ...base, estado: 'repetida', accion: 'repetida' }); continue; }
+    if (N.includes('PENDIENTE')) { filas.push({ ...base, estado: 'pendiente', accion: 'pendiente', depende_de: null, pendiente_id: simula ? undefined : ++visto.seq, motivo: 'quedó pendiente de revisión' }); continue; }
+    if (N.includes('MUEVO')) {
+      const [[t]] = await pool.query('SELECT t.id, t.padre_id, p.nombre AS padre FROM territorios t LEFT JOIN territorios p ON p.id = t.padre_id WHERE t.nombre = ?', [f.Nombre]);
+      const [[np]] = await pool.query('SELECT id, nombre FROM territorios WHERE nombre = ? AND tipo IN ("comuna", "corregimiento")', [f.Pertenece || '']);
+      const fila = { ...base, estado: simula ? 'quedaria_pendiente' : 'pendiente', accion: 'mover', id: t ? t.id : null,
+        padre_actual: t ? { id: t.padre_id, nombre: t.padre } : null, padre_nuevo: np ? { id: np.id, nombre: np.nombre, nuevo: false } : { id: null, nombre: f.Pertenece, nuevo: true }, depende_de: null };
+      if (!simula && t) {
+        const ya = visto.solicitudes.find((x) => x.tipo === 'mover' && x.estado === 'pendiente' && x.territorio_id === t.id);
+        if (ya) { fila.estado = 'ya_estaba_pendiente'; fila.pendiente_id = ya.id; }
+        else {
+          const sol = { id: ++visto.seq, tipo: 'mover', estado: 'pendiente', territorio_id: t.id, territorio_tipo: 'barrio', municipio: 'Ciudad de ejemplo', municipio_dane: '99999',
+            nombre_actual: f.Nombre, nombre_nuevo: null, nombre_final: null, duplicado_de: null, motivo: null, motivo_rechazo: null, usuario: datos.usuario,
+            padre_actual: fila.padre_actual, padre_nuevo: fila.padre_nuevo, depende_de: null, lote, creada_en: new Date().toISOString(), resuelta_en: null };
+          visto.solicitudes.push(sol); fila.pendiente_id = sol.id;
+        }
+      }
+      filas.push(fila); continue;
+    }
+    filas.push({ ...base, estado: 'insertada', accion: 'crear' });
+  }
+  const cuenta = (a) => filas.filter((x) => x.accion === a).length;
+  return { simulacion: !!simula, modo: 'reorganizar', campana: 'campana-prueba', usuario: datos.usuario, carga_id: lote, lote,
+    resumen: { leidas: filas.length, crear: cuenta('crear'), sin_cambio: cuenta('sin_cambio'), mover: cuenta('mover'), pendientes: cuenta('pendiente'), repetidas: cuenta('repetida'), errores: cuenta('error'), sobran: visto.sobran.length },
+    filas, sobran: visto.sobran, advertencia: visto.advertencia || null };
+}
+
 function crearTerritoriosFalso() {
   const visto = { llaves: [], usuarios: [], simulaciones: 0, envios: 0, cuerpos: [],
     // ORDEN 160: lo que el falso sabe de las correcciones de nombre
@@ -175,7 +224,9 @@ function crearTerritoriosFalso() {
     // ORDEN 163
     deletes: [], fusiones: [], consultasFusiones: [], fallarFusiones: false,
     // ORDEN 165
-    eliminaciones: [], consultasElim: [], fallarEliminaciones: false };
+    eliminaciones: [], consultasElim: [], fallarEliminaciones: false,
+    // ORDEN 170: importar «dejando el municipio igual a mi hoja» (modo=reorganizar), los que sobran y los cambios de padre
+    importaciones: [], sobran: [], advertencia: null, loteSeq: 30, patchesPadre: [] };
   const srv = http.createServer((req, res) => {
     let cuerpo = '';
     req.on('data', (c) => { cuerpo += c; });
@@ -281,6 +332,14 @@ function crearTerritoriosFalso() {
         try { d = JSON.parse(cuerpo || '{}'); } catch (_) { return responder(400, { error: 'cuerpo_invalido', mensaje: 'json' }); }
         const idT = Number(rutaSola.slice(1));
         const simula = /simular=1/.test(req.url || '');
+        /* ORDEN 170 — PATCH /{id} con `padre_id`: cambio de padre de UN territorio (solicitud de tipo «mover»). Electoral NO lo usa: los movimientos los pide
+           Territorios por sí solo al importar reorganizando. Está en el falso para que la prueba pueda decir que nadie lo llamó. */
+        if (d.padre_id !== undefined) {
+          visto.patchesPadre.push({ id: idT, simula, cuerpo: d });
+          const sol = { id: simula ? null : ++visto.seq, tipo: 'mover', estado: 'pendiente', territorio_id: idT, padre_actual: null, padre_nuevo: { id: d.padre_id, nombre: null }, depende_de: null, lote: null, usuario: d.usuario };
+          if (!simula) visto.solicitudes.push(sol);
+          return responder(202, { simulacion: simula, campana: 'campana-prueba', usuario: d.usuario, estado: simula ? 'quedaria_pendiente' : 'pendiente', solicitud: sol, mensaje: 'Quedó pendiente.' });
+        }
         visto.patches.push({ id: idT, simula, cuerpo: d, llave });
         const nuevo = String(d.nombre_nuevo || '');
         const N = nuevo.toUpperCase();
@@ -313,6 +372,10 @@ function crearTerritoriosFalso() {
       const simula = /simular=1/.test(req.url || '');
       if (simula) visto.simulaciones++; else visto.envios++;
       if ((req.url || '').startsWith('/importar')) {
+        const modo = new URL(req.url, 'http://x').searchParams.get('modo');
+        visto.importaciones.push({ modo, simula, usuario: datos.usuario, filas: datos.filas || [], url: req.url });
+        if (modo && modo !== 'reorganizar') return responder(400, { error: 'modo_invalido', mensaje: 'modo desconocido' });
+        if (modo === 'reorganizar') return responder(200, await reorganizarFalso(visto, datos, simula));
         const filas = (datos.filas || []).map((f) => {
           const r = estadoPorNombre(f.Nombre);
           return { fila: f.fila, Nombre: f.Nombre, estado: r.estado, motivo: r.motivo };
@@ -766,7 +829,7 @@ function pedir(base, ruta, idUsuario) {
     ok(await ev(`!!document.getElementById('tg-plantilla')`), 'y el enlace de la plantilla');
     ok((await visible('tg-eliminar-todos')) === false, '«Eliminar todos» sigue oculto');
     ok(await ev(`!document.querySelector('#tg-tbody [data-tg-editar]')`), 'editar sigue oculto en la tabla');
-    ok(((await texto('#tg-ambito')) || '').includes('Ciudad de ejemplo'), 'dice en qué municipio va a caer lo que se agregue', await texto('#tg-ambito'));
+    ok(((await texto('#tg-ambito')) || '').includes('Ciudad de Ejemplo'), 'dice en qué municipio va a caer lo que se agregue (orden 170: en nombre propio)', await texto('#tg-ambito'));
     await foto('152-catalogo-superadmin');
     await recoger('K');
 
@@ -968,7 +1031,7 @@ function pedir(base, ruta, idUsuario) {
     ok(await ev("[...document.querySelectorAll('#tg-tbody tr')].some((tr) => /departamento|municipio/.test(tr.querySelector('.tag-tipo').textContent))"), '(y la tabla sí trae esas filas: la ausencia no es porque no estén)');
     const tag = await ev(`(() => { const e = document.querySelector('[data-tg-pendiente="${idPlaza}"]'); return e ? { texto: e.textContent.trim(), titulo: e.title, fila: e.closest('tr').textContent, boton: !!e.closest('tr').querySelector('[data-tg-corregir]') } : null; })()`);
     ok(tag && tag.texto === 'Corrección pendiente' && tag.fila.includes('Barrio Plaza Nueva') && tag.boton === false, 'la etiqueta «Corrección pendiente» está en SU fila, y esa fila no ofrece el botón', tag);
-    ok(tag && /5:30/.test(tag.titulo) && !/22:30/.test(tag.titulo) && tag.titulo.includes('Barrio Plaza Nueva (corregido)'),
+    ok(tag && /5:30/.test(tag.titulo) && !/22:30/.test(tag.titulo) && tag.titulo.includes('Barrio Plaza Nueva (Corregido)'),
       'el aviso al pasar el mouse da el nombre pedido y la hora de COLOMBIA (5:30 p. m., no 22:30 UTC)', tag && tag.titulo);
     ok(await ev(`!document.querySelector('[data-tg-pendiente="${idEjemplos}"]')`), 'la solicitud ya aprobada NO etiqueta');
     ok(falso.visto.consultas.slice(consultasAntes).some((u) => /estado=pendiente/.test(u) && /limite=500/.test(u)), 'pidió a Territorios solo las pendientes, de a 500', falso.visto.consultas.slice(consultasAntes));
@@ -995,11 +1058,11 @@ function pedir(base, ruta, idUsuario) {
     await clic('#tg-co-revisar');
     ok(await esperar("document.getElementById('tg-co-resumen').style.display === 'block'", 15000), 'revisar: sale el resumen de lo que pasaría');
     const sim = falso.visto.patches[patchesAntes];
-    ok(sim && sim.simula === true && sim.id === idMuestra && sim.cuerpo.nombre_nuevo === 'Barrio La Muestra Alta' && sim.cuerpo.motivo === 'Error de digitación al cargar el barrio' && sim.cuerpo.usuario === 'super@ejemplo.co',
+    ok(sim && sim.simula === true && sim.id === idMuestra && sim.cuerpo.nombre_nuevo === 'Barrio la Muestra Alta' && sim.cuerpo.motivo === 'Error de digitación al cargar el barrio' && sim.cuerpo.usuario === 'super@ejemplo.co',
       'Territorios recibió una SIMULACIÓN (?simular=1) con el nombre nuevo, el motivo y el correo de quien lo pide', sim);
     ok(sim && sim.llave === LLAVE_FALSA, 'con la llave de la campaña (la pone el servidor)');
     const resSim = (await texto('#tg-co-resumen')) || '';
-    ok(/Esto es lo que pasaría/.test(resSim) && /Barrio La Muestra/.test(resSim) && /Barrio La Muestra Alta/.test(resSim) && /pendiente de revisión/.test(resSim), 'el resumen dice qué pasaría, con los dos nombres', resSim);
+    ok(/Esto es lo que pasaría/.test(resSim) && /Barrio la Muestra/.test(resSim) && /Barrio la Muestra Alta/.test(resSim) && /pendiente de revisión/.test(resSim), 'el resumen dice qué pasaría, con los dos nombres', resSim);
     ok(await visible('tg-co-enviar'), 'y ahora sí aparece «Enviar a Territorios»');
     ok(((await texto('#tg-co-revisar')) || '') === 'Revisar corrección' && (await ev("!document.getElementById('tg-co-revisar').disabled")), 'el botón «Revisar corrección» NO se queda en «Guardando…» (no es un submit)', await texto('#tg-co-revisar'));
     ok(falso.visto.solicitudes.filter((x) => x.territorio_id === idMuestra).length === 0, 'simular no creó ninguna solicitud');
@@ -1015,7 +1078,7 @@ function pedir(base, ruta, idUsuario) {
     await clic('#tg-co-enviar');
     ok(await esperar("(document.getElementById('tg-co-resumen').textContent || '').includes('quedó pendiente')", 15000), 'enviar: dice que quedó pendiente');
     const real = falso.visto.patches.find((x, i) => i > patchesAntes && x.simula === false);
-    ok(real && real.id === idMuestra && real.cuerpo.nombre_nuevo === 'Barrio La Muestra Alta', 'Territorios recibió el envío de verdad (sin simular)', real);
+    ok(real && real.id === idMuestra && real.cuerpo.nombre_nuevo === 'Barrio la Muestra Alta', 'Territorios recibió el envío de verdad (sin simular)', real);
     ok(((await texto('#tg-co-resumen')) || '').includes('La corrección quedó pendiente de revisión en Territorios. Cuando la aprueben, el nombre cambia solo en todas las campañas del municipio.'),
       'con el mensaje pedido, palabra por palabra', await texto('#tg-co-resumen'));
     ok(!(await visible('tg-co-enviar')) && !(await visible('tg-co-revisar')) && (await texto('#tg-co-cancelar')) === 'Cerrar', 'ya no hay nada más que enviar: queda «Cerrar»');
@@ -1056,8 +1119,8 @@ function pedir(base, ruta, idUsuario) {
     }
     let r160 = await pedirJson(base, 'POST', base_ + '?simular=1', 2, { nombre_nuevo: 'Barrio Los Ejemplos Simulado' });
     ok(r160.status === 202 && r160.json && r160.json.simulacion === true && r160.json.estado === 'quedaria_pendiente' && falso.visto.patches[falso.visto.patches.length - 1].simula === true, '?simular=1 llega a Territorios como simulación (202, quedaria_pendiente)', r160);
-    r160 = await pedirJson(base, 'POST', base_ + '?simular=1', 2, { nombre_nuevo: 'barrio los ejemplos' });
-    ok(r160.status === 202 && /tildes, mayúsculas o signos/.test((r160.json || {}).aviso || ''), 'el aviso de Territorios (solo cambian mayúsculas/tildes) viaja a la pantalla', r160);
+    r160 = await pedirJson(base, 'POST', base_ + '?simular=1', 2, { nombre_nuevo: 'Barrio Los Éjemplos' });
+    ok(r160.status === 202 && /tildes, mayúsculas o signos/.test((r160.json || {}).aviso || ''), 'el aviso de Territorios (solo cambian tildes o signos) viaja a la pantalla (orden 170: «solo mayúsculas» ya no llega: lo corta Electoral, ver K8)', r160);
     r160 = await pedirJson(base, 'POST', base_, 2, { nombre_nuevo: '   ' });
     ok(r160.status === 400 && /obligatorio/.test((r160.json || {}).error || ''), 'nombre vacío: 400, sin llamar a Territorios', r160);
     r160 = await pedirJson(base, 'POST', base_, 2, { nombre_nuevo: 'X', motivo: 'm'.repeat(301) });
@@ -1166,7 +1229,7 @@ function pedir(base, ruta, idUsuario) {
     const porIdT = new Map(todos.map((t) => [t.id, t]));
     const muniDe = (t) => { let a = t; for (let i = 0; i < 8 && a; i++) { if (a.tipo === 'municipio') return a.id; a = porIdT.get(a.padre_id); } return null; };
     const meT = porIdT.get(idEjemplos);
-    const esperados = todos.filter((t) => t.tipo === 'barrio' && t.id !== idEjemplos && muniDe(t) === muniDe(meT)).map((t) => t.nombre).sort();
+    const esperados = todos.filter((t) => t.tipo === 'barrio' && t.id !== idEjemplos && muniDe(t) === muniDe(meT)).map((t) => nombrePropio(t.nombre)).sort();
     const ofrecidos = await ev("Array.from(document.getElementById('tg-el-destino').options).map((o) => o.textContent.split(' — ')[0]).sort()");
     ok(JSON.stringify(ofrecidos) === JSON.stringify(esperados) && esperados.length >= 2 && !ofrecidos.includes('Galán'),
       `el buscador ofrece solo los barrios del mismo municipio (${esperados.length}): no ofrece a «Galán» (Manizales), ni al mismo`, { ofrecidos, esperados });
@@ -1182,9 +1245,9 @@ function pedir(base, ruta, idUsuario) {
     ok(await esperar("document.getElementById('tg-el-error').classList.contains('visible')", 5000) && ((await texto('#tg-el-error')) || '') === 'Elija de cuál territorio es duplicado.', 'sin «Es duplicado de» no deja revisar', await texto('#tg-el-error'));
     ok(falso.visto.deletes.length === deletesAntes && !(await visible('tg-el-enviar')), 'no le pregunta nada a Territorios y no ofrece enviar');
     await teclear('tg-el-buscar', 'muestra');
-    ok(JSON.stringify(await ev("Array.from(document.getElementById('tg-el-destino').options).map((o) => o.textContent)")) === JSON.stringify(['Barrio La Muestra — Comuna Norte']), 'el buscador filtra por nombre («muestra» → Barrio La Muestra — Comuna Norte»)');
+    ok(JSON.stringify(await ev("Array.from(document.getElementById('tg-el-destino').options).map((o) => o.textContent)")) === JSON.stringify(['Barrio la Muestra — Comuna Norte']), 'el buscador filtra por nombre («muestra» → Barrio la Muestra — Comuna Norte»)');
     await ev(`(() => { const s = document.getElementById('tg-el-destino'); s.value = '${idMuestra}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    ok(/Se pasarán a «Barrio La Muestra»/.test((await texto('#tg-el-uso')) || ''), 'al elegir el que se queda, el aviso lo nombra', await texto('#tg-el-uso'));
+    ok(/Se pasarán a «Barrio la Muestra»/.test((await texto('#tg-el-uso')) || ''), 'al elegir el que se queda, el aviso lo nombra', await texto('#tg-el-uso'));
     await teclear('tg-el-motivo', 'Es el mismo barrio, cargado dos veces');
     await clic('#tg-el-revisar');
     ok(await esperar("document.getElementById('tg-el-resumen').style.display === 'block'", 15000), 'revisar: sale el resumen de lo que pasaría');
@@ -1193,7 +1256,7 @@ function pedir(base, ruta, idUsuario) {
       'Territorios recibió una SIMULACIÓN (?simular=1) con duplicado_de, el motivo y el correo de quien lo pide', simD);
     ok(simD && simD.llave === LLAVE_FALSA, 'con la llave de la campaña (la pone el servidor)');
     const resSimD = (await texto('#tg-el-resumen')) || '';
-    ok(/Esto es lo que pasaría/.test(resSimD) && /Barrio Los Ejemplos/.test(resSimD) && /Barrio La Muestra/.test(resSimD) && /pendiente de revisión/.test(resSimD), 'el resumen dice qué pasaría, con los dos nombres', resSimD);
+    ok(/Esto es lo que pasaría/.test(resSimD) && /Barrio los Ejemplos/.test(resSimD) && /Barrio la Muestra/.test(resSimD) && /pendiente de revisión/.test(resSimD), 'el resumen dice qué pasaría, con los dos nombres', resSimD);
     ok(await visible('tg-el-enviar') && ((await texto('#tg-el-revisar')) || '') === 'Revisar' && (await ev("!document.getElementById('tg-el-revisar').disabled")), 'aparece «Enviar a Territorios» y «Revisar» no se queda en «Guardando…»');
     ok(falso.visto.solicitudes.filter((x) => x.territorio_id === idEjemplos && x.estado === 'pendiente').length === 0, 'simular no creó ninguna solicitud');
     ok(await enVista('tg-el-resumen') && await enVista('tg-el-enviar'), 'el resumen y «Enviar a Territorios» quedan A LA VISTA a la vez, sin desplazar la caja (1600×900)');
@@ -1206,7 +1269,7 @@ function pedir(base, ruta, idUsuario) {
     ok(await esperar("(document.getElementById('tg-el-resumen').textContent || '').includes('quedó pendiente')", 15000), 'enviar: dice que quedó pendiente');
     const realD = falso.visto.deletes.find((x, i) => i > deletesAntes && x.simula === false);
     ok(realD && realD.id === idEjemplos && realD.cuerpo.duplicado_de === idMuestra, 'Territorios recibió el envío de verdad (sin simular)', realD);
-    ok(((await texto('#tg-el-resumen')) || '').includes('La eliminación quedó pendiente de revisión en Territorios. Cuando la aprueben, desaparece en todas las campañas del municipio y sus registros pasan a "Barrio La Muestra".'),
+    ok(((await texto('#tg-el-resumen')) || '').includes('La eliminación quedó pendiente de revisión en Territorios. Cuando la aprueben, desaparece en todas las campañas del municipio y sus registros pasan a "Barrio la Muestra".'),
       'con el mensaje pedido, palabra por palabra', await texto('#tg-el-resumen'));
     ok(!(await visible('tg-el-enviar')) && !(await visible('tg-el-revisar')) && (await texto('#tg-el-cancelar')) === 'Cerrar', 'ya no hay nada más que enviar: queda «Cerrar»');
     await foto('163-eliminar-duplicado-enviada');
@@ -1214,7 +1277,7 @@ function pedir(base, ruta, idUsuario) {
     ok(await esperar("!document.getElementById('tg-el-overlay').classList.contains('abierto')", 5000), 'se cierra');
     ok(await esperar(`!!document.querySelector('[data-tg-pendiente="${idEjemplos}"]')`, 15000), 'la fila lleva la etiqueta…');
     const etq = await ev(`(() => { const e = document.querySelector('[data-tg-pendiente="${idEjemplos}"]'); return { texto: e.textContent.trim(), titulo: e.title, botones: e.closest('tr').querySelectorAll('[data-tg-corregir], [data-tg-eliminar-cat]').length }; })()`);
-    ok(etq.texto === 'Eliminación pendiente' && /duplicado de «Barrio La Muestra»/.test(etq.titulo) && etq.botones === 0, '…«Eliminación pendiente», con el que se queda al pasar el mouse, y sin botones', etq);
+    ok(etq.texto === 'Eliminación pendiente' && /duplicado de «Barrio la Muestra»/.test(etq.titulo) && etq.botones === 0, '…«Eliminación pendiente», con el que se queda al pasar el mouse, y sin botones', etq);
     ok((await ev("window.__alertas.length")) === 0, 'nada salió en un alert');
     await ev("document.getElementById('tg-conteo').scrollIntoView({ block: 'start' })");
     await espera(200);
@@ -1824,19 +1887,284 @@ function pedir(base, ruta, idUsuario) {
     await recoger('K7-1366');
     ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se vuelve a la ficha para las secciones que siguen (K7)');
 
+    /* ============================= ORDEN 170: IMPORTAR «DEJANDO EL MUNICIPIO IGUAL A MI HOJA» Y NOMBRES EN NOMBRE PROPIO */
+    console.log('\n[K8. Orden 170: importar reorganizando y nombre propio]');
+    const NOMBRES_CERO = falso.visto.cuerpos.length;
+    const fila8 = (Nombre, Pertenece = 'Comuna Norte') => ({ Departamento: 'Departamento de ejemplo', Municipio: 'Ciudad de ejemplo', 'Área': 'Urbano', Tipo: 'Barrio', Nombre, Pertenece });
+    const idMuevoA = await mkBarrio('Barrio Muevo 170 A');
+    const idMuevoB = await mkBarrio('Barrio Muevo 170 B');
+    const idMuevoC = await mkBarrio('Barrio Muevo 170 C');
+    const idSobraLibre = await mkBarrio('Barrio Sobra Libre 170');
+    const idSobraLibreB = await mkBarrio('Barrio Sobra Libre B 170');
+    const idSobraUso = await mkBarrio('Barrio Sobra En Uso 170');
+    const idSobraAbierta = await mkBarrio('Barrio Sobra Abierta 170');
+    {
+      const cx8 = await pool.getConnection();
+      await cx8.query('SET FOREIGN_KEY_CHECKS = 0');
+      await cx8.query("SET SESSION sql_mode = ''");
+      await cx8.query('INSERT INTO tareas (titulo, creada_por, asignada_a, territorio_id) VALUES ("Tarea 170 a", 1, 1, ?), ("Tarea 170 b", 1, 1, ?)', [idSobraUso, idSobraUso]);
+      cx8.release();
+    }
+    const sobra8 = (id, nombre, extra) => ({ id, tipo: 'barrio', nombre, municipio: 'Ciudad de ejemplo', padre: { id: idComunaCentro, nombre: 'Comuna Centro' }, oficial: true, datos_propios: false,
+      hijos_activos: 0, solicitud_abierta: null, parecido_con: [], ...extra });
+    falso.visto.sobran = [
+      sobra8(idSobraLibre, 'Barrio Sobra Libre 170', { parecido_con: [{ fila: 12, nombre: 'Barrio Nuevo 170 12' }] }),
+      sobra8(idSobraLibreB, 'BARRIO SOBRA LIBRE B 170', { oficial: false }),
+      sobra8(idSobraUso, 'Barrio Sobra En Uso 170'),
+      sobra8(idSobraAbierta, 'Barrio Sobra Abierta 170', { solicitud_abierta: { id: 91, tipo: 'cambio_nombre', es_de_esta_campana: true } })
+    ];
+    const filas8 = [];
+    for (let i = 1; i <= 24; i++) filas8.push(fila8('BARRIO NUEVO 170 ' + String(i).padStart(2, '0')));   // en mayúscula: tienen que viajar en nombre propio
+    filas8.push(fila8('EL PESCADO 170', 'COMUNA NORTE'));
+    filas8.push(fila8('Barrio Muevo 170 A'), fila8('Barrio MUEVO 170 B'), fila8('barrio muevo 170 c'));
+    filas8.push(fila8('Barrio SINCAMBIO 170'), fila8('Barrio PENDIENTE 170'), fila8('Barrio REPETIDA 170'));
+    filas8.push(fila8('Barrio ABIERTA 170'), fila8('Barrio CONTRA 170'), fila8('Barrio PADREMAL 170'), fila8('Barrio CICLO 170'));
+    const libro8 = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro8, XLSX.utils.json_to_sheet(filas8), 'Territorios');
+    const ruta8 = path.join(SALIDA, 'territorios-prueba-170.xlsx');
+    fs.writeFileSync(ruta8, XLSX.write(libro8, { type: 'buffer', bookType: 'xlsx' }));
+
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'la ficha abre (superadministrador, con llave)');
+    await ev("window.__alertas = []; window.alert = function (m) { window.__alertas.push(String(m)); }; window.__confirms = []; window.confirm = function (m) { window.__confirms.push(String(m)); return true; };");
+
+    /* ---- A. la casilla ---- */
+    console.log('  · la casilla');
+    ok(await visible('tg-fila-reorganizar'), 'la casilla se ve (modo Catálogo con llave, quien tiene mando)');
+    ok((await texto('#tg-fila-reorganizar label')) === 'Dejar el municipio igual a mi hoja (mover lo que esté en otro lugar)', 'con su texto, palabra por palabra', await texto('#tg-fila-reorganizar label'));
+    ok((await ev("document.getElementById('tg-reorganizar').checked")) === false, 'y DESMARCADA por omisión');
+    {
+      const m = await medirBotones();
+      const tres = [m['tg-cat-agregar'], m['tg-exportar'], m['tg-label-importar']];
+      ok(tres.every((b) => b && b.vis && Math.abs(b.y - tres[0].y) <= 1 && b.h === 38), 'los tres botones de arriba siguen en una línea y de 38 px (la casilla va debajo y no los mueve)', tres.map((b) => [b.x, b.y, b.h]));
+      const bar = await ev(`(() => { const b = document.getElementById('tg-barra').getBoundingClientRect(), c = document.getElementById('tg-fila-reorganizar').getBoundingClientRect(); return { barraAbajo: b.bottom, casillaArriba: c.top }; })()`);
+      ok(bar.casillaArriba >= bar.barraAbajo - 1, 'la casilla queda DEBAJO de la barra de botones', bar);
+    }
+
+    /* ---- B. SIN la casilla: igual que hoy ---- */
+    console.log('  · sin la casilla, la importación es la de siempre');
+    const imp0 = falso.visto.importaciones.length;
+    ok(await elegirArchivo('#tg-importar', ruta8), 'se le entrega el archivo');
+    ok(await esperar(`(document.getElementById('tg-resultado').textContent || '').includes('Esto es lo que pasaría')`, 20000), 'enseña lo que pasaría');
+    const sin = falso.visto.importaciones.slice(imp0);
+    ok(sin.length === 1 && sin[0].simula === true && !sin[0].modo && !/modo=/.test(sin[0].url), 'a Territorios le llegó SIN modo (ni «modo=» en la dirección)', sin.map((x) => x.url));
+    ok(await ev(`!document.querySelector('#tg-resultado .tg-r-cifras') && !document.querySelector('#tg-resultado .tg-r-grupo')`), 'y el resultado es el de siempre: sin cifras ni grupos nuevos');
+    ok(await ev(`!!document.getElementById('tg-confirmar-envio') && !document.getElementById('tg-confirmar-reorganizar')`), 'con su «Enviar a Territorios» de siempre');
+    await clic('#tg-cancelar-envio');
+
+    /* ---- C. CON la casilla: se simula ---- */
+    console.log('  · con la casilla, se simula y se enseña TODO');
+    await clic('#tg-reorganizar');
+    ok(await ev("document.getElementById('tg-reorganizar').checked"), 'se marca la casilla');
+    const simsAntes = falso.visto.simulaciones, enviosAntes8 = falso.visto.envios, imp1 = falso.visto.importaciones.length;
+    ok(await elegirArchivo('#tg-importar', ruta8), 'se le entrega el mismo archivo');
+    ok(await esperar(`!!document.getElementById('tg-r-g-crear')`, 20000), 'sale el detalle agrupado');
+    const llegada = falso.visto.importaciones.slice(imp1);
+    ok(llegada.length === 1 && llegada[0].modo === 'reorganizar' && llegada[0].simula === true && /modo=reorganizar/.test(llegada[0].url) && /simular=1/.test(llegada[0].url), 'a Territorios le llegó `modo=reorganizar` y `simular=1`', llegada.map((x) => x.url));
+    ok(falso.visto.simulaciones === simsAntes + 1 && falso.visto.envios === enviosAntes8, 'una simulación y NINGÚN envío todavía');
+    ok(llegada[0].filas.length === 35, 'viajaron las 35 filas de la hoja', llegada[0].filas.length);
+    const cifra = (c) => ev(`(() => { const e = document.querySelector('[data-tg-cifra="${c}"] b'); return e ? Number(e.textContent) : null; })()`);
+    const cifras8 = { leidas: await cifra('leidas'), crear: await cifra('crear'), mover: await cifra('mover'), sin_cambio: await cifra('sin_cambio'), pendientes: await cifra('pendientes'), repetidas: await cifra('repetidas'), errores: await cifra('errores'), sobran: await cifra('sobran') };
+    ok(JSON.stringify(cifras8) === JSON.stringify({ leidas: 35, crear: 25, mover: 3, sin_cambio: 1, pendientes: 1, repetidas: 1, errores: 4, sobran: 4 }), 'el resumen en cifras: 35 leídas, 25 se crean, 3 se mueven, 1 sin cambio, 1 pendiente, 1 repetida, 4 errores, 4 sobran', cifras8);
+    const n8 = (clave) => ev(`document.querySelectorAll('#tg-r-g-${clave} .tg-r-lista > li').length`);
+    ok((await n8('crear')) === 25, 'el detalle de «Se crean» trae las 25 filas, NO solo 20', await n8('crear'));
+    ok((await n8('mover')) === 3 && (await n8('pendiente')) === 1 && (await n8('error')) === 4 && (await n8('repetida')) === 1 && (await n8('sin_cambio')) === 1 && (await n8('sobran')) === 4,
+      'y cada grupo trae todas las suyas: 3 mueven, 1 pendiente, 4 errores, 1 repetida, 1 sin cambio, 4 sobran');
+    const abiertos = await ev(`({ crear: document.getElementById('tg-r-g-crear').open, mover: document.getElementById('tg-r-g-mover').open, error: document.getElementById('tg-r-g-error').open, sobran: document.getElementById('tg-r-g-sobran').open,
+      sin_cambio: document.getElementById('tg-r-g-sin_cambio').open, repetida: document.getElementById('tg-r-g-repetida').open })`);
+    ok(abiertos.crear && abiertos.mover && abiertos.error && abiertos.sobran && !abiertos.sin_cambio && !abiertos.repetida, '«Sin cambio» (y las repetidas) vienen PLEGADOS; lo demás, abierto', abiertos);
+    const titulos = await ev(`[...document.querySelectorAll('#tg-resultado .tg-r-g-titulo')].map((e) => e.textContent.trim())`);
+    ok(titulos.join('|') === 'Se crean|Se mueven (de → a)|Pendientes de revisión|Errores|Repetidas en la hoja|Sin cambio|Sobran: están en el catálogo y no en su hoja', 'los grupos, en orden y con sus nombres', titulos);
+    const mueve = await ev(`[...document.querySelectorAll('#tg-r-g-mover li')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim())`);
+    ok(mueve.length === 3 && mueve.every((t) => /de «Comuna Centro» → a «Comuna Norte»/.test(t)) && /Fila 27: Barrio «Barrio Muevo 170 A»/.test(mueve[0]), 'cada movimiento dice DE dónde A dónde («Comuna Centro» → «Comuna Norte») y su fila del Excel', mueve);
+    const errs = await ev(`[...document.querySelectorAll('#tg-r-g-error li')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim())`);
+    ok(errs.some((t) => t.includes('Tiene la solicitud #90 abierta en Territorios; cuando se resuelva, suba la hoja otra vez.')), 'solicitud_abierta: «Tiene la solicitud #90 abierta en Territorios; cuando se resuelva, suba la hoja otra vez.»', errs);
+    ok(errs.some((t) => /dos cosas distintas/.test(t)) && errs.some((t) => /un barrio va en una comuna o en el municipio/.test(t)) && errs.some((t) => /dentro de sí mismo/.test(t)), 'fila_contradictoria, padre_invalido y ciclo, TRADUCIDOS (ni un código crudo)', errs);
+    ok(errs.every((t) => !/solicitud_abierta|fila_contradictoria|padre_invalido|\bciclo\b/.test(t.replace(/^.*?:\s/, ''))), 'ningún código crudo en el texto de los errores');
+    const crear0 = await ev(`document.querySelector('#tg-r-g-crear li').textContent.replace(/\\s+/g, ' ').trim()`);
+    ok(/^Fila 2: Barrio «Barrio Nuevo 170 01» — en «Comuna Norte»/.test(crear0), 'las filas que se crean salen con su fila y su «Pertenece», en nombre propio', crear0);
+
+    /* ---- D. los que sobran ---- */
+    console.log('  · los que sobran');
+    const sob = await ev(`[...document.querySelectorAll('#tg-r-g-sobran .tg-r-sobra')].map((li) => { const c = li.querySelector('[data-tg-sobra-pedir]'); return { id: Number(li.getAttribute('data-tg-sobra')), texto: li.textContent.replace(/\\s+/g, ' ').trim(), hayCasilla: !!c, deshabilitada: c ? c.disabled : null, marcada: c ? c.checked : null }; })`);
+    const sLibre = sob.find((x) => x.id === idSobraLibre), sLibreB = sob.find((x) => x.id === idSobraLibreB), sUso = sob.find((x) => x.id === idSobraUso), sAb = sob.find((x) => x.id === idSobraAbierta);
+    ok(sob.length === 4 && sob.every((x) => x.hayCasilla && x.marcada === false), 'los cuatro llevan «Pedir eliminarlo» y NINGUNO viene marcado', sob);
+    ok(sLibre && sLibre.deshabilitada === false && sLibreB && sLibreB.deshabilitada === false, 'los dos libres (sin uso ni solicitud) se pueden marcar', [sLibre, sLibreB]);
+    ok(sUso && sUso.deshabilitada === true && /La usa esta campaña: 2 registros/.test(sUso.texto) && /pásenlos a otro territorio antes/.test(sUso.texto), 'el que esta campaña USA (2 tareas) no se puede marcar y dice por qué', sUso);
+    ok(sAb && sAb.deshabilitada === true && /Solicitud #91 abierta/.test(sAb.texto) && /Ya tiene la solicitud #91 abierta en Territorios/.test(sAb.texto), 'el que ya tiene solicitud ABIERTA tampoco, y dice cuál', sAb);
+    ok(sLibre && /barrio/.test(sLibre.texto) && /«Barrio Sobra Libre 170»/.test(sLibre.texto) && /en «Comuna Centro»/.test(sLibre.texto) && /Oficial/.test(sLibre.texto) && /Esta campaña no la usa/.test(sLibre.texto), 'cada uno dice su tipo, su nombre, su padre, si es oficial y si la campaña lo usa', sLibre);
+    ok(sLibreB && /No oficial/.test(sLibreB.texto) && /«Barrio Sobra Libre B 170»/.test(sLibreB.texto), 'lo «no oficial» también se dice, y el nombre sale en nombre propio (llegó en mayúscula)', sLibreB);
+    ok(sLibre && /Se parece a «Barrio Nuevo 170 12» \(fila 12\)/.test(sLibre.texto), 'si se parece a una fila de la hoja, lo dice (por si es solo un nombre mal escrito)', sLibre);
+    ok(await ev(`!!document.querySelector('#tg-resultado .tg-res-acciones #tg-confirmar-reorganizar')`) && !(await ev("document.getElementById('tg-confirmar-reorganizar').disabled")), 'y ofrece «Enviar a Territorios» (hay qué crear y mover)');
+    for (const [ancho, alto] of [[1600, 900], [1366, 768]]) {
+      await cmd('Emulation.setDeviceMetricsOverride', { width: ancho, height: alto, deviceScaleFactor: 1, mobile: false });
+      await espera(350);
+      await ev(`document.getElementById('tg-resultado').scrollIntoView({ block: 'start' })`);
+      await espera(200);
+      ok(await ev(`document.documentElement.scrollWidth <= window.innerWidth + 1`), `${ancho}×${alto}: sin desbordar hacia el lado`);
+      await foto(`170-reorganizar-simulacion-${ancho}x${alto}`);
+      await ev(`document.getElementById('tg-r-g-sobran').scrollIntoView({ block: 'start' })`);
+      await espera(200);
+      ok(await ev(`(() => { const s = document.querySelector('#tg-r-g-sobran summary').getBoundingClientRect(), c = document.querySelector('[data-tg-sobra-pedir]').getBoundingClientRect();
+        return s.top >= 0 && s.bottom <= window.innerHeight && c.top >= 0 && c.bottom <= window.innerHeight; })()`), `${ancho}×${alto}: el título de «Sobran» y la primera casilla «Pedir eliminarlo» están a la vista`);
+      const letra = await ev(`(() => { const c = getComputedStyle(document.querySelector('[data-tg-sobra-pedir]').closest('label')); return { fs: parseFloat(c.fontSize), fw: c.fontWeight, col: c.color }; })()`);
+      ok(letra.fs < 14 && letra.fw === '600' && letra.col === 'rgb(138, 28, 21)', `${ancho}×${alto}: «Pedir eliminarlo» tiene la letra y el color propios (rojo, ${letra.fs} px; no el azul de 15 px de los rótulos de la ficha)`, letra);
+      await foto(`170-reorganizar-sobran-${ancho}x${alto}`);
+    }
+    await cmd('Emulation.setDeviceMetricsOverride', { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    await espera(250);
+
+    /* ---- E. enviar SIN marcar nada: no se pide eliminar nada ---- */
+    console.log('  · enviar: nada se pide sin marcar');
+    const delAntes = falso.visto.deletes.length, patchAntes = falso.visto.patchesPadre.length, imp2 = falso.visto.importaciones.length;
+    await ev(`document.querySelector('[data-tg-sobra-pedir="${idSobraLibre}"]').click()`);
+    ok(await ev(`document.querySelector('[data-tg-sobra-pedir="${idSobraLibre}"]').checked`), 'se marca SOLO «Barrio Sobra Libre 170»');
+    ok(await ev(`document.querySelectorAll('[data-tg-sobra-pedir]:checked').length`) === 1, 'y es la única marcada');
+    await clic('#tg-confirmar-reorganizar');
+    ok(await esperar(`!!document.getElementById('tg-r-frase')`, 25000), 'al confirmar, sale el resultado');
+    const envio8 = falso.visto.importaciones.slice(imp2);
+    ok(envio8.length === 1 && envio8[0].modo === 'reorganizar' && envio8[0].simula === false && !/simular/.test(envio8[0].url), 'a Territorios le llegó el envío de verdad (`modo=reorganizar`, sin `simular`)', envio8.map((x) => x.url));
+    ok(falso.visto.envios === enviosAntes8 + 1, 'un solo envío');
+    const frase = (await texto('#tg-r-frase')) || '';
+    ok(frase.startsWith('Los cambios quedaron en Territorios: 25 creados, 3 movimientos esperando aprobación (lote #31).'), 'el mensaje: «Los cambios quedaron en Territorios: 25 creados, 3 movimientos esperando aprobación (lote #31).»', frase);
+    ok(/1 alta quedó pendiente de revisión/.test(frase) && /4 filas con error no se enviaron/.test(frase) && /Eliminaciones pedidas: 1\./.test(frase), 'y lo demás que pasó: la alta pendiente, los 4 errores que no se enviaron y 1 eliminación pedida', frase);
+    const nuevos = falso.visto.deletes.slice(delAntes);
+    ok(nuevos.length === 1 && nuevos[0].id === idSobraLibre && nuevos[0].cuerpo.motivo_eliminar === 'no_existe' && !('duplicado_de' in nuevos[0].cuerpo) && nuevos[0].simula === false,
+      'se pidió eliminar EXACTAMENTE el marcado, con motivo «no_existe» y sin duplicado (el mismo DELETE de la 165)', nuevos);
+    ok(!falso.visto.deletes.some((x) => [idSobraLibreB, idSobraUso, idSobraAbierta].includes(x.id)), 'y ninguno de los tres que NO se marcaron');
+    ok(falso.visto.patchesPadre.length === patchAntes, 'Electoral no mandó ningún PATCH de padre: los movimientos los pide Territorios al importar');
+    ok(await ev(`!document.querySelector('[data-tg-sobra-pedir]')`) && /Pedida: queda pendiente de revisión/.test((await texto(`[data-tg-sobra="${idSobraLibre}"]`)) || ''), 'tras enviar, el sobrante dice «Pedida…» y ya no ofrece casillas', await texto(`[data-tg-sobra="${idSobraLibre}"]`));
+    const filasEnviadas = envio8[0].filas;
+    ok(filasEnviadas[0].Nombre === 'Barrio Nuevo 170 01' && filasEnviadas[24].Nombre === 'El Pescado 170' && filasEnviadas[24].Pertenece === 'Comuna Norte',
+      'lo que viajó a Territorios va en NOMBRE PROPIO («BARRIO NUEVO 170 01» → «Barrio Nuevo 170 01», «EL PESCADO 170» → «El Pescado 170», «COMUNA NORTE» → «Comuna Norte»)', [filasEnviadas[0], filasEnviadas[24]]);
+    ok(filasEnviadas[27].Nombre === 'Barrio Sincambio 170' || filasEnviadas.some((f) => f.Nombre === 'Barrio Muevo 170 B') && filasEnviadas.some((f) => f.Nombre === 'Barrio Muevo 170 C'), '«Barrio MUEVO 170 B» y «barrio muevo 170 c» también salieron en nombre propio', filasEnviadas.slice(25, 28).map((f) => f.Nombre));
+    ok(falso.visto.usuarios.filter(Boolean).slice(-1)[0] === 'super@ejemplo.co', 'y con el correo de quien sube');
+    ok((await ev('window.__alertas.length')) === 0 && (await ev('window.__confirms.length')) === 0, 'sin un alert ni un confirm del navegador');
+    await ev(`document.getElementById('tg-resultado').scrollIntoView({ block: 'start' })`);
+    await espera(200);
+    await foto('170-reorganizar-enviado');
+
+    /* ---- F. las etiquetas de la tabla ---- */
+    console.log('  · las etiquetas «Movimiento pendiente»');
+    ok(await esperar(`!!document.querySelector('[data-tg-pendiente="${idMuevoA}"]')`, 15000), 'la tabla se repinta sola con las etiquetas, sin recargar');
+    const etiq = await ev(`(() => { const r = {}; for (const id of [${idMuevoA}, ${idMuevoB}, ${idMuevoC}, ${idSobraLibre}]) { const e = document.querySelector('[data-tg-pendiente="' + id + '"]'); r[id] = e ? { texto: e.textContent.trim(), titulo: e.title, botones: !!e.closest('tr').querySelector('[data-tg-corregir], [data-tg-eliminar-cat]') } : null; } return r; })()`);
+    ok([idMuevoA, idMuevoB, idMuevoC].every((id) => etiq[id] && etiq[id].texto === 'Movimiento pendiente'), 'los tres movidos dicen «Movimiento pendiente»', etiq);
+    ok(etiq[idMuevoA] && /pasar «Barrio Muevo 170 A» de «Comuna Centro» a «Comuna Norte» \(lote #31\)/.test(etiq[idMuevoA].titulo), 'y al pasar el mouse, de dónde a dónde y de qué lote', etiq[idMuevoA] && etiq[idMuevoA].titulo);
+    ok(etiq[idSobraLibre] && etiq[idSobraLibre].texto === 'Eliminación pendiente', 'el que se pidió eliminar dice «Eliminación pendiente»', etiq[idSobraLibre]);
+    ok([idMuevoA, idMuevoB, idMuevoC].every((id) => etiq[id] && etiq[id].botones === false), 'mientras está pendiente no se ofrecen ni «Corregir nombre» ni «Eliminar» (sería un 409)');
+    ok(falso.visto.solicitudes.filter((x) => x.tipo === 'mover' && x.estado === 'pendiente').length === 3, 'Territorios tiene 3 solicitudes de mover');
+    ok(await ev(`!document.querySelector('[data-tg-quitar-aviso]') || [...document.querySelectorAll('[data-tg-quitar-aviso]')].every((b) => !b.closest('tr').querySelector('[data-tg-pendiente]'))`), 'y las pendientes no llevan «Quitar aviso»');
+
+    /* repetir la hoja no duplica */
+    ok(await elegirArchivo('#tg-importar', ruta8), 'se vuelve a subir la MISMA hoja');
+    ok(await esperar(`!!document.getElementById('tg-confirmar-reorganizar')`, 20000), 'se simula otra vez');
+    const solsAntes = falso.visto.solicitudes.filter((x) => x.tipo === 'mover').length;
+    await clic('#tg-confirmar-reorganizar');
+    ok(await esperar(`!!document.getElementById('tg-r-frase')`, 25000), 'y se envía otra vez');
+    ok(falso.visto.solicitudes.filter((x) => x.tipo === 'mover').length === solsAntes, 'repetir la hoja NO duplica las solicitudes de mover');
+    ok((await ev(`document.querySelectorAll('#tg-r-g-mover li').length`)) === 3 && /ya estaba pedido: no se duplica/.test((await texto('#tg-r-g-mover')) || ''), 'y el detalle lo dice: «ya estaba pedido: no se duplica»', await texto('#tg-r-g-mover'));
+    await clic('#tg-reorganizar');
+    ok((await ev("document.getElementById('tg-reorganizar').checked")) === false, '(se desmarca la casilla)');
+
+    /* ---- G. «Movimiento rechazado» y «Quitar aviso» ---- */
+    console.log('  · «Movimiento rechazado» y «Quitar aviso»');
+    const idRechazado = await mkBarrio('Barrio Rechazado 170');
+    falso.visto.solicitudes.push({ ...solicitudBase, id: 95, tipo: 'mover', estado: 'rechazada', territorio_id: idRechazado, nombre_actual: 'Barrio Rechazado 170', nombre_nuevo: null, nombre_final: null, duplicado_de: null,
+      padre_actual: { id: idComunaCentro, nombre: 'Comuna Centro' }, padre_nuevo: { id: idComunaNorte, nombre: 'Comuna Norte' }, depende_de: null, lote: 29, usuario: 'otro@ejemplo.co',
+      creada_en: haceDias(2), resuelta_en: haceDias(1), motivo_rechazo: 'ciclo' });
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se vuelve a abrir la ficha');
+    await ev("window.__alertas = []; window.alert = function (m) { window.__alertas.push(String(m)); };");
+    ok(await esperar(`!!document.querySelector('[data-tg-rechazada="${idRechazado}"]')`, 15000), 'sale la etiqueta del movimiento rechazado');
+    const rech8 = await ev(`(() => { const e = document.querySelector('[data-tg-rechazada="${idRechazado}"]'); const b = e.closest('tr').querySelector('[data-tg-quitar-aviso]'); return { texto: e.textContent.trim(), titulo: e.title, boton: b ? b.getAttribute('data-tg-quitar-aviso') : null }; })()`);
+    ok(rech8.texto === 'Movimiento rechazado' && rech8.boton === '95' && /Territorios no aprobó pasar «Barrio Rechazado 170» de «Comuna Centro» a «Comuna Norte»/.test(rech8.titulo), '«Movimiento rechazado», con su «Quitar aviso» y, al pasar el mouse, qué no aprobó', rech8);
+    await ev(`document.querySelector('[data-tg-rechazada="${idRechazado}"]').scrollIntoView({ block: 'center' })`);
+    await espera(200);
+    await foto('170-movimiento-rechazado');
+    await clic('[data-tg-quitar-aviso="95"]');
+    ok(await esperar("document.getElementById('tg-qa-overlay').classList.contains('abierto')", 5000), 'el botón abre la caja de siempre');
+    await clic('#tg-qa-confirmar');
+    ok(await esperar(`!document.querySelector('[data-tg-rechazada="${idRechazado}"]')`, 10000), 'y la etiqueta se va');
+    const d8 = (await pool.query("SELECT solicitud_id, tipo FROM territorios_solicitudes_descartadas WHERE solicitud_id = 95"))[0];
+    ok(d8.length === 1 && d8[0].tipo === 'mover', 'quedó en la tabla de avisos quitados, de tipo «mover»', d8);
+    await recoger('K8-ui');
+
+    /* ---- H. el servidor ---- */
+    console.log('  · el servidor');
+    const rMalo = await pedirJson(base, 'POST', '/api/territorial/territorios/catalogo/importar-excel?modo=otro', 2, {});
+    ok(rMalo.status === 400 && rMalo.json && rMalo.json.codigo === 'modo_invalido', 'un modo desconocido: 400 `modo_invalido`', rMalo);
+    for (const [quien, id] of [['coordinador', coord && coord.id], ['líder', lid && lid.id]]) {
+      ok((await postear(base, '/api/territorial/territorios/catalogo/importar-excel?modo=reorganizar', id, {})) === 403, `al ${quien} el servidor le niega importar reorganizando (403)`);
+    }
+    ok((await pedirJson(base, 'POST', '/api/territorial/territorios/catalogo/importar-excel?modo=reorganizar', 1, {})).status === 400, 'el administrador sí llega (400 por no traer archivo, no 403)');
+    const sinLlave8 = JSON.stringify(falso.visto.importaciones.map((x) => [x.url, x.filas])) + JSON.stringify(falso.visto.deletes.slice(-2).map((x) => x.cuerpo));
+    ok(!sinLlave8.includes(LLAVE_FALSA), 'ninguna dirección ni cuerpo lleva la llave');
+
+    /* ---- I. NOMBRE PROPIO ---- */
+    console.log('  · nombre propio, de punta a punta');
+    /* 1. lo que se agrega a mano viaja en nombre propio */
+    const antesCuerpos = falso.visto.cuerpos.length;
+    const rAgr = await pedirJson(base, 'POST', '/api/territorial/territorios/catalogo/agregar', 2, { tipo: 'Barrio', nombre: 'ALTO DEL ABISMO 170', pertenece: 'COMUNA NORTE', municipio: 'Ciudad de ejemplo' });
+    ok(rAgr.status === 200 || rAgr.status === 202, 'agregar uno responde', rAgr);
+    const cAgr = falso.visto.cuerpos[antesCuerpos];
+    ok(cAgr && cAgr.Nombre === 'Alto del Abismo 170' && cAgr.Pertenece === 'Comuna Norte', 'agregar uno: «ALTO DEL ABISMO 170» / «COMUNA NORTE» viajan como «Alto del Abismo 170» / «Comuna Norte»', cAgr);
+    const rAgr2 = await pedirJson(base, 'POST', '/api/territorial/territorios/catalogo/agregar', 2, { tipo: 'Barrio', nombre: '11 DE NOVIEMBRE', municipio: 'Ciudad de ejemplo' });
+    ok(falso.visto.cuerpos[antesCuerpos + 1] && falso.visto.cuerpos[antesCuerpos + 1].Nombre === '11 de Noviembre', '«11 DE NOVIEMBRE» viaja como «11 de Noviembre»', falso.visto.cuerpos[antesCuerpos + 1]);
+
+    /* 2. corregir el nombre: solo mayúsculas NO es una corrección */
+    const idPesc = (await pool.query("INSERT INTO territorios_local (tipo, nombre, padre_id) VALUES ('barrio', 'EL PESCADO VIEJO', ?)", [idComunaCentro]))[0].insertId;
+    const idCorr = await mkBarrio('Barrio Corrige 170');
+    const pat0 = falso.visto.patches.length;
+    const rSoloM = await pedirJson(base, 'POST', `/api/territorial/territorios/catalogo/${idPesc}/corregir-nombre`, 2, { nombre_nuevo: 'El Pescado Viejo' });
+    ok(rSoloM.status === 422 && rSoloM.json.codigo === 'solo_mayusculas' && /Solo cambian las mayúsculas/.test(rSoloM.json.error) && /«El Pescado Viejo»/.test(rSoloM.json.error), '«EL PESCADO VIEJO» → «El Pescado Viejo»: 422 `solo_mayusculas`, y dice cómo ya se ve', rSoloM);
+    const rSoloM2 = await pedirJson(base, 'POST', `/api/territorial/territorios/catalogo/${idCorr}/corregir-nombre?simular=1`, 2, { nombre_nuevo: 'BARRIO CORRIGE 170' });
+    ok(rSoloM2.status === 422 && rSoloM2.json.codigo === 'solo_mayusculas', 'también simulando, y con la mayúscula cambiada al revés', rSoloM2);
+    const rSoloM3 = await pedirJson(base, 'POST', `/api/territorial/territorios/catalogo/${idCorr}/corregir-nombre`, 2, { nombre_nuevo: '  barrio   corrige   170 ' });
+    ok(rSoloM3.status === 422 && rSoloM3.json.codigo === 'solo_mayusculas', 'ni siquiera con espacios de más y en minúsculas', rSoloM3);
+    ok(falso.visto.patches.length === pat0, 'a Territorios NO le llegó ninguna de las tres: no se genera una solicitud solo por mayúsculas', falso.visto.patches.length - pat0);
+    const rTilde = await pedirJson(base, 'POST', `/api/territorial/territorios/catalogo/${idCorr}/corregir-nombre`, 2, { nombre_nuevo: 'BARRIO CÓRRIGE 170' });
+    ok(rTilde.status === 202 && falso.visto.patches.length === pat0 + 1, 'pero una TILDE sí es una corrección: se envía', rTilde);
+    ok(falso.visto.patches[pat0] && falso.visto.patches[pat0].cuerpo.nombre_nuevo === 'Barrio Córrige 170', 'y viaja en nombre propio («BARRIO CÓRRIGE 170» → «Barrio Córrige 170»)', falso.visto.patches[pat0] && falso.visto.patches[pat0].cuerpo);
+    const rLetra = await pedirJson(base, 'POST', `/api/territorial/territorios/catalogo/${idPesc}/corregir-nombre`, 2, { nombre_nuevo: 'EL PECADO VIEJO' });
+    ok(rLetra.status === 202 && falso.visto.patches[pat0 + 1] && falso.visto.patches[pat0 + 1].cuerpo.nombre_nuevo === 'El Pecado Viejo', 'y una letra distinta también («EL PECADO VIEJO» viaja como «El Pecado Viejo»)', rLetra);
+
+    /* 3. lo que se MUESTRA: el catálogo viejo, en mayúsculas, se ve en nombre propio */
+    await pool.query("INSERT INTO territorios_local (tipo, nombre, padre_id) VALUES ('barrio', 'ALTO DEL ABISMO SUR', ?), ('vereda', 'GUACIMAL - ALICANTE', ?)", [idComunaCentro, idComunaCentro]);
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se reabre la ficha para mirar cómo se ven los nombres');
+    const vistos = await ev(`[...document.querySelectorAll('#tg-tbody td:nth-child(2) strong')].map((e) => e.textContent.trim())`);
+    ok(vistos.includes('Alto del Abismo Sur') && vistos.includes('Guacimal - Alicante') && vistos.includes('El Pescado Viejo'), 'la tabla muestra «Alto del Abismo Sur», «Guacimal - Alicante» y «El Pescado Viejo» aunque el catálogo los traiga en mayúscula', vistos.filter((v) => /abismo|guacimal|pescado/i.test(v)));
+    ok(!vistos.some((v) => v === v.toUpperCase() && /[A-Z]{3}/.test(v)), 'y ningún nombre queda en mayúscula sostenida', vistos.filter((v) => v === v.toUpperCase() && /[A-Z]{3}/.test(v)));
+    const casos15 = [['EL PESCADO', 'El Pescado'], ['ALTO DEL ABISMO', 'Alto del Abismo'], ['11 DE NOVIEMBRE', '11 de Noviembre'], ['GUACIMAL - ALICANTE', 'Guacimal - Alicante'], ['PEÑA BLANCA', 'Peña Blanca'],
+      ['SAN JOSÉ DE LA MONTAÑA', 'San José de la Montaña'], ['ETAPA III', 'Etapa III'], ['SIGLO XXI', 'Siglo XXI'], ['COMUNA 02 - SAN JOSE', 'Comuna 02 - San Jose'], ['LA ENEA', 'La Enea'],
+      ['LOS PINOS', 'Los Pinos'], ['BRISAS DE LOS ANDES', 'Brisas de los Andes'], ['BOGOTÁ, D.C.', 'Bogotá, D.C.'], ['NUÑEZ Y CARDONA', 'Nuñez y Cardona'], ['SECTOR A', 'Sector A']];
+    const salida15 = await ev(`${JSON.stringify(casos15.map((c) => c[0]))}.map((t) => nombreLugar(t))`);
+    ok(salida15.every((t, i) => t === casos15[i][1]), `en el navegador, nombreLugar() da lo esperado en los ${casos15.length} casos (tildes, ñ, guion, romanos, números, partículas al inicio)`, salida15.map((t, i) => t === casos15[i][1] ? null : [casos15[i][0], t]).filter(Boolean));
+    ok(await ev(`typeof nombrePropio === 'function' && nombrePropio('EL PESCADO') === 'El Pescado' && typeof NombrePropio.mismoNombre === 'function'`), 'y `nombrePropio` y `NombrePropio` están disponibles en la pantalla (el mismo archivo que usa el servidor)');
+    await ev(`document.getElementById('tg-conteo').scrollIntoView({ block: 'start' })`);
+    await espera(200);
+    await foto('170-nombres-en-nombre-propio');
+
+    /* 4. el Excel que se descarga */
+    const exp8 = await pedir(base, '/api/territorial/territorios/exportar-excel', 2);
+    const filasExp8 = XLSX.utils.sheet_to_json(XLSX.read(exp8.cuerpo, { type: 'buffer' }).Sheets.Territorios, { defval: '' });
+    ok(exp8.status === 200 && filasExp8.some((f) => f.Nombre === 'Alto del Abismo Sur') && filasExp8.some((f) => f.Nombre === 'Guacimal - Alicante'), 'el Excel exportado trae los nombres en nombre propio', filasExp8.filter((f) => /abismo|guacimal/i.test(f.Nombre)));
+    ok(!filasExp8.some((f) => /^[A-ZÁÉÍÓÚÑ0-9 ,.\-]{6,}$/.test(String(f.Nombre)) && /[A-ZÁÉÍÓÚÑ]{3}/.test(String(f.Nombre))), 'ningún nombre del Excel queda en mayúscula sostenida', filasExp8.filter((f) => /^[A-ZÁÉÍÓÚÑ0-9 ,.\-]{6,}$/.test(String(f.Nombre))).map((f) => f.Nombre));
+    await recoger('K8');
+    falso.visto.sobran = [];
+    ok(await abrir('/configuracion.html#datos-territorios-lista', 2, LISTO_FICHA), 'se vuelve a la ficha para las secciones que siguen (K8)');
+
+
     console.log('\n[L. La plantilla trae los nombres REALES del municipio]');
     const plantillaCat = await pedir(base, '/api/territorial/territorios/exportar-excel?plantilla=1', 2);
     ok(plantillaCat.status === 200, `la plantilla responde 200 (${plantillaCat.status})`);
     const filasCat = XLSX.utils.sheet_to_json(XLSX.read(plantillaCat.cuerpo, { type: 'buffer' }).Sheets.Territorios, { defval: '' });
     ok(filasCat.length === 4, `4 filas (${filasCat.length})`);
-    ok(filasCat.every((f) => f.Municipio === 'Ciudad de ejemplo'), 'todas con el municipio de la campaña', filasCat.map((f) => f.Municipio));
+    ok(filasCat.every((f) => f.Municipio === 'Ciudad de Ejemplo'), 'todas con el municipio de la campaña (orden 170: en nombre propio)', filasCat.map((f) => f.Municipio));
     const comunasReales = (await pool.query("SELECT nombre FROM territorios WHERE tipo = 'comuna'"))[0].map((c) => c.nombre);
     const filaBarrio = filasCat.find((f) => f.Tipo === 'Barrio');
-    ok(filaBarrio && comunasReales.includes(filaBarrio.Pertenece),
+    ok(filaBarrio && comunasReales.map(nombrePropio).includes(filaBarrio.Pertenece),
       'el barrio de ejemplo apunta a una comuna QUE EXISTE (no a una inventada)', { fila: filaBarrio, comunasReales });
     const corrReales = (await pool.query("SELECT nombre FROM territorios WHERE tipo = 'corregimiento'"))[0].map((c) => c.nombre);
     const filaVereda = filasCat.find((f) => f.Tipo === 'Vereda');
-    ok(filaVereda && corrReales.includes(filaVereda.Pertenece),
+    ok(filaVereda && corrReales.map(nombrePropio).includes(filaVereda.Pertenece),
       'y la vereda, a un corregimiento que existe', { fila: filaVereda, corrReales });
     await recoger('L');
 

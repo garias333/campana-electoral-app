@@ -391,6 +391,7 @@
   </main>
 </div>
 
+<script src="/js/nombre-propio.js"></script>
 <script src="/js/common.js"></script>
 <script src="/js/mapa-fondo.js"></script>
 <!-- Orden 130: Leaflet (unpkg) iba ANTES de common.js y lo bloqueaba: si unpkg tardaba, la barra lateral tardaba igual. Ahora va después y con `defer`; el mapa del Panel espera a `L` en cargarMapaDashboard() (esperarLeaflet). -->

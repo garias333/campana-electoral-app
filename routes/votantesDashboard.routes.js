@@ -7,6 +7,7 @@
 const express = require('express');
 const { sinFusionados, condSinFusionados } = require('../config/territoriosFusionados');   // orden 163: las listas no muestran los fusionados
 const XLSX = require('xlsx');
+const { nombrePropio } = require('../public/js/nombre-propio.js');   // orden 170: la misma regla que el navegador y Territorios
 const pool = require('../config/db');
 const { requireAuth, requireRole, calcularAlcance } = require('../middleware/auth');
 const { requiereImportarExportar } = require('../middleware/permisoModulo');
@@ -63,6 +64,8 @@ const UNION_ZONA = `
             WHEN t.tipo IN ('comuna','corregimiento') THEN t.id
             WHEN padre.tipo IN ('comuna','corregimiento') THEN padre.id END`;
 const SIN_COMUNA = 'Sin comuna';
+/** Orden 170: un nombre de lugar en nombre propio para los Excel y los informes en PDF, SALVO la etiqueta de ausencia «Sin comuna», que no es un lugar y quedaría «Sin Comuna». */
+const lugarEnInforme = (t) => (t === SIN_COMUNA ? t : nombrePropio(t));
 
 async function totalVotantes(A) {
   const [[r]] = await pool.query(`SELECT COUNT(*) AS total FROM votantes v WHERE ${A.sql}`, A.par);
@@ -323,17 +326,17 @@ router.get('/cobertura-detalle/exportar-excel', requiereImportarExportar('votant
       const etiquetaHijo = detalle.tipoHijo === 'barrio' ? 'Barrio' : 'Vereda';
       detalle.zonas.forEach(z => {
         if (!z.hijos.length) {
-          filas.push({ [etiquetaZona]: z.zona_nombre, [etiquetaHijo]: '—', 'Líder asignado': '—' });
+          filas.push({ [etiquetaZona]: lugarEnInforme(z.zona_nombre), [etiquetaHijo]: '—', 'Líder asignado': '—' });
         } else {
           z.hijos.forEach(h => filas.push({
-            [etiquetaZona]: z.zona_nombre, [etiquetaHijo]: h.nombre, 'Líder asignado': h.lider_nombre || 'Sin asignar'
+            [etiquetaZona]: lugarEnInforme(z.zona_nombre), [etiquetaHijo]: lugarEnInforme(h.nombre), 'Líder asignado': h.lider_nombre || 'Sin asignar'
           }));
         }
       });
     } else {
       const etiquetaHijo = tipo === 'barrio' ? 'Barrio' : 'Vereda';
       const etiquetaZona = tipo === 'barrio' ? 'Comuna' : 'Corregimiento';
-      filas = detalle.hijos.map(h => ({ [etiquetaHijo]: h.nombre, [etiquetaZona]: h.zona_nombre || '—', 'Líder asignado': h.lider_nombre }));
+      filas = detalle.hijos.map(h => ({ [etiquetaHijo]: lugarEnInforme(h.nombre), [etiquetaZona]: h.zona_nombre ? lugarEnInforme(h.zona_nombre) : '—', 'Líder asignado': h.lider_nombre }));
     }
 
     const libro = XLSX.utils.book_new();
@@ -364,9 +367,9 @@ router.get('/cobertura-detalle/exportar-word', requiereImportarExportar('votante
       } else {
         for (const z of detalle.zonas) {
           secciones.push(await construirBloqueSeccion({
-            titulo: `${etiquetaZona}: ${z.zona_nombre}`, tipoGrafico: null,
+            titulo: `${etiquetaZona}: ${lugarEnInforme(z.zona_nombre)}`, tipoGrafico: null,
             columnas: [etiquetaHijo, 'Líder asignado'],
-            filas: z.hijos.map(h => [h.nombre, h.tiene_lider ? h.lider_nombre : 'Sin asignar'])
+            filas: z.hijos.map(h => [lugarEnInforme(h.nombre), h.tiene_lider ? h.lider_nombre : 'Sin asignar'])
           }));
         }
       }
@@ -376,7 +379,7 @@ router.get('/cobertura-detalle/exportar-word', requiereImportarExportar('votante
       secciones.push(await construirBloqueSeccion({
         titulo: `${etiquetaHijo}s cubiertos`, tipoGrafico: null,
         columnas: [etiquetaHijo, etiquetaZona, 'Líder asignado'],
-        filas: detalle.hijos.map(h => [h.nombre, h.zona_nombre || '—', h.lider_nombre])
+        filas: detalle.hijos.map(h => [lugarEnInforme(h.nombre), h.zona_nombre ? lugarEnInforme(h.zona_nombre) : '—', h.lider_nombre])
       }));
     }
 
@@ -472,12 +475,12 @@ router.get('/exportar-excel', requiereImportarExportar('votantes_dashboard'), as
     } else if (seccion === 'comuna') {
       const comunas = await votantesPorZona(A);
       XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(
-        comunas.map(f => ({ 'Comuna/Corregimiento': f.zona_nombre, 'Tipo': etiquetaTipoZona(f.zona_tipo), 'Total votantes': f.total }))
+        comunas.map(f => ({ 'Comuna/Corregimiento': lugarEnInforme(f.zona_nombre), 'Tipo': etiquetaTipoZona(f.zona_tipo), 'Total votantes': f.total }))
       ), 'Por comuna');
     } else if (seccion === 'barrio') {
       const barrios = await votantesPorBarrio(A);
       XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(
-        barrios.map(f => ({ 'Barrio/Vereda': f.barrio_nombre, 'Comuna/Corregimiento': f.zona_nombre, 'Total votantes': f.total }))
+        barrios.map(f => ({ 'Barrio/Vereda': lugarEnInforme(f.barrio_nombre), 'Comuna/Corregimiento': lugarEnInforme(f.zona_nombre), 'Total votantes': f.total }))
       ), 'Por barrio');
     } else if (seccion === 'lider') {
       const { lideres, sinLider } = await votantesPorLider(A);
@@ -507,10 +510,10 @@ router.get('/exportar-excel', requiereImportarExportar('votantes_dashboard'), as
       const puestosCrudo = await votantesPorPuestoYMesa(A);
 
       XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(
-        comunas.map(f => ({ 'Comuna/Corregimiento': f.zona_nombre, 'Tipo': etiquetaTipoZona(f.zona_tipo), 'Total votantes': f.total }))
+        comunas.map(f => ({ 'Comuna/Corregimiento': lugarEnInforme(f.zona_nombre), 'Tipo': etiquetaTipoZona(f.zona_tipo), 'Total votantes': f.total }))
       ), 'Por comuna');
       XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(
-        barrios.map(f => ({ 'Barrio/Vereda': f.barrio_nombre, 'Comuna/Corregimiento': f.zona_nombre, 'Total votantes': f.total }))
+        barrios.map(f => ({ 'Barrio/Vereda': lugarEnInforme(f.barrio_nombre), 'Comuna/Corregimiento': lugarEnInforme(f.zona_nombre), 'Total votantes': f.total }))
       ), 'Por barrio');
       XLSX.utils.book_append_sheet(libro, XLSX.utils.json_to_sheet(
         lideres.map(f => ({ 'Líder': f.lider_nombre, 'Total votantes': f.total }))
@@ -591,18 +594,18 @@ router.get('/exportar-word', requiereImportarExportar('votantes_dashboard'), asy
       const comunas = await votantesPorZona(A);
       secciones.push(await construirBloqueSeccion({
         titulo: 'Por Comuna/Corregimiento', subtitulo: '¿Dónde están concentrados los posibles votantes?',
-        tipoGrafico: tipoGraficoSeccionUnica, datosGrafico: comunas.map(f => ({ etiqueta: f.zona_nombre, total: f.total })), colorBarra: COLOR_MARCA,
+        tipoGrafico: tipoGraficoSeccionUnica, datosGrafico: comunas.map(f => ({ etiqueta: lugarEnInforme(f.zona_nombre), total: f.total })), colorBarra: COLOR_MARCA,
         columnas: ['Comuna/Corregimiento', 'Tipo', 'Total votantes'],
-        filas: comunas.map(f => [f.zona_nombre, etiquetaTipoZona(f.zona_tipo), f.total])
+        filas: comunas.map(f => [lugarEnInforme(f.zona_nombre), etiquetaTipoZona(f.zona_tipo), f.total])
       }));
       titulo = 'Por Comuna/Corregimiento';
     } else if (seccion === 'barrio') {
       const barrios = await votantesPorBarrio(A);
       secciones.push(await construirBloqueSeccion({
         titulo: 'Por Barrio/Vereda', subtitulo: 'Detalle dentro de una Comuna/Corregimiento, o de toda la base.',
-        tipoGrafico: tipoGraficoSeccionUnica, datosGrafico: barrios.map(f => ({ etiqueta: f.barrio_nombre, total: f.total })), colorBarra: COLOR_MARCA,
+        tipoGrafico: tipoGraficoSeccionUnica, datosGrafico: barrios.map(f => ({ etiqueta: lugarEnInforme(f.barrio_nombre), total: f.total })), colorBarra: COLOR_MARCA,
         columnas: ['Barrio/Vereda', 'Comuna/Corregimiento', 'Total votantes'],
-        filas: barrios.map(f => [f.barrio_nombre, f.zona_nombre, f.total])
+        filas: barrios.map(f => [lugarEnInforme(f.barrio_nombre), lugarEnInforme(f.zona_nombre), f.total])
       }));
       titulo = 'Por Barrio/Vereda';
     } else if (seccion === 'lider') {
@@ -689,18 +692,18 @@ router.get('/exportar-word', requiereImportarExportar('votantes_dashboard'), asy
       secciones.push(await construirBloqueSeccion({
         titulo: 'Por Comuna/Corregimiento', subtitulo: '¿Dónde están concentrados los posibles votantes?',
         tipoGrafico: req.query.tipo_grafico_comuna === 'dona' ? 'dona' : 'barra',
-        datosGrafico: comunas.map(f => ({ etiqueta: f.zona_nombre, total: f.total })), colorBarra: COLOR_MARCA,
+        datosGrafico: comunas.map(f => ({ etiqueta: lugarEnInforme(f.zona_nombre), total: f.total })), colorBarra: COLOR_MARCA,
         columnas: ['Comuna/Corregimiento', 'Tipo', 'Total votantes'],
-        filas: comunas.map(f => [f.zona_nombre, etiquetaTipoZona(f.zona_tipo), f.total])
+        filas: comunas.map(f => [lugarEnInforme(f.zona_nombre), etiquetaTipoZona(f.zona_tipo), f.total])
       }));
 
       const barrios = await votantesPorBarrio(A);
       secciones.push(await construirBloqueSeccion({
         titulo: 'Por Barrio/Vereda', subtitulo: 'Detalle dentro de una Comuna/Corregimiento, o de toda la base.',
         tipoGrafico: req.query.tipo_grafico_barrio === 'dona' ? 'dona' : 'barra',
-        datosGrafico: barrios.map(f => ({ etiqueta: f.barrio_nombre, total: f.total })), colorBarra: COLOR_MARCA,
+        datosGrafico: barrios.map(f => ({ etiqueta: lugarEnInforme(f.barrio_nombre), total: f.total })), colorBarra: COLOR_MARCA,
         columnas: ['Barrio/Vereda', 'Comuna/Corregimiento', 'Total votantes'],
-        filas: barrios.map(f => [f.barrio_nombre, f.zona_nombre, f.total])
+        filas: barrios.map(f => [lugarEnInforme(f.barrio_nombre), lugarEnInforme(f.zona_nombre), f.total])
       }));
 
       const { lideres, sinLider } = await votantesPorLider(A);

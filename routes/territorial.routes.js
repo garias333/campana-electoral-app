@@ -64,8 +64,11 @@ const reapuntarFusiones = require('../lib/reapuntarFusiones');   // orden 163: p
 const territoriosApi = require('../config/territoriosApi');
 const {
   validarNombre, validarTipo, validarPadre, municipioDe, buscarDuplicado, cargarTerritorio,
-  referenciasDe, referenciasGlobales, describirReferencias, limpiarNombre, abreviar, COLUMNAS_CON_TERRITORIO
+  referenciasDe, usoPorTerritorio, referenciasGlobales, describirReferencias, limpiarNombre, abreviar, COLUMNAS_CON_TERRITORIO
 } = require('../config/territoriosValidacion');
+/* ORDEN 170: «nombre propio». Es el MISMO archivo que carga el navegador (public/js/nombre-propio.js): una sola regla para lo que se envía a
+   Territorios, lo que sale en los Excel y lo que se ve en pantalla. */
+const { nombrePropio, mismoNombre, enCampos: nombrePropioEnCampos } = require('../public/js/nombre-propio.js');
 
 const { sqlDeMiRama } = require('../lib/alcanceCampanas');
 const IC = require('../lib/importarCeldas');
@@ -813,13 +816,14 @@ router.get('/territorios/exportar-excel', salvoMandoTotal(requiereImportarExport
       WHERE z.tipo IN ('comuna','barrio','corregimiento','vereda')${await sinFusionados('z')}
       ORDER BY departamento, municipio, z.tipo, z.nombre
     `);
+    /* Orden 170: los nombres salen en nombre propio, como se ven en pantalla. Reimportar este mismo archivo no cambia nada: Territorios compara sin mayúsculas. */
     const datos = filas.map(f => ({
-      Departamento: f.departamento,
-      Municipio: f.municipio,
+      Departamento: nombrePropio(f.departamento),
+      Municipio: nombrePropio(f.municipio),
       Área: ['comuna', 'barrio'].includes(f.tipo) ? 'Urbano' : 'Rural',
       Tipo: f.tipo.charAt(0).toUpperCase() + f.tipo.slice(1),
-      Nombre: f.nombre,
-      Pertenece: f.pertenece || ''
+      Nombre: nombrePropio(f.nombre),
+      Pertenece: nombrePropio(f.pertenece || '')
     }));
     // Si no hay registros, igual se exporta la hoja con los encabezados.
     enviarExcelTerritorios(res, datos, 'territorios.xlsx');
@@ -1044,12 +1048,13 @@ async function filasPlantillaDelAmbito() {
     `SELECT nombre FROM territorios WHERE tipo = 'comuna' AND padre_id = ?${await sinFusionados('territorios')} ORDER BY nombre LIMIT 1`, [m.id]);
   const [[corregimiento]] = await pool.query(
     `SELECT nombre FROM territorios WHERE tipo = 'corregimiento' AND padre_id = ?${await sinFusionados('territorios')} ORDER BY nombre LIMIT 1`, [m.id]);
-  const base = { Departamento: m.departamento || '', Municipio: m.municipio };
+  /* Orden 170: los nombres reales salen en nombre propio, como se ven en pantalla; al devolver la hoja, Territorios los cruza sin mayúsculas. */
+  const base = { Departamento: nombrePropio(m.departamento || ''), Municipio: nombrePropio(m.municipio) };
   return [
     { ...base, 'Área': 'Urbano', Tipo: 'Comuna',        Nombre: 'Comuna de ejemplo',        Pertenece: '' },
-    { ...base, 'Área': 'Urbano', Tipo: 'Barrio',        Nombre: 'Barrio de ejemplo',        Pertenece: comuna ? comuna.nombre : '' },
+    { ...base, 'Área': 'Urbano', Tipo: 'Barrio',        Nombre: 'Barrio de ejemplo',        Pertenece: comuna ? nombrePropio(comuna.nombre) : '' },
     { ...base, 'Área': 'Rural',  Tipo: 'Corregimiento', Nombre: 'Corregimiento de ejemplo', Pertenece: '' },
-    { ...base, 'Área': 'Rural',  Tipo: 'Vereda',        Nombre: 'Vereda de ejemplo',        Pertenece: corregimiento ? corregimiento.nombre : '' }
+    { ...base, 'Área': 'Rural',  Tipo: 'Vereda',        Nombre: 'Vereda de ejemplo',        Pertenece: corregimiento ? nombrePropio(corregimiento.nombre) : '' }
   ];
 }
 
@@ -1100,8 +1105,12 @@ function filaParaTerritorios(fila, porDefecto) {
     Departamento: limpio(fila.Departamento || fila.departamento) || porDefecto.departamento,
     Municipio: limpio(fila.Municipio || fila.municipio) || porDefecto.municipio,
     Tipo: tipo ? tipo.charAt(0).toUpperCase() + tipo.slice(1).toLowerCase() : '',
-    Nombre: limpio(fila.Nombre || fila.nombre),
-    Pertenece: limpio(fila.Pertenece || fila.pertenece || fila['Pertenece a'] || fila['pertenece a'])
+    /* ORDEN 170: lo que se ENVÍA a Territorios va en nombre propio —«EL PESCADO» sale «El Pescado»—, el nombre y también el «Pertenece»:
+       si el padre no existe y Territorios lo crea, nace con la misma escritura que los demás. Para cruzar con uno que ya existe no importa:
+       Territorios compara sin mayúsculas ni tildes. El Departamento y el Municipio NO se tocan: no son nombres que se creen, son la llave
+       con la que se busca el ámbito. */
+    Nombre: nombrePropio(limpio(fila.Nombre || fila.nombre)),
+    Pertenece: nombrePropio(limpio(fila.Pertenece || fila.pertenece || fila['Pertenece a'] || fila['pertenece a']))
   };
 }
 
@@ -1324,9 +1333,19 @@ router.post('/territorios/catalogo/:id/corregir-nombre', soloMandoTerritorios, s
   if (!TIPOS_CORREGIBLES.includes(territorio.tipo)) {
     return res.status(400).json({ error: 'Solo se corrigen comunas, corregimientos, barrios y veredas.' });
   }
+  /* ORDEN 170. El nombre se envía en nombre propio, y «solo cambian las mayúsculas» NO es una corrección: en toda la aplicación los
+     nombres ya se ven así (`nombreLugar`), así que pedirle a Territorios que cambie «EL PESCADO» por «El Pescado» sería una solicitud
+     que nadie vería resuelta. Se compara la forma propia de los dos: una tilde o una letra distinta SÍ cuenta. */
+  const nombreNuevo = nombrePropio(nombre.valor);
+  if (mismoNombre(territorio.nombre, nombreNuevo)) {
+    return res.status(422).json({
+      error: `Solo cambian las mayúsculas: el nombre ya se ve como «${nombrePropio(territorio.nombre)}» en toda la aplicación, y eso no se le pide a Territorios. Cambie alguna letra, palabra o tilde para poder pedir la corrección.`,
+      codigo: 'solo_mayusculas'
+    });
+  }
 
   try {
-    const cuerpo = { usuario, nombre_nuevo: nombre.valor };
+    const cuerpo = { usuario, nombre_nuevo: nombreNuevo };
     if (motivo) cuerpo.motivo = motivo;
     const r = await territoriosApi.llamar('/' + id, cuerpo, { metodo: 'PATCH', simular: req.query.simular === '1' });
     if (r.status >= 200 && r.status < 300) {
@@ -1356,6 +1375,17 @@ router.post('/territorios/catalogo/:id/corregir-nombre', soloMandoTerritorios, s
  * del navegador de quien abre la ficha, por nada.) Si solo fallan las rechazadas, las pendientes salen igual.
  */
 const DIAS_RECHAZO_VISIBLE = 30;
+
+/* Las clases de solicitud que la tabla sabe pintar. «mover» (orden 170) es el cambio de padre que pide importar reorganizando. Son cuatro
+   consultas de rechazadas, porque `?tipo=` admite un solo valor. */
+const TIPOS_SOLICITUD = ['cambio_nombre', 'eliminar_duplicado', 'eliminar', 'mover'];
+
+/** Lo propio de un movimiento (orden 170): de qué padre a cuál, el lote al que pertenece y de qué otra solicitud depende. Vacío en las demás clases. */
+function datosDeMovimiento(sol) {
+  if (!sol || sol.tipo !== 'mover') return {};
+  const padre = (x) => (x && x.id !== undefined && x.id !== null ? { id: x.id, nombre: x.nombre || null, nuevo: x.nuevo === true ? true : undefined } : (x && x.nombre ? { id: null, nombre: x.nombre, nuevo: x.nuevo === true ? true : undefined } : null));
+  return { padre_actual: padre(sol.padre_actual), padre_nuevo: padre(sol.padre_nuevo), depende_de: sol.depende_de === undefined ? null : sol.depende_de, lote: sol.lote === undefined ? null : sol.lote };
+}
 
 /**
  * De estas solicitudes (ids en Territorios), las que ESTA campaña ya descartó con «Quitar aviso» (orden 168). Si la tabla todavía no existe
@@ -1400,11 +1430,11 @@ router.get('/territorios/catalogo/solicitudes', soloMandoTerritorios, soloCatalo
         return res.json({ pendientes: [], rechazadas: [], disponible: false });
       }
       for (const sol of r.cuerpo.solicitudes) {
-        if (!sol || sol.estado !== 'pendiente' || !['cambio_nombre', 'eliminar_duplicado', 'eliminar'].includes(sol.tipo)) continue;
+        if (!sol || sol.estado !== 'pendiente' || !TIPOS_SOLICITUD.includes(sol.tipo)) continue;
         pendientes.push({
           solicitud_id: sol.id, tipo: sol.tipo, territorio_id: sol.territorio_id, nombre_actual: sol.nombre_actual,
           nombre_nuevo: sol.nombre_nuevo || null, duplicado_de: duplicadoDe(sol), motivo: sol.motivo || null, motivo_eliminar: sol.motivo_eliminar || null,
-          usuario: sol.usuario || null, creada_en: sol.creada_en || null
+          usuario: sol.usuario || null, creada_en: sol.creada_en || null, ...datosDeMovimiento(sol)
         });
       }
       const total = Number(r.cuerpo.total) || 0;
@@ -1420,7 +1450,7 @@ router.get('/territorios/catalogo/solicitudes', soloMandoTerritorios, soloCatalo
     try {
       const limiteMs = Date.now() - DIAS_RECHAZO_VISIBLE * 24 * 3600 * 1000;
       const porTerritorio = new Map();
-      for (const tipoSol of ['cambio_nombre', 'eliminar_duplicado', 'eliminar']) {
+      for (const tipoSol of TIPOS_SOLICITUD) {
         const r = await territoriosApi.llamar('/solicitudes', undefined,
           { metodo: 'GET', consulta: { estado: 'rechazada', tipo: tipoSol, limite: 100, pagina: 1 } });
         if (!(r.status === 200 && r.cuerpo && Array.isArray(r.cuerpo.solicitudes))) continue;
@@ -1439,7 +1469,8 @@ router.get('/territorios/catalogo/solicitudes', soloMandoTerritorios, soloCatalo
         rechazadas.push({
           solicitud_id: sol.id, tipo: sol.tipo, territorio_id: sol.territorio_id, nombre_actual: sol.nombre_actual || null, nombre_nuevo: sol.nombre_nuevo || null,
           duplicado_de: duplicadoDe(sol), motivo_eliminar: sol.motivo_eliminar || null, motivo: sol.motivo || null,
-          motivo_rechazo: sol.motivo_rechazo || null, motivo_rechazo_texto: describirRechazo(sol.motivo_rechazo), resuelta_en: sol.resuelta_en || null
+          motivo_rechazo: sol.motivo_rechazo || null, motivo_rechazo_texto: describirRechazo(sol.motivo_rechazo), resuelta_en: sol.resuelta_en || null,
+          ...datosDeMovimiento(sol)
         });
       }
     } catch (_) { /* sin rechazadas: la tabla sale igual */ }
@@ -1717,6 +1748,13 @@ router.post('/territorios/catalogo/importar-excel', soloMandoTerritorios, soloCa
   uploadExcel.single('archivo'), async (req, res) => {
     const usuario = correoDeQuienSube(req);
     if (!usuario) return res.status(400).json({ error: 'Su cuenta no tiene correo y Territorios lo exige para registrar quién sube.' });
+    /* ORDEN 170: `?modo=reorganizar` = «dejar el municipio igual a mi hoja» (mover lo que esté en otro lugar). Sin modo, la importación es la
+       de siempre. Cualquier otro valor se rechaza AQUÍ, antes de mirar el archivo: Territorios también contesta 400 modo_invalido, pero no hace
+       falta molestarlo con una importación que no se va a procesar. */
+    const modo = String(req.query.modo || '');
+    if (modo && modo !== MODO_REORGANIZAR) {
+      return res.status(400).json({ error: 'Modo de importación no válido.', codigo: 'modo_invalido' });
+    }
     if (!req.file) return res.status(400).json({ error: 'Debe adjuntar un archivo Excel (.xlsx).' });
 
     let municipios;
@@ -1750,12 +1788,45 @@ router.post('/territorios/catalogo/importar-excel', soloMandoTerritorios, soloCa
     try {
       const r = await territoriosApi.llamar('/importar',
         { usuario, [CLAVE_FILAS_LOTE]: aEnviar },
-        { simular: req.query.simular === '1' });
+        { simular: req.query.simular === '1', consulta: modo ? { modo } : undefined });
+      if (modo === MODO_REORGANIZAR && r.status === 200 && r.cuerpo && typeof r.cuerpo === 'object') {
+        return res.status(200).json(await conUsoDeLosSobrantes(r.cuerpo));
+      }
       return responderDeTerritorios(res, r);
     } catch (err) {
       return responderFalloApi(res, err);
     }
   });
+
+const MODO_REORGANIZAR = 'reorganizar';
+
+/**
+ * ORDEN 170 — LOS «SOBRAN» DE UNA IMPORTACIÓN REORGANIZANDO, con lo que SOLO ESTA campaña sabe: cuántos registros suyos usan cada uno.
+ *
+ * Territorios devuelve en `sobran` lo que el catálogo tiene en el municipio y la hoja no trae. Si «sobra» pero una persona de esta campaña
+ * vive o está asignada ahí, pedir eliminarlo dejaría esos registros colgando; por eso a cada sobrante se le añade `uso_campana`
+ * (`{ total, modulos, hijos }`, el mismo conteo de «Eliminar») y la pantalla solo deja marcar los que no tienen registros ni solicitud abierta.
+ *
+ * Si la base no pudo contar, `uso_campana` va en `null`: la pantalla lo dice y NO deja marcarlo. Más vale una casilla apagada de más que
+ * una eliminación pedida a ciegas.
+ */
+async function conUsoDeLosSobrantes(cuerpo) {
+  const sobran = Array.isArray(cuerpo.sobran) ? cuerpo.sobran : [];
+  if (!sobran.length) return { ...cuerpo, sobran: [] };
+  let usos = null;
+  try {
+    usos = await usoPorTerritorio(pool, sobran.map((x) => x && x.id));
+  } catch (err) {
+    console.error('[territorios] uso de los sobrantes:', err.code || err.message);
+  }
+  return {
+    ...cuerpo,
+    sobran: sobran.map((x) => {
+      const u = usos && x ? usos.get(Number(x.id)) : null;
+      return { ...x, uso_campana: u ? { total: u.total, modulos: u.modulos, hijos: u.hijos } : null };
+    })
+  };
+}
 
 /* ------------------------- Estructura (personas) ------------------------- */
 
@@ -3052,6 +3123,14 @@ router.get('/estructura/exportar-excel', requireRole('admin', 'coordinador'), re
       };
     });
 
+    /* Orden 170: los lugares salen en nombre propio, como se ven en pantalla (la importación los cruza sin mayúsculas, así que reimportar no cambia nada).
+       «Otros territorios» es una lista separada por «; »: cada nombre por su lado, para que el segundo no se tome por una continuación del primero. */
+    datos.forEach((d) => {
+      nombrePropioEnCampos(d, ['Departamento de residencia', 'Ciudad de residencia', 'Comuna o Corregimiento (residencia)', 'Barrio o Vereda (residencia)',
+        'Comuna', 'Barrio', 'Corregimiento', 'Vereda']);
+      if (d['Otros territorios']) d['Otros territorios'] = String(d['Otros territorios']).split('; ').map(nombrePropio).join('; ');
+    });
+
     // Si no hay registros, igual se exporta la hoja con los encabezados
     // (json_to_sheet con un arreglo vacío no genera fila de encabezado).
     const hoja = datos.length
@@ -3989,6 +4068,7 @@ router.get('/testigos/exportar-excel', requireRole('admin', 'coordinador'), requ
       'Mesa': f.tipo_testigo === 'puesto' ? (f.mesas_asignadas || []).join(', ') : (f.mesa_votacion || ''),
       'Activo': f.activo ? 'Sí' : 'No'
     }));
+    datos.forEach((d) => nombrePropioEnCampos(d, ['Departamento votación', 'Municipio votación']));   // orden 170
     const hoja = datos.length
       ? XLSX.utils.json_to_sheet(datos, { header: columnas })
       : XLSX.utils.aoa_to_sheet([columnas]);

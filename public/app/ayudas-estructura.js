@@ -31,27 +31,15 @@
       .replace(/[úùüû]/g, 'u');
   };
 
-  var ENLACES_LUGAR = new Set(['de', 'del', 'y', 'e']);
-  var ARTICULOS_LUGAR = new Set(['la', 'las', 'los', 'el']);
-
-  /** «BOGOTÁ, D.C.» → «Bogotá, D.C.»: solo reformatea lo que llega TODO en mayúsculas (como el catálogo). */
+  /**
+   * «BOGOTÁ, D.C.» → «Bogotá, D.C.». Desde la orden 170 llama a `nombrePropio()` de /js/nombre-propio.js (el mismo archivo que usan common.js y
+   * el servidor): una sola regla. Si el archivo no cargó, devuelve el texto tal cual.
+   */
   global.nombreLugar = function (texto) {
     var bruto = (texto == null ? '' : String(texto)).trim();
     if (!bruto) return '';
-    if (bruto !== bruto.toUpperCase()) return bruto;
-    var palabras = bruto.toLowerCase().split(/(\s+)/);
-    var anterior = '';
-    return palabras.map(function (p) {
-      if (/^\s+$/.test(p) || !p) return p;
-      var limpia = p.replace(/[(),.]/g, '');
-      var salida;
-      if (/^(?:[a-záéíóúñü]\.){2,}$/.test(p)) salida = p.toUpperCase();
-      else if (anterior && ENLACES_LUGAR.has(limpia)) salida = p;
-      else if (anterior && ARTICULOS_LUGAR.has(limpia) && ENLACES_LUGAR.has(anterior)) salida = p;
-      else salida = p.replace(/(^|[(\-])([a-záéíóúñü])/g, function (m, sep, letra) { return sep + letra.toUpperCase(); });
-      anterior = limpia;
-      return salida;
-    }).join('');
+    if (/^Sin (comuna|barrio|vereda|corregimiento|zona|territorio)$/.test(bruto)) return bruto;   // etiqueta de ausencia, no un lugar
+    return typeof global.nombrePropio === 'function' ? global.nombrePropio(bruto) : bruto;
   };
 
   global.formatoTelefonoColombia = function (valor) {

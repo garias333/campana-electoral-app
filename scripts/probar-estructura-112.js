@@ -190,7 +190,7 @@ function crearApp() {
     if (esAdmin) {
       const marta = lista['Marta Coordinadora Ejemplo'], ana = lista['Ana Líder Alfa'], sara = lista['Sara Sublíder Alfa'], olga = lista['Olga Organizaciones Ejemplo'], carla = lista['Carla Líder Gamma'];
       ok(marta && /Comuna 04/.test(marta.territorio) && marta.chips.includes('Coordinador'), 'caso 1 (coordinadora con comuna): «Comuna 04…»', marta && marta.territorio);
-      ok(ana && /Barrio Los Ejemplos/.test(ana.territorio) && /^.*\|\+2$/.test(ana.mas) && /Barrio La Muestra/.test(ana.mas) && /Vereda La Palma/.test(ana.mas), 'caso 2 (líder con barrio y +2 territorios, con title)', ana && ana.mas);
+      ok(ana && /Barrio los Ejemplos/.test(ana.territorio) && /^.*\|\+2$/.test(ana.mas) && /Barrio la Muestra/.test(ana.mas) && /Vereda la Palma/.test(ana.mas), 'caso 2 (líder con barrio y +2 territorios, con title; orden 170: los artículos que no abren el nombre salen en minúscula)', ana && ana.mas);
       ok(sara && sara.chips.includes('Sublíder'), 'caso 3 (sublíder)', sara && sara.chips);
       ok(olga && /Organización/.test(olga.territorio) && /Gremio de Ejemplo/.test(olga.territorio) && olga.chips.includes('Coord. organizaciones'), 'caso 4 (coordinadora de organizaciones: la organización)', olga && olga.territorio);
       ok(carla && carla.sinTerritorio && carla.territorio === 'Sin territorio asignado' && carla.aut === 'Sin autorización' && carla.wa === null, 'caso 5 (sin territorio, sin autorización y sin celular)', carla);

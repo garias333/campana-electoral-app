@@ -888,3 +888,43 @@ html:not(.modo-app) #seccion-campana .dc-aviso-al-momento {
   padding-top: 10px;
   border-top: 1px solid rgba(0,0,0,0.08);
 }
+
+/* ----- ORDEN 170: importar «dejando el municipio igual a mi hoja» ----- */
+.tg-reorganizar { margin: -4px 0 16px; padding: 10px 14px; border: 1px solid #D9DEE7; border-radius: 10px; background: #F8FAFC; }
+/* LOS DOS <label> DE ESTA ORDEN LLEVAN EL SELECTOR LARGO A PROPÓSITO: `html:not(.modo-app) #seccion-campana label` (15 px, 700, azul) vale (1,1,2) y le gana a una
+   clase suelta; con esta forma vale (1,2,2). Mismo problema que ya tuvieron los botones de Excel (ver .cfg-btn.cfg-btn más arriba). */
+html:not(.modo-app) #seccion-campana label.tg-reorg-check { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 600; font-size: 0.9rem; line-height: 1.35; color: #1B2333; cursor: pointer; }
+.tg-reorg-check input, .tg-r-pedir input { width: auto; height: auto; min-height: 0; margin: 0; flex: 0 0 auto; }
+.tg-reorg-ayuda { margin: 6px 0 0 26px; font-size: 0.82rem; line-height: 1.45; color: var(--color-text-muted, #5B6472); }
+
+.tg-r-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; margin: 6px 0 10px; }
+.tg-r-cifra { background: #fff; border: 1px solid rgba(0, 0, 0, .1); border-radius: 8px; padding: 6px 8px; text-align: center; }
+.tg-r-cifra b { display: block; font-size: 1.2rem; line-height: 1.2; color: #1B2333; }
+.tg-r-cifra span { font-size: 0.76rem; color: #5B6472; }
+.tg-r-advertencia { margin: 0 0 8px; padding: 8px 12px; border-radius: 8px; background: #FFF6E6; border: 1px solid #E8C26A; font-size: 0.85rem; color: #5C3A00; }
+.tg-r-frase { margin: 6px 0 10px; padding: 9px 12px; border-radius: 8px; background: #fff; border: 1px solid #2E7D32; font-weight: 600; color: #1B4D1E; }
+
+.tg-r-grupo { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(0, 0, 0, .08); }
+.tg-r-grupo > summary { cursor: pointer; font-weight: 700; color: #1F2937; padding: 4px 0; }
+.tg-r-g-n { display: inline-block; min-width: 22px; padding: 0 7px; margin-left: 4px; border-radius: 999px; background: #E5E7EB; font-size: 0.78rem; text-align: center; }
+/* La lista COMPLETA se desplaza dentro de su caja: con cientos de filas la ficha no se alarga ni empuja la tabla. */
+.tg-r-lista { margin: 4px 0 0; padding-left: 20px; max-height: 260px; overflow-y: auto; }
+.tg-r-lista li { margin: 3px 0; }
+.tg-r-de { color: #7A4A00; }
+.tg-r-a { color: #1B4D1E; font-weight: 600; }
+.tg-r-nota { margin: 4px 0 6px; font-size: 0.82rem; color: var(--color-text-muted, #5B6472); }
+
+.tg-r-lista-sobran { list-style: none; padding-left: 0; max-height: 440px; }
+.tg-r-sobra { margin: 6px 0; padding: 8px 10px; border: 1px solid rgba(0, 0, 0, .1); border-radius: 8px; background: #fff; }
+.tg-r-sobra-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+html:not(.modo-app) #seccion-campana label.tg-r-pedir { display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 0 0; font-weight: 600; font-size: 0.82rem; line-height: 1.3; color: #8A1C15; cursor: pointer; }
+.tg-r-pedir input:disabled { cursor: not-allowed; }
+.tg-r-sobra-etq { margin-top: 4px; }
+.tg-r-etq { display: inline-block; margin: 2px 6px 0 0; padding: 1px 9px; border-radius: 999px; border: 1px solid #CBD2DC; background: #F3F4F6; font-size: 0.74rem; color: #374151; }
+.tg-r-etq-oficial { border-color: #1D4F91; background: #E8F0FB; color: #14396B; }
+.tg-r-etq-uso { border-color: #B26A00; background: #FFF6E6; color: #7A4A00; font-weight: 600; }
+.tg-r-parecido { display: block; margin-top: 4px; font-size: 0.8rem; color: #5B6472; }
+.tg-r-sin-casilla { margin-top: 4px; font-size: 0.78rem; color: #8A1C15; }
+.tg-r-pedido { font-size: 0.82rem; font-weight: 600; }
+.tg-r-pedido-ok { color: #1B4D1E; }
+.tg-r-pedido-mal { color: #8A1C15; }

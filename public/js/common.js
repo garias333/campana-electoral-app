@@ -557,56 +557,25 @@ function aplicarFormatoNombrePropio(selector) {
 /**
  * El nombre de un LUGAR en formato de nombre propio.
  *
- * NO SIRVE formatoNombrePropio, que es para nombres de PERSONA y capitaliza
- * todas las palabras: dejaría «Santa Fe De Antioquia» y «Bogotá, D.c.». Un
- * topónimo tiene tres cosas que aquella no sabe.
+ * DESDE LA ORDEN 170 ESTA FUNCIÓN YA NO TIENE REGLA PROPIA: llama a `nombrePropio()` de /js/nombre-propio.js, el MISMO archivo que usa el
+ * servidor para lo que envía a Territorios y para los Excel. Así hay una sola regla (de, del, la, las, los, el, y, e, en, a en minúscula
+ * salvo al inicio; romanos y números tal cual; tildes y ñ respetadas; inicial tras un guion; siglas con puntos conservadas) y ninguna
+ * pantalla puede escribir un nombre de otra manera que otra.
  *
- * 1. LOS ENLACES VAN EN MINÚSCULA: de, del, y, e. «Loma del Guamo», «Santa
- *    Fe de Siapana», «Brisas del Oriente».
+ * Antes solo reformateaba lo que llegaba TODO en mayúsculas y respetaba el resto. La orden 170 pide que la misma función se aplique a
+ * todo, para que lo viejo en mayúsculas del catálogo y lo nuevo escrito a mano se vean igual. La regla vieja del artículo («Honduras La
+ * Motilona») ya no aplica: ver la nota al final de nombre-propio.js.
  *
- * 2. EL ARTÍCULO SOLO BAJA SI VIENE DETRÁS DE UN ENLACE. «Alto de las
- *    Palmas» y «Hato de la Virgen», pero «Honduras La Motilona» y «Canoas La
- *    Vega», donde «La Motilona» es un nombre por su cuenta. Bajarlo siempre
- *    arreglaba el primer caso y estropeaba el segundo; los dos existen en el
- *    catálogo.
- *
- * 3. LAS SIGLAS NO SE TOCAN: «Bogotá, D.C.», no «D.c.». Son 89 nombres con
- *    punto en el catálogo nacional.
- *
- * Y se capitaliza también detrás de un paréntesis, que formatoNombrePropio
- * no contempla: hay 135 nombres con paréntesis —«Pital (Chimbuzal)»— y sin
- * esto quedaban «Pital (chimbuzal)».
+ * Si por lo que sea el archivo no cargó (una pantalla a la que se le olvidó el <script>), se devuelve el texto tal cual: más vale un nombre
+ * en mayúsculas que una pantalla rota.
  */
-const ENLACES_LUGAR = new Set(['de', 'del', 'y', 'e']);
-const ARTICULOS_LUGAR = new Set(['la', 'las', 'los', 'el']);
+const ETIQUETA_SIN_LUGAR = /^Sin (comuna|barrio|vereda|corregimiento|zona|territorio)$/;   // «Sin comuna» (tablero de votantes) no es un lugar: quedaría «Sin Comuna»
 
 function nombreLugar(texto) {
   const bruto = (texto == null ? '' : String(texto)).trim();
   if (!bruto) return '';
-  // Si ya viene en minúsculas o mezclado, se respeta: solo se reformatea lo
-  // que llega TODO en mayúsculas, que es como lo guarda el catálogo. Así un
-  // nombre escrito a mano por la campaña no se «corrige» a la fuerza.
-  if (bruto !== bruto.toUpperCase()) return bruto;
-
-  const palabras = bruto.toLowerCase().split(/(\s+)/);
-  let anterior = '';
-  return palabras.map((p) => {
-    if (/^\s+$/.test(p) || !p) return p;
-    const limpia = p.replace(/[(),.]/g, '');
-    let salida;
-    if (/^(?:[a-záéíóúñü]\.){2,}$/.test(p)) {
-      salida = p.toUpperCase();                       // sigla: D.C.
-    } else if (anterior && ENLACES_LUGAR.has(limpia)) {
-      salida = p;                                     // de, del, y, e
-    } else if (anterior && ARTICULOS_LUGAR.has(limpia) && ENLACES_LUGAR.has(anterior)) {
-      salida = p;                                     // «de las Palmas»
-    } else {
-      // Mayúscula en la primera letra, y también detrás de «(» o «-».
-      salida = p.replace(/(^|[(\-])([a-záéíóúñü])/g, (m, sep, letra) => sep + letra.toUpperCase());
-    }
-    anterior = limpia;
-    return salida;
-  }).join('');
+  if (ETIQUETA_SIN_LUGAR.test(bruto)) return bruto;
+  return typeof nombrePropio === 'function' ? nombrePropio(bruto) : bruto;
 }
 
 /**

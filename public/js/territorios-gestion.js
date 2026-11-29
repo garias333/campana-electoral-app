@@ -188,6 +188,17 @@
         '</div>' +
         '<button type="button" class="cfg-btn btn-peligro" id="' + p + '-eliminar-todos">🗑 Eliminar todos</button>' +
       '</div>' +
+      /* ORDEN 170: la casilla de importar «dejando el municipio igual a mi hoja». Solo en modo Catálogo con llave y solo para quien tiene mando
+         (aplicarModo la muestra). Desmarcada por omisión: sin ella la importación es la de siempre. */
+      '<div class="tg-reorganizar" id="' + p + '-fila-reorganizar" style="display:none;">' +
+        '<label class="tg-reorg-check" for="' + p + '-reorganizar">' +
+          '<input type="checkbox" id="' + p + '-reorganizar">' +
+          '<span>Dejar el municipio igual a mi hoja (mover lo que esté en otro lugar)</span>' +
+        '</label>' +
+        '<div class="tg-reorg-ayuda">Marcada, además de crear lo que falta, se mueve a su lugar lo que el catálogo tiene bajo otro «Pertenece», y se le dice cuál de lo que hay en el municipio NO está en su hoja. ' +
+          'Siempre se simula primero: nada se envía hasta que usted lo confirme.</div>' +
+      '</div>' +
+
       '<div class="tg-resultado" id="' + p + '-resultado" style="display:none;"></div>' +
 
       '<div class="dc-sub">Lo que hay hoy</div>' +
@@ -375,6 +386,7 @@
     var conectado = false;   // ¿la campaña tiene llave de Territorios? (orden 152)
     var ambito = null;       // { departamento, municipio } del ámbito, para el formulario de catálogo
     var pendienteDeEnviar = null;   // las filas ya simuladas, esperando el «Enviar a Territorios»
+    var simuladaReorganizar = null; // { archivo, cuerpo } de la última simulación «dejando el municipio igual a mi hoja» (orden 170)
     var pendientes = {};            // territorio_id → solicitud pendiente en Territorios: corrección de nombre (160) o eliminación (163)
     var rechazadas = {};            // territorio_id → eliminación que Territorios rechazó hace poco, con su motivo (orden 163)
     var simuladaEliminar = null;    // { id, por, destino, motivo } de la última simulación buena de «Eliminar»
@@ -449,6 +461,7 @@
       mostrar('eliminar-todos', puedeEscribir);
       mostrar('form-catalogo', subeAlCatalogo);
       mostrar('label-importar', puedeEscribir || subeAlCatalogo);
+      mostrar('fila-reorganizar', subeAlCatalogo);     // orden 170
       mostrar('ayuda', puedeEscribir || subeAlCatalogo);
       mostrar('aviso-vista', !editable);
 
@@ -528,12 +541,12 @@
         var pend = corrige ? pendientes[t.id] : null;
         if (pend) {
           etiquetaPendiente = ' <span class="tg-tag-pendiente" data-tg-pendiente="' + t.id + '" title="' + esc(tituloPendiente(pend)) + '">' +
-            (esEliminacion(pend) ? 'Eliminación pendiente' : 'Corrección pendiente') + '</span>';
+            (esEliminacion(pend) ? 'Eliminación pendiente' : (pend.tipo === 'mover' ? 'Movimiento pendiente' : 'Corrección pendiente')) + '</span>';
         } else if (corrige) {
           var rech = rechazadas[t.id];
           if (rech) {
             etiquetaPendiente = ' <span class="tg-tag-rechazada" data-tg-rechazada="' + t.id + '" title="' + esc(tituloRechazada(rech)) + '">' +
-              (rech.tipo === 'cambio_nombre' ? 'Corrección rechazada' : 'Eliminación rechazada') + '</span>' +
+              (rech.tipo === 'cambio_nombre' ? 'Corrección rechazada' : (rech.tipo === 'mover' ? 'Movimiento rechazado' : 'Eliminación rechazada')) + '</span>' +
               /* Orden 168: solo las RECHAZADAS llevan «Quitar aviso» (las pendientes no: están esperando a Territorios). */
               ' <button type="button" class="btn-secundario btn-sm tg-btn-quitar" data-tg-quitar-aviso="' + rech.solicitud_id + '" title="Quitar el aviso de rechazo. La solicitud sigue rechazada en Territorios; solo deja de verse en esta campaña.">✕ Quitar aviso</button>';
           }
@@ -555,9 +568,20 @@
     /** ¿Es una eliminación (con duplicado o sin él) y no una corrección de nombre? */
     function esEliminacion(x) { return x && (x.tipo === 'eliminar_duplicado' || x.tipo === 'eliminar'); }
 
+    /** De qué padre a cuál, para el título de un movimiento (orden 170). */
+    function deA(x) {
+      var a = x.padre_actual && x.padre_actual.nombre ? '«' + lugar(x.padre_actual.nombre) + '»' : 'su lugar actual';
+      var b = x.padre_nuevo && x.padre_nuevo.nombre ? '«' + lugar(x.padre_nuevo.nombre) + '»' : 'otro lugar';
+      return 'de ' + a + ' a ' + b;
+    }
+
     function tituloPendiente(pend) {
       var cuando = fechaColombia(pend.creada_en);
       var fecha = cuando ? ' (' + cuando + ')' : '';
+      if (pend.tipo === 'mover') {
+        return 'Pedida a Territorios: pasar «' + lugar(pend.nombre_actual) + '» ' + deA(pend) + (pend.lote ? ' (lote #' + pend.lote + ')' : '') + fecha +
+          '. Cuando la aprueben, cambia de lugar en todas las campañas del municipio.';
+      }
       if (pend.tipo === 'eliminar_duplicado') {
         return 'Pedida a Territorios: eliminar «' + lugar(pend.nombre_actual) + '» como duplicado de «' + lugar(pend.duplicado_de ? pend.duplicado_de.nombre : '') + '»' + fecha +
           '. Cuando la aprueben, desaparece en todas las campañas del municipio y sus registros pasan al que se queda.';
@@ -573,11 +597,13 @@
     function tituloRechazada(rech) {
       var cuando = fechaColombia(rech.resuelta_en);
       var motivo = rech.motivo_rechazo_texto || rech.motivo_rechazo;
-      var que = rech.tipo === 'cambio_nombre'
+      var que = rech.tipo === 'mover'
+        ? 'Territorios no aprobó pasar «' + lugar(rech.nombre_actual) + '» ' + deA(rech)
+        : (rech.tipo === 'cambio_nombre'
         ? 'Territorios no aprobó cambiar el nombre' + (rech.nombre_nuevo ? ' a «' + lugar(rech.nombre_nuevo) + '»' : '')
         : (rech.tipo === 'eliminar'
           ? 'Territorios no aprobó eliminarlo (' + (RAZONES[rech.motivo_eliminar] || 'sin duplicado') + ')'
-          : 'Territorios no aprobó eliminarlo como duplicado' + (rech.duplicado_de && rech.duplicado_de.nombre ? ' de «' + lugar(rech.duplicado_de.nombre) + '»' : ''));
+          : 'Territorios no aprobó eliminarlo como duplicado' + (rech.duplicado_de && rech.duplicado_de.nombre ? ' de «' + lugar(rech.duplicado_de.nombre) + '»' : '')));
       return que + (cuando ? ' (' + cuando + ')' : '') + (motivo ? '. Motivo: ' + motivo : '.') + ' Puede volver a pedirlo.';
     }
 
@@ -904,6 +930,9 @@
     async function importarAlCatalogo(input) {
       var archivo = input.files[0];
       if (!archivo) return;
+      /* Orden 170: con la casilla marcada es OTRA importación («dejar el municipio igual a mi hoja»). Sin ella, todo sigue como siempre. */
+      if (el('reorganizar') && el('reorganizar').checked) return importarReorganizando(input);
+      simuladaReorganizar = null;
       var caja = el('resultado');
       caja.className = 'tg-resultado';
       caja.textContent = 'Comprobando con Territorios…';
@@ -955,6 +984,279 @@
         caja.className = 'tg-resultado tg-resultado-mal';
         caja.textContent = err.message;
       }
+    }
+
+    /* ====================================================================
+       ORDEN 170 — IMPORTAR «DEJANDO EL MUNICIPIO IGUAL A MI HOJA»
+
+       Con la casilla marcada la importación va a `?modo=reorganizar`: además de crear lo que falta, Territorios dice qué territorios están
+       bajo otro «Pertenece» (se MUEVEN) y cuáles tiene el municipio que la hoja no trae (SOBRAN). Dos pasos, como siempre: se simula y se
+       enseña TODO el detalle —no solo 20 filas—, y solo entonces se envía. Lo que sobra no se pide eliminar solo: cada uno lleva su casilla
+       «Pedir eliminarlo», apagada, y solo se pide lo que la persona marcó.
+       ==================================================================== */
+
+    /** Lo que dice Territorios de una fila con error, en español. El código puede venir en `error`, `codigo` o `motivo`. */
+    var ERRORES_FILA = {
+      solicitud_abierta: function (f) {
+        var a = f.solicitud_abierta || {};
+        return 'Tiene la solicitud #' + (a.id !== undefined && a.id !== null ? a.id : '?') + ' abierta en Territorios; cuando se resuelva, suba la hoja otra vez.';
+      },
+      fila_contradictoria: function () { return 'La hoja dice dos cosas distintas del mismo territorio (con otro «Pertenece»). Deje una sola fila.'; },
+      padre_invalido: function () { return 'Ese «Pertenece» no sirve para este tipo: un barrio va en una comuna o en el municipio, y una vereda en un corregimiento o en el municipio.'; },
+      ciclo: function () { return 'Moverlo ahí lo dejaría dentro de sí mismo. Revise el «Pertenece» de esa fila.'; },
+      fuera_del_ambito: function () { return 'Queda fuera del municipio de esta campaña.'; },
+      tipo_no_movible: function () { return 'Ese tipo de territorio no se puede mover.'; }
+    };
+
+    function codigoDeError(f) {
+      var candidatos = [f && f.error, f && f.codigo, f && f.motivo];
+      for (var i = 0; i < candidatos.length; i++) if (typeof candidatos[i] === 'string' && ERRORES_FILA[candidatos[i]]) return candidatos[i];
+      return null;
+    }
+
+    function textoDeError(f) {
+      var c = codigoDeError(f);
+      return c ? ERRORES_FILA[c](f) : palabrasDelResultado(f.estado || f.resultado, f.motivo || f.mensaje);
+    }
+
+    /** La acción de una fila. Si Territorios no la trae (una versión anterior), se deduce del estado de siempre. */
+    function accionDe(f) {
+      if (f && f.accion) return f.accion;
+      var e = f && (f.estado || f.resultado);
+      return e === 'insertada' ? 'crear' : e === 'existia' ? 'sin_cambio' : e === 'pendiente' ? 'pendiente' : e === 'repetida' ? 'repetida' : 'error';
+    }
+
+    function plural(n, uno, varios) { return n + ' ' + (n === 1 ? uno : varios); }
+
+    /** Una fila del detalle: «Fila 7: Barrio «El Pescado»», más lo propio de cada grupo. */
+    function lineaDeFila(f, grupo) {
+      var tipo = f.Tipo || f.tipo || '';
+      var nombre = lugar(f.Nombre || f.nombre || '');
+      var base = (f.fila ? 'Fila ' + esc(f.fila) + ': ' : '') + (tipo ? esc(tipo) + ' ' : '') + '<b>«' + esc(nombre) + '»</b>';
+      var extra = '';
+      if (grupo === 'crear') {
+        if (f.Pertenece) extra = ' — en «' + esc(lugar(f.Pertenece)) + '»';
+      } else if (grupo === 'mover') {
+        var de = f.padre_actual && f.padre_actual.nombre ? lugar(f.padre_actual.nombre) : '—';
+        var a = f.padre_nuevo && f.padre_nuevo.nombre ? lugar(f.padre_nuevo.nombre) : '—';
+        extra = ': <span class="tg-r-de">de «' + esc(de) + '»</span> → <span class="tg-r-a">a «' + esc(a) + '»</span>' +
+          (f.padre_nuevo && f.padre_nuevo.nuevo ? ' <em>(ese padre también es nuevo)</em>' : '');
+      } else if (grupo === 'pendiente') {
+        /* El motivo de Territorios solo se agrega si dice algo más que «pendiente de revisión» (eso ya lo dice la línea). */
+        extra = ' — queda pendiente de revisión' + (f.depende_de ? ', y espera a que se apruebe su padre' : '') +
+          (f.motivo && typeof f.motivo === 'string' && !ERRORES_FILA[f.motivo] && !/pendiente/i.test(f.motivo) ? ' (' + esc(f.motivo) + ')' : '');
+      } else if (grupo === 'repetida') {
+        extra = ' — viene repetida en la hoja';
+      } else if (grupo === 'error') {
+        extra = ': ' + esc(textoDeError(f));
+      }
+      if (f.estado === 'ya_estaba_pendiente') extra += ' <em>(ya estaba pedido: no se duplica)</em>';
+      return '<li data-tg-fila="' + esc(f.fila || '') + '">' + base + extra + '</li>';
+    }
+
+    /** Un grupo plegable con TODAS sus filas (la lista, si es larga, se desplaza dentro de su caja: la ficha no se alarga). */
+    function grupoDeFilas(clave, titulo, filas, grupo, abierto) {
+      if (!filas.length) return '';
+      return '<details class="tg-r-grupo tg-r-g-' + clave + '" id="' + p + '-r-g-' + clave + '"' + (abierto ? ' open' : '') + '>' +
+        '<summary><span class="tg-r-g-titulo">' + esc(titulo) + '</span> <b class="tg-r-g-n">' + filas.length + '</b></summary>' +
+        '<ul class="tg-r-lista">' + filas.map(function (f) { return lineaDeFila(f, grupo); }).join('') + '</ul></details>';
+    }
+
+    /** ¿Se puede marcar «Pedir eliminarlo»? Solo si ninguna solicitud lo tiene abierto y NINGÚN registro de esta campaña lo usa. */
+    function motivoSinCasilla(x) {
+      if (x.solicitud_abierta) return 'Ya tiene la solicitud #' + x.solicitud_abierta.id + ' abierta en Territorios.';
+      if (!x.uso_campana) return 'No se pudo comprobar si esta campaña lo usa.';
+      if (x.uso_campana.total > 0) return 'Esta campaña lo usa (' + x.uso_campana.total + ' registro' + (x.uso_campana.total === 1 ? '' : 's') + '): pásenlos a otro territorio antes.';
+      return '';
+    }
+
+    function lineaDeSobrante(x, ofrecer, resultadoEliminar) {
+      var bloqueo = motivoSinCasilla(x);
+      var uso = x.uso_campana
+        ? (x.uso_campana.total > 0
+            ? '<span class="tg-r-etq tg-r-etq-uso">La usa esta campaña: ' + x.uso_campana.total + ' registro' + (x.uso_campana.total === 1 ? '' : 's') + '</span>'
+            : '<span class="tg-r-etq">Esta campaña no la usa</span>')
+        : '<span class="tg-r-etq tg-r-etq-uso">No se pudo comprobar el uso</span>';
+      var abierta = x.solicitud_abierta
+        ? '<span class="tg-r-etq tg-r-etq-uso">Solicitud #' + esc(x.solicitud_abierta.id) + ' abierta' + (x.solicitud_abierta.es_de_esta_campana === false ? ' (de otra campaña)' : '') + '</span>'
+        : '';
+      var hijos = Number(x.hijos_activos) > 0 ? '<span class="tg-r-etq">' + x.hijos_activos + ' dentro</span>' : '';
+      var parecidos = (x.parecido_con || []).length
+        ? '<span class="tg-r-parecido">Se parece a ' + x.parecido_con.map(function (q) { return '«' + esc(lugar(q.nombre)) + '» (fila ' + esc(q.fila) + ')'; }).join(', ') + ': si es el mismo, corrija el nombre en la hoja.</span>'
+        : '';
+      var casilla = '';
+      if (resultadoEliminar) {
+        casilla = '<span class="tg-r-pedido ' + (resultadoEliminar.ok ? 'tg-r-pedido-ok' : 'tg-r-pedido-mal') + '">' + esc(resultadoEliminar.texto) + '</span>';
+      } else if (ofrecer) {
+        casilla = '<label class="tg-r-pedir"' + (bloqueo ? ' title="' + esc(bloqueo) + '"' : '') + '><input type="checkbox" data-tg-sobra-pedir="' + esc(x.id) + '"' + (bloqueo ? ' disabled' : '') + '> Pedir eliminarlo</label>';
+      }
+      return '<li class="tg-r-sobra" data-tg-sobra="' + esc(x.id) + '">' +
+        '<div class="tg-r-sobra-cab">' + casilla +
+          '<span class="tag-tipo">' + esc(x.tipo || '') + '</span> <b>«' + esc(lugar(x.nombre)) + '»</b>' +
+          (x.padre && x.padre.nombre ? ' <span class="tg-r-padre">en «' + esc(lugar(x.padre.nombre)) + '»</span>' : '') +
+        '</div>' +
+        '<div class="tg-r-sobra-etq">' +
+          '<span class="tg-r-etq ' + (x.oficial ? 'tg-r-etq-oficial' : '') + '">' + (x.oficial ? 'Oficial' : 'No oficial') + '</span>' + uso + abierta + hijos +
+          (x.datos_propios ? '<span class="tg-r-etq tg-r-etq-uso" title="Códigos, geometría, resultados o puestos: Territorios podría negarse a eliminarlo.">Con datos propios</span>' : '') +
+        '</div>' + parecidos +
+        (ofrecer && bloqueo ? '<div class="tg-r-sin-casilla">' + esc(bloqueo) + '</div>' : '') +
+        '</li>';
+    }
+
+    /**
+     * Pinta el resultado de una importación reorganizando: cifras, detalle completo por grupos y los que sobran.
+     * `simulado`: «esto es lo que pasaría»; si no, «lo que quedó». `eliminaciones` (opcional): lo que pasó con cada «Pedir eliminarlo».
+     * Devuelve las cuentas que decidirán si hay algo que enviar.
+     */
+    function pintarReorganizar(cuerpo, simulado, eliminaciones) {
+      var filas = Array.isArray(cuerpo && cuerpo.filas) ? cuerpo.filas : [];
+      var sobran = Array.isArray(cuerpo && cuerpo.sobran) ? cuerpo.sobran : [];
+      var g = { crear: [], mover: [], sin_cambio: [], pendiente: [], repetida: [], error: [] };
+      filas.forEach(function (f) { var a = accionDe(f); (g[a] || g.error).push(f); });
+      var r = (cuerpo && cuerpo.resumen) || {};
+      var n = function (clave, respaldo) { return r[clave] !== undefined && r[clave] !== null ? Number(r[clave]) : respaldo; };
+      var cifras = {
+        leidas: n('leidas', filas.length), crear: n('crear', g.crear.length), mover: n('mover', g.mover.length), sin_cambio: n('sin_cambio', g.sin_cambio.length),
+        pendientes: n('pendientes', g.pendiente.length), repetidas: n('repetidas', g.repetida.length), errores: n('errores', g.error.length), sobran: n('sobran', sobran.length)
+      };
+      var celda = function (clave, valor, texto) { return '<div class="tg-r-cifra" data-tg-cifra="' + clave + '"><b>' + valor + '</b><span>' + texto + '</span></div>'; };
+      var html = '<div class="tg-res-titulo">' + (simulado ? 'Esto es lo que pasaría, dejando el municipio igual a su hoja' : 'Envío terminado') + '</div>' +
+        '<div class="tg-r-cifras">' +
+          celda('leidas', cifras.leidas, 'filas leídas') + celda('crear', cifras.crear, simulado ? 'se crean' : 'creados') + celda('mover', cifras.mover, simulado ? 'se mueven' : 'movimientos') +
+          celda('sin_cambio', cifras.sin_cambio, 'sin cambio') + celda('pendientes', cifras.pendientes, 'pendientes') + celda('repetidas', cifras.repetidas, 'repetidas') +
+          celda('errores', cifras.errores, 'con error') + celda('sobran', cifras.sobran, 'sobran') +
+        '</div>';
+      if (cuerpo && cuerpo.advertencia) html += '<div class="tg-r-advertencia">' + esc(cuerpo.advertencia) + '</div>';
+      html += grupoDeFilas('crear', simulado ? 'Se crean' : 'Se crearon', g.crear, 'crear', true) +
+        grupoDeFilas('mover', simulado ? 'Se mueven (de → a)' : 'Movimientos pedidos (de → a)', g.mover, 'mover', true) +
+        grupoDeFilas('pendiente', 'Pendientes de revisión', g.pendiente, 'pendiente', true) +
+        grupoDeFilas('error', 'Errores', g.error, 'error', true) +
+        grupoDeFilas('repetida', 'Repetidas en la hoja', g.repetida, 'repetida', false) +
+        grupoDeFilas('sin_cambio', 'Sin cambio', g.sin_cambio, 'sin_cambio', false);
+      if (sobran.length) {
+        var porId = {};
+        (eliminaciones || []).forEach(function (e) { porId[e.id] = e; });
+        html += '<details class="tg-r-grupo tg-r-g-sobran" id="' + p + '-r-g-sobran" open>' +
+          '<summary><span class="tg-r-g-titulo">Sobran: están en el catálogo y no en su hoja</span> <b class="tg-r-g-n">' + sobran.length + '</b></summary>' +
+          '<p class="tg-r-nota">Nada se pide eliminar por sí solo: marque «Pedir eliminarlo» en los que de verdad no existen. ' +
+            'Solo se pueden marcar los que ninguna solicitud tiene abiertos y que esta campaña no usa.</p>' +
+          '<ul class="tg-r-lista tg-r-lista-sobran">' + sobran.map(function (x) { return lineaDeSobrante(x, simulado, porId[x.id] || null); }).join('') + '</ul></details>';
+      }
+      var caja = el('resultado');
+      caja.className = 'tg-resultado' + ((cifras.errores + cifras.repetidas) ? ' tg-resultado-aviso' : ' tg-resultado-ok');
+      caja.innerHTML = html;
+      caja.style.display = 'block';
+      return cifras;
+    }
+
+    /** Los ids de los que sobran y la persona marcó con «Pedir eliminarlo». */
+    function sobrantesMarcados() {
+      var ids = [];
+      Array.prototype.forEach.call(el('resultado').querySelectorAll('[data-tg-sobra-pedir]:checked'), function (c) { ids.push(Number(c.getAttribute('data-tg-sobra-pedir'))); });
+      return ids;
+    }
+
+    function actualizarEnvioReorganizar() {
+      var b = el('confirmar-reorganizar');
+      if (!b || !simuladaReorganizar) return;
+      var c = simuladaReorganizar.cifras;
+      var hayQueImportar = (c.crear + c.mover + c.pendientes) > 0;
+      var marcados = sobrantesMarcados().length;
+      b.disabled = !(hayQueImportar || marcados > 0);
+      b.title = b.disabled ? 'No hay nada que crear ni mover. Si quiere pedir que se eliminen los que sobran, márquelos.' : '';
+    }
+
+    /** El primer paso: simula con `modo=reorganizar` y enseña todo. */
+    async function importarReorganizando(input) {
+      var archivo = input.files[0];
+      if (!archivo) return;
+      var caja = el('resultado');
+      caja.className = 'tg-resultado';
+      caja.textContent = 'Comprobando con Territorios…';
+      caja.style.display = 'block';
+      pendienteDeEnviar = null;
+      simuladaReorganizar = null;
+      var fd = new FormData();
+      fd.append('archivo', archivo);
+      try {
+        var r = await api('/territorial/territorios/catalogo/importar-excel?simular=1&modo=reorganizar', { method: 'POST', body: fd });
+        var cifras = pintarReorganizar(r, true);
+        simuladaReorganizar = { archivo: archivo, cuerpo: r, cifras: cifras };
+        var acc = document.createElement('div');
+        acc.className = 'tg-res-acciones';
+        acc.innerHTML = '<button type="button" class="btn-primario btn-sm" id="' + p + '-confirmar-reorganizar">Enviar a Territorios</button>' +
+          '<button type="button" class="btn-secundario btn-sm" id="' + p + '-cancelar-reorganizar">Cancelar</button>';
+        caja.appendChild(acc);
+        el('confirmar-reorganizar').addEventListener('click', enviarReorganizando);
+        el('cancelar-reorganizar').addEventListener('click', function () { simuladaReorganizar = null; caja.style.display = 'none'; });
+        caja.addEventListener('change', function (e) { if (e.target && e.target.matches && e.target.matches('[data-tg-sobra-pedir]')) actualizarEnvioReorganizar(); });
+        actualizarEnvioReorganizar();
+      } catch (err) {
+        caja.className = 'tg-resultado tg-resultado-mal';
+        caja.textContent = err.message;
+      } finally {
+        input.value = '';
+      }
+    }
+
+    /**
+     * El segundo paso: envía de verdad (crea y pide los movimientos) y, después, pide eliminar SOLO los que la persona marcó, con la misma ruta de «Eliminar»
+     * (motivo «No existe»). Cada eliminación va por su lado: si Territorios rechaza una (tiene hijos, solicitud abierta…), las demás siguen y el
+     * resultado dice cuál falló y por qué.
+     */
+    async function enviarReorganizando() {
+      var sim = simuladaReorganizar;
+      if (!sim) return;
+      var marcados = sobrantesMarcados();
+      simuladaReorganizar = null;
+      var caja = el('resultado');
+      caja.className = 'tg-resultado';
+      caja.textContent = 'Enviando a Territorios…';
+      var cuerpo = null;
+      var c = sim.cifras;
+      try {
+        if ((c.crear + c.mover + c.pendientes) > 0) {
+          var fd = new FormData();
+          fd.append('archivo', sim.archivo);
+          cuerpo = await api('/territorial/territorios/catalogo/importar-excel?modo=reorganizar', { method: 'POST', body: fd });
+        }
+      } catch (err) {
+        caja.className = 'tg-resultado tg-resultado-mal';
+        caja.textContent = err.message;
+        return;
+      }
+      var eliminaciones = [];
+      for (var i = 0; i < marcados.length; i++) {
+        try {
+          await api('/territorial/territorios/catalogo/' + marcados[i] + '/eliminar', { method: 'POST', body: { motivo_eliminar: 'no_existe' } });
+          eliminaciones.push({ id: marcados[i], ok: true, texto: 'Pedida: queda pendiente de revisión en Territorios.' });
+        } catch (err) {
+          eliminaciones.push({ id: marcados[i], ok: false, texto: 'No se pudo pedir: ' + err.message });
+        }
+      }
+      var enviado = cuerpo || { filas: sim.cuerpo.filas, resumen: { leidas: c.leidas, crear: 0, mover: 0, sin_cambio: c.sin_cambio, pendientes: 0, repetidas: c.repetidas, errores: c.errores, sobran: c.sobran }, sobran: sim.cuerpo.sobran };
+      var cifras = pintarReorganizar(enviado, false, eliminaciones);
+      var lote = enviado.lote !== undefined && enviado.lote !== null ? enviado.lote : (enviado.carga_id !== undefined ? enviado.carga_id : null);
+      var frase = 'Los cambios quedaron en Territorios: ' + plural(cifras.crear, 'creado', 'creados') + ', ' + plural(cifras.mover, 'movimiento esperando aprobación', 'movimientos esperando aprobación') +
+        (lote !== null && lote !== undefined ? ' (lote #' + lote + ')' : '') + '.';
+      var extras = [];
+      if (cifras.pendientes > 0) extras.push(plural(cifras.pendientes, 'alta quedó pendiente de revisión', 'altas quedaron pendientes de revisión') + '.');
+      if (cifras.errores > 0) extras.push(plural(cifras.errores, 'fila con error no se envió', 'filas con error no se enviaron') + '.');
+      var pedidas = eliminaciones.filter(function (e) { return e.ok; }).length;
+      var falladas = eliminaciones.length - pedidas;
+      if (eliminaciones.length) extras.push('Eliminaciones pedidas: ' + pedidas + (falladas ? ' (y ' + plural(falladas, 'no se pudo', 'no se pudieron') + ', abajo dice por qué)' : '') + '.');
+      var resumen = document.createElement('div');
+      resumen.className = 'tg-r-frase';
+      resumen.id = p + '-r-frase';
+      resumen.textContent = frase + (extras.length ? ' ' + extras.join(' ') : '');
+      caja.insertBefore(resumen, caja.firstChild.nextSibling);
+      if (falladas || cifras.errores) caja.className = 'tg-resultado tg-resultado-aviso';
+      await cargarLista();
+      await cargarPendientes();      // las etiquetas «Movimiento pendiente» y «Eliminación pendiente» salen al momento
+      renderTabla();
+      calcularAmbito();
+      catalogoCamposPadre();
+      alCambiar();
     }
 
     /** Agregar UNO al catálogo. Aquí no hace falta simular: es una fila y se ve. */

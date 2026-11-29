@@ -1,5 +1,6 @@
 const express = require('express');
 const XLSX = require('xlsx');
+const { nombrePropio } = require('../public/js/nombre-propio.js');   // orden 170: la misma regla que el navegador y Territorios
 const pool = require('../config/db');
 const { requireAuth, requireRole, calcularAlcance } = require('../middleware/auth');
 const { esSuperadmin } = require('../config/superadmin');
@@ -245,7 +246,7 @@ router.get('/asistentes-consolidado/exportar-excel', verConsolidado, requiereImp
       'Nombre': p.nombre || '',
       'Identidad': p.identidad || '',
       'Teléfono': p.telefono || '',
-      'Barrio': p.barrio || '',
+      'Barrio': nombrePropio(p.barrio || ''),   // orden 170
       'Total de reuniones': p.total_reuniones,
       'Reuniones (fecha - título)': p.reuniones
         .map(r => `${new Date(r.fecha).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' })} - ${r.titulo}`)

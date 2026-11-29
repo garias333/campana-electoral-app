@@ -1,5 +1,6 @@
 const express = require('express');
 const XLSX = require('xlsx');
+const { nombrePropio, enCampos: nombrePropioEnCampos } = require('../public/js/nombre-propio.js');   // orden 170: la misma regla que el navegador y Territorios
 const bcrypt = require('bcryptjs');
 const { limiteBuscarCedula, limiteVerificarDuplicado, inicialesDe } = require('../lib/busquedaCedula');
 const { cedulaPara } = require('../lib/enmascarar');
@@ -614,6 +615,8 @@ router.get('/exportar-excel', requireRole('admin', 'coordinador', 'aspirante'), 
       'Autorización de datos': sqlAut.ETIQUETAS[f.autorizacion_estado] || '',
       'Fecha de firma': f.autorizacion_firmada_en ? String(f.autorizacion_firmada_en).slice(0, 16) : ''
     }));
+    /* Orden 170: los lugares salen en nombre propio, como se ven en pantalla. El puesto y la dirección NO: no son nombres de territorio. */
+    datos.forEach((d) => nombrePropioEnCampos(d, ['Departamento votación', 'Municipio votación', 'Departamento de residencia', 'Ciudad de residencia', 'Comuna', 'Barrio', 'Corregimiento', 'Vereda']));
 
     // Si no hay registros, igual se exporta la hoja con los encabezados.
     const hoja = datos.length

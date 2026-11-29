@@ -241,6 +241,40 @@ async function referenciasDe(ejecutor, ids) {
   return { porTabla, total, hijos: Number(h) };
 }
 
+/**
+ * Lo mismo que `referenciasDe`, pero POR TERRITORIO y para muchos a la vez (orden 170, la lista de «Sobran» de importar reorganizando).
+ * Una consulta por columna (`GROUP BY`), no una por territorio y columna: con 300 sobrantes son 14 consultas y no 4.200.
+ *
+ * Devuelve un Map `id → { total, modulos: [{ clave, etiqueta, cantidad }], hijos }`. Un territorio sin nada que lo use sale con ceros: está
+ * en el Map. Lo que NO se puede contar (la base falló) lanza: quien llama decide si deja la casilla apagada, que es lo seguro.
+ */
+async function usoPorTerritorio(ejecutor, ids) {
+  const limpios = [...new Set((ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  const uso = new Map(limpios.map((id) => [id, { total: 0, modulos: [], hijos: 0 }]));
+  if (!limpios.length) return uso;
+  for (const c of COLUMNAS_CON_TERRITORIO) {
+    const extra = CONDICION_EXTRA[c.tabla] ? ` AND ${CONDICION_EXTRA[c.tabla]}` : '';
+    let filas;
+    try {
+      [filas] = await ejecutor.query(
+        `SELECT ${c.columna} AS tid, COUNT(*) AS n FROM ${c.tabla} WHERE ${c.columna} IN (?)${extra} GROUP BY ${c.columna}`, [limpios]);
+    } catch (err) {
+      if (err.code === 'ER_NO_SUCH_TABLE' || err.code === 'ER_BAD_FIELD_ERROR') continue;   // sin la tabla o la columna no hay quién lo use
+      throw err;
+    }
+    for (const f of filas) {
+      const u = uso.get(Number(f.tid));
+      if (!u) continue;
+      const n = Number(f.n);
+      u.total += n;
+      u.modulos.push({ clave: c.clave, etiqueta: c.etiqueta, cantidad: n });
+    }
+  }
+  const [hijos] = await ejecutor.query('SELECT padre_id AS tid, COUNT(*) AS n FROM territorios WHERE padre_id IN (?) GROUP BY padre_id', [limpios]);
+  for (const f of hijos) { const u = uso.get(Number(f.tid)); if (u) u.hijos = Number(f.n); }
+  return uso;
+}
+
 /** Lo mismo para TODOS los territorios: cuántas filas de cada columna usan alguno. */
 async function referenciasGlobales(ejecutor) {
   const porTabla = {};
@@ -268,5 +302,5 @@ module.exports = {
   TIPOS, PADRES_PERMITIDOS, MAX_NOMBRE, COLUMNAS_CON_TERRITORIO, TABLAS_CON_TERRITORIO,
   limpiarNombre, abreviar, validarNombre, validarTipo,
   cargarTerritorio, municipioDe, validarPadre, buscarDuplicado,
-  referenciasDe, referenciasGlobales, describirReferencias
+  referenciasDe, usoPorTerritorio, referenciasGlobales, describirReferencias
 };
