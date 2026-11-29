@@ -221,8 +221,11 @@ function Principal {
     $sumas = @{}
     foreach ($linea in (Get-Content -LiteralPath (Join-Path $script:Temp 'SHA256SUMS') -Encoding UTF8)) {
         if ($linea -match '^([0-9a-fA-F]{64})\s+\*?(\S+)$') {
-            if ($Matches[2] -notmatch '^[A-Za-z0-9_.-]+\.sql\.gz$') { throw ('SHA256SUMS trae un nombre que no es de un volcado: ' + $Matches[2]) }
-            $sumas[$Matches[2]] = $Matches[1].ToLower()
+            # Se guardan los grupos ANTES de la siguiente comparacion: -notmatch TAMBIEN pisa $Matches (fue el primer fallo real en Windows).
+            $sumaHash = $Matches[1].ToLower()
+            $sumaNombre = $Matches[2]
+            if ($sumaNombre -notmatch '^[A-Za-z0-9_.-]+\.sql\.gz$') { throw ('SHA256SUMS trae un nombre que no es de un volcado: ' + $sumaNombre) }
+            $sumas[$sumaNombre] = $sumaHash
         }
     }
     if ($sumas.Count -eq 0) { throw 'SHA256SUMS esta vacio: no hay nada que bajar.' }
@@ -305,7 +308,7 @@ try {
     Principal
 } catch {
     $script:Codigo = 1
-    $mensaje = $_.Exception.Message
+    $mensaje = $_.Exception.Message + ' (linea ' + $_.InvocationInfo.ScriptLineNumber + ' del script)'
     $script:Avisos.Add($mensaje)
     if ($script:Registro) { Escribir-Registro ('FALLA: ' + $mensaje) } else { Write-Host ('FALLA: ' + $mensaje) }
 } finally {
