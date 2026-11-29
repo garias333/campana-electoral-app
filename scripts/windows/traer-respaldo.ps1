@@ -36,9 +36,11 @@
 
   ===== INSTALACIÓN EN EL PC (una sola vez) =====
 
-  1. La llave. En PowerShell, SIN clave (la tarea corre sola; la protege el permiso del archivo):
+  1. La llave. En PowerShell DE WINDOWS (no en la consola del servidor), SIN clave (la tarea corre sola; la protege
+     el permiso del archivo). Cuando pregunte la clave («Enter passphrase»), solo pulse Enter, y Enter otra vez:
        New-Item -ItemType Directory -Force "$env:USERPROFILE\.ssh" | Out-Null
-       ssh-keygen -t ed25519 -N '""' -f "$env:USERPROFILE\.ssh\respaldo_estrategia" -C oficina-windows
+       ssh-keygen -t ed25519 -f "$env:USERPROFILE\.ssh\respaldo_estrategia" -C oficina-windows
+     (No se usa -N '""': en PowerShell 7 esas comillas llegarían como la clave misma.)
      Windows se niega a usar una llave que otros usuarios puedan leer; se deja solo para usted:
        icacls "$env:USERPROFILE\.ssh\respaldo_estrategia" /inheritance:r /grant:r "$($env:USERNAME):(R)"
      Se entrega SOLO la pública (el archivo .pub, una línea) a quien administra el servidor:
