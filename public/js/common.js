@@ -563,8 +563,8 @@ function aplicarFormatoNombrePropio(selector) {
  * pantalla puede escribir un nombre de otra manera que otra.
  *
  * Antes solo reformateaba lo que llegaba TODO en mayúsculas y respetaba el resto. La orden 170 pide que la misma función se aplique a
- * todo, para que lo viejo en mayúsculas del catálogo y lo nuevo escrito a mano se vean igual. La regla vieja del artículo («Honduras La
- * Motilona») ya no aplica: ver la nota al final de nombre-propio.js.
+ * todo, para que lo viejo en mayúsculas del catálogo y lo nuevo escrito a mano se vean igual. Los artículos (el, la, los, las) bajan solo
+ * justo después de «de» o «del» —«Portón de la Vega», pero «Honduras La Motilona»—: ver el encabezado de nombre-propio.js.
  *
  * Si por lo que sea el archivo no cargó (una pantalla a la que se le olvidó el <script>), se devuelve el texto tal cual: más vale un nombre
  * en mayúsculas que una pantalla rota.

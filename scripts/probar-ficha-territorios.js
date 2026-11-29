@@ -1058,11 +1058,11 @@ function pedir(base, ruta, idUsuario) {
     await clic('#tg-co-revisar');
     ok(await esperar("document.getElementById('tg-co-resumen').style.display === 'block'", 15000), 'revisar: sale el resumen de lo que pasaría');
     const sim = falso.visto.patches[patchesAntes];
-    ok(sim && sim.simula === true && sim.id === idMuestra && sim.cuerpo.nombre_nuevo === 'Barrio la Muestra Alta' && sim.cuerpo.motivo === 'Error de digitación al cargar el barrio' && sim.cuerpo.usuario === 'super@ejemplo.co',
+    ok(sim && sim.simula === true && sim.id === idMuestra && sim.cuerpo.nombre_nuevo === 'Barrio La Muestra Alta' && sim.cuerpo.motivo === 'Error de digitación al cargar el barrio' && sim.cuerpo.usuario === 'super@ejemplo.co',
       'Territorios recibió una SIMULACIÓN (?simular=1) con el nombre nuevo, el motivo y el correo de quien lo pide', sim);
     ok(sim && sim.llave === LLAVE_FALSA, 'con la llave de la campaña (la pone el servidor)');
     const resSim = (await texto('#tg-co-resumen')) || '';
-    ok(/Esto es lo que pasaría/.test(resSim) && /Barrio la Muestra/.test(resSim) && /Barrio la Muestra Alta/.test(resSim) && /pendiente de revisión/.test(resSim), 'el resumen dice qué pasaría, con los dos nombres', resSim);
+    ok(/Esto es lo que pasaría/.test(resSim) && /Barrio La Muestra/.test(resSim) && /Barrio La Muestra Alta/.test(resSim) && /pendiente de revisión/.test(resSim), 'el resumen dice qué pasaría, con los dos nombres', resSim);
     ok(await visible('tg-co-enviar'), 'y ahora sí aparece «Enviar a Territorios»');
     ok(((await texto('#tg-co-revisar')) || '') === 'Revisar corrección' && (await ev("!document.getElementById('tg-co-revisar').disabled")), 'el botón «Revisar corrección» NO se queda en «Guardando…» (no es un submit)', await texto('#tg-co-revisar'));
     ok(falso.visto.solicitudes.filter((x) => x.territorio_id === idMuestra).length === 0, 'simular no creó ninguna solicitud');
@@ -1078,7 +1078,7 @@ function pedir(base, ruta, idUsuario) {
     await clic('#tg-co-enviar');
     ok(await esperar("(document.getElementById('tg-co-resumen').textContent || '').includes('quedó pendiente')", 15000), 'enviar: dice que quedó pendiente');
     const real = falso.visto.patches.find((x, i) => i > patchesAntes && x.simula === false);
-    ok(real && real.id === idMuestra && real.cuerpo.nombre_nuevo === 'Barrio la Muestra Alta', 'Territorios recibió el envío de verdad (sin simular)', real);
+    ok(real && real.id === idMuestra && real.cuerpo.nombre_nuevo === 'Barrio La Muestra Alta', 'Territorios recibió el envío de verdad (sin simular)', real);
     ok(((await texto('#tg-co-resumen')) || '').includes('La corrección quedó pendiente de revisión en Territorios. Cuando la aprueben, el nombre cambia solo en todas las campañas del municipio.'),
       'con el mensaje pedido, palabra por palabra', await texto('#tg-co-resumen'));
     ok(!(await visible('tg-co-enviar')) && !(await visible('tg-co-revisar')) && (await texto('#tg-co-cancelar')) === 'Cerrar', 'ya no hay nada más que enviar: queda «Cerrar»');
@@ -1245,9 +1245,9 @@ function pedir(base, ruta, idUsuario) {
     ok(await esperar("document.getElementById('tg-el-error').classList.contains('visible')", 5000) && ((await texto('#tg-el-error')) || '') === 'Elija de cuál territorio es duplicado.', 'sin «Es duplicado de» no deja revisar', await texto('#tg-el-error'));
     ok(falso.visto.deletes.length === deletesAntes && !(await visible('tg-el-enviar')), 'no le pregunta nada a Territorios y no ofrece enviar');
     await teclear('tg-el-buscar', 'muestra');
-    ok(JSON.stringify(await ev("Array.from(document.getElementById('tg-el-destino').options).map((o) => o.textContent)")) === JSON.stringify(['Barrio la Muestra — Comuna Norte']), 'el buscador filtra por nombre («muestra» → Barrio la Muestra — Comuna Norte»)');
+    ok(JSON.stringify(await ev("Array.from(document.getElementById('tg-el-destino').options).map((o) => o.textContent)")) === JSON.stringify(['Barrio La Muestra — Comuna Norte']), 'el buscador filtra por nombre («muestra» → Barrio La Muestra — Comuna Norte»)');
     await ev(`(() => { const s = document.getElementById('tg-el-destino'); s.value = '${idMuestra}'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
-    ok(/Se pasarán a «Barrio la Muestra»/.test((await texto('#tg-el-uso')) || ''), 'al elegir el que se queda, el aviso lo nombra', await texto('#tg-el-uso'));
+    ok(/Se pasarán a «Barrio La Muestra»/.test((await texto('#tg-el-uso')) || ''), 'al elegir el que se queda, el aviso lo nombra', await texto('#tg-el-uso'));
     await teclear('tg-el-motivo', 'Es el mismo barrio, cargado dos veces');
     await clic('#tg-el-revisar');
     ok(await esperar("document.getElementById('tg-el-resumen').style.display === 'block'", 15000), 'revisar: sale el resumen de lo que pasaría');
@@ -1256,7 +1256,7 @@ function pedir(base, ruta, idUsuario) {
       'Territorios recibió una SIMULACIÓN (?simular=1) con duplicado_de, el motivo y el correo de quien lo pide', simD);
     ok(simD && simD.llave === LLAVE_FALSA, 'con la llave de la campaña (la pone el servidor)');
     const resSimD = (await texto('#tg-el-resumen')) || '';
-    ok(/Esto es lo que pasaría/.test(resSimD) && /Barrio los Ejemplos/.test(resSimD) && /Barrio la Muestra/.test(resSimD) && /pendiente de revisión/.test(resSimD), 'el resumen dice qué pasaría, con los dos nombres', resSimD);
+    ok(/Esto es lo que pasaría/.test(resSimD) && /Barrio Los Ejemplos/.test(resSimD) && /Barrio La Muestra/.test(resSimD) && /pendiente de revisión/.test(resSimD), 'el resumen dice qué pasaría, con los dos nombres', resSimD);
     ok(await visible('tg-el-enviar') && ((await texto('#tg-el-revisar')) || '') === 'Revisar' && (await ev("!document.getElementById('tg-el-revisar').disabled")), 'aparece «Enviar a Territorios» y «Revisar» no se queda en «Guardando…»');
     ok(falso.visto.solicitudes.filter((x) => x.territorio_id === idEjemplos && x.estado === 'pendiente').length === 0, 'simular no creó ninguna solicitud');
     ok(await enVista('tg-el-resumen') && await enVista('tg-el-enviar'), 'el resumen y «Enviar a Territorios» quedan A LA VISTA a la vez, sin desplazar la caja (1600×900)');
@@ -1269,7 +1269,7 @@ function pedir(base, ruta, idUsuario) {
     ok(await esperar("(document.getElementById('tg-el-resumen').textContent || '').includes('quedó pendiente')", 15000), 'enviar: dice que quedó pendiente');
     const realD = falso.visto.deletes.find((x, i) => i > deletesAntes && x.simula === false);
     ok(realD && realD.id === idEjemplos && realD.cuerpo.duplicado_de === idMuestra, 'Territorios recibió el envío de verdad (sin simular)', realD);
-    ok(((await texto('#tg-el-resumen')) || '').includes('La eliminación quedó pendiente de revisión en Territorios. Cuando la aprueben, desaparece en todas las campañas del municipio y sus registros pasan a "Barrio la Muestra".'),
+    ok(((await texto('#tg-el-resumen')) || '').includes('La eliminación quedó pendiente de revisión en Territorios. Cuando la aprueben, desaparece en todas las campañas del municipio y sus registros pasan a "Barrio La Muestra".'),
       'con el mensaje pedido, palabra por palabra', await texto('#tg-el-resumen'));
     ok(!(await visible('tg-el-enviar')) && !(await visible('tg-el-revisar')) && (await texto('#tg-el-cancelar')) === 'Cerrar', 'ya no hay nada más que enviar: queda «Cerrar»');
     await foto('163-eliminar-duplicado-enviada');
@@ -1277,7 +1277,7 @@ function pedir(base, ruta, idUsuario) {
     ok(await esperar("!document.getElementById('tg-el-overlay').classList.contains('abierto')", 5000), 'se cierra');
     ok(await esperar(`!!document.querySelector('[data-tg-pendiente="${idEjemplos}"]')`, 15000), 'la fila lleva la etiqueta…');
     const etq = await ev(`(() => { const e = document.querySelector('[data-tg-pendiente="${idEjemplos}"]'); return { texto: e.textContent.trim(), titulo: e.title, botones: e.closest('tr').querySelectorAll('[data-tg-corregir], [data-tg-eliminar-cat]').length }; })()`);
-    ok(etq.texto === 'Eliminación pendiente' && /duplicado de «Barrio la Muestra»/.test(etq.titulo) && etq.botones === 0, '…«Eliminación pendiente», con el que se queda al pasar el mouse, y sin botones', etq);
+    ok(etq.texto === 'Eliminación pendiente' && /duplicado de «Barrio La Muestra»/.test(etq.titulo) && etq.botones === 0, '…«Eliminación pendiente», con el que se queda al pasar el mouse, y sin botones', etq);
     ok((await ev("window.__alertas.length")) === 0, 'nada salió en un alert');
     await ev("document.getElementById('tg-conteo').scrollIntoView({ block: 'start' })");
     await espera(200);
@@ -2134,7 +2134,8 @@ function pedir(base, ruta, idUsuario) {
     ok(!vistos.some((v) => v === v.toUpperCase() && /[A-Z]{3}/.test(v)), 'y ningún nombre queda en mayúscula sostenida', vistos.filter((v) => v === v.toUpperCase() && /[A-Z]{3}/.test(v)));
     const casos15 = [['EL PESCADO', 'El Pescado'], ['ALTO DEL ABISMO', 'Alto del Abismo'], ['11 DE NOVIEMBRE', '11 de Noviembre'], ['GUACIMAL - ALICANTE', 'Guacimal - Alicante'], ['PEÑA BLANCA', 'Peña Blanca'],
       ['SAN JOSÉ DE LA MONTAÑA', 'San José de la Montaña'], ['ETAPA III', 'Etapa III'], ['SIGLO XXI', 'Siglo XXI'], ['COMUNA 02 - SAN JOSE', 'Comuna 02 - San Jose'], ['LA ENEA', 'La Enea'],
-      ['LOS PINOS', 'Los Pinos'], ['BRISAS DE LOS ANDES', 'Brisas de los Andes'], ['BOGOTÁ, D.C.', 'Bogotá, D.C.'], ['NUÑEZ Y CARDONA', 'Nuñez y Cardona'], ['SECTOR A', 'Sector A']];
+      ['LOS PINOS', 'Los Pinos'], ['BRISAS DE LOS ANDES', 'Brisas de los Andes'], ['BOGOTÁ, D.C.', 'Bogotá, D.C.'], ['NUÑEZ Y CARDONA', 'Nuñez y Cardona'], ['SECTOR A', 'Sector A'],
+      ['PORTÓN DE LA VEGA', 'Portón de la Vega'], ['BRASIL - LA CARLOTA', 'Brasil - La Carlota'], ['HONDURAS LA MOTILONA', 'Honduras La Motilona'], ['BARRIO LA MUESTRA', 'Barrio La Muestra']];   // las cuatro últimas, del parche 391: el artículo baja solo tras de/del
     const salida15 = await ev(`${JSON.stringify(casos15.map((c) => c[0]))}.map((t) => nombreLugar(t))`);
     ok(salida15.every((t, i) => t === casos15[i][1]), `en el navegador, nombreLugar() da lo esperado en los ${casos15.length} casos (tildes, ñ, guion, romanos, números, partículas al inicio)`, salida15.map((t, i) => t === casos15[i][1] ? null : [casos15[i][0], t]).filter(Boolean));
     ok(await ev(`typeof nombrePropio === 'function' && nombrePropio('EL PESCADO') === 'El Pescado' && typeof NombrePropio.mismoNombre === 'function'`), 'y `nombrePropio` y `NombrePropio` están disponibles en la pantalla (el mismo archivo que usa el servidor)');
