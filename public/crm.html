@@ -159,6 +159,19 @@
       <button type="button" class="btn-acento" id="btn-enviar-campana">Enviar campaña</button>
     </div>
 
+    <!-- WHATSAPP DESDE EL CELULAR (parche 392, orden 177): el avance de las listas que cada líder arma en su celular. SOLO LECTURA: nada de esto se envía desde aquí.
+         Sale de las mismas campañas del historial (canal whatsapp con origen «whatsapp_celular»); el administrador las ve todas y el coordinador las de su alcance. -->
+    <div class="card" id="panel-wa-celular" style="display:none;">
+      <h3 style="margin:0 0 4px; font-size:1.15rem;">WhatsApp (celular) · avance por líder</h3>
+      <p class="ayuda" style="margin:0 0 10px;">Cada líder escribe desde su propio WhatsApp, uno por uno. «Enviado» quiere decir que abrió el chat; no confirma que la persona lo recibió. Solo se muestra: no se puede enviar ni cambiar nada desde aquí.</p>
+      <div class="tabla-contenedor">
+        <table class="tabla-alineada">
+          <thead><tr><th>Líder</th><th class="col-num">Listas</th><th class="col-num">Personas</th><th class="col-num">Enviados</th><th class="col-num">Omitidos</th><th class="col-num">Faltan</th><th class="col-num">Avance</th></tr></thead>
+          <tbody id="tbody-wa-celular"></tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="card crm-historial">
       <div class="topbar" style="margin-bottom:10px; flex-wrap:wrap; gap:8px;">
         <h3 style="margin:0; font-size:1.3rem;">Historial de campañas</h3>
@@ -206,7 +219,11 @@ let canalElegido = 'email';
 let estadoCanales = { email: { configurado: false }, sms: { configurado: false }, push: { configurado: false } };
 
 const ETIQUETAS_ESTADO_CAMPANA = { borrador: 'Borrador', enviando: 'Enviando…', enviado: 'Enviado', fallido: 'Fallido' };
-const ETIQUETAS_CANAL = { email: 'Email', email_personal: 'Email personal', sms: 'SMS', push: 'Aviso en la app' };
+const ETIQUETAS_CANAL = { email: 'Email', email_personal: 'Email personal', sms: 'SMS', push: 'Aviso en la app', whatsapp: 'WhatsApp' };
+/* Las listas de «WhatsApp desde el celular» (orden 177) son campañas de canal whatsapp con `filtros.origen = 'whatsapp_celular'`: esa marca las separa de las
+   campañas de Twilio que el canal tuvo antes. Nunca se despachan desde aquí; las arma cada líder en su celular. */
+function esListaCelular(c) { return !!c && c.canal === 'whatsapp' && !!c.filtros && c.filtros.origen === 'whatsapp_celular'; }
+function etiquetaDeCanal(c) { return esListaCelular(c) ? 'WhatsApp (celular)' : (ETIQUETAS_CANAL[c.canal] || c.canal); }
 // Nota: la restricción de origen del canal Push (solo Estructura o
 // Testigos, los únicos que corresponden a personas con cuenta) la impone
 // el SERVIDOR, y el mensaje de error se muestra tal cual. No se duplica
@@ -546,6 +563,8 @@ document.getElementById('btn-enviar-campana').addEventListener('click', async ()
  * que sabe cuanta gente recibio el mensaje.
  */
 function resultadoEnvio(c) {
+  // Una lista del celular está «En curso» mientras le falten personas: no es un borrador ni espera una hora.
+  if (esListaCelular(c)) return c.estado === 'enviado' ? { texto: 'Terminada', clase: 'badge-enviado' } : { texto: 'En curso', clase: 'badge-enviando' };
   if (c.estado !== 'enviado') {
     return { texto: ETIQUETAS_ESTADO_CAMPANA[c.estado] || c.estado, clase: `badge-${c.estado}` };
   }
@@ -557,13 +576,36 @@ function resultadoEnvio(c) {
   return { texto: 'Enviado', clase: 'badge-enviado' };
 }
 
+/** El avance por líder de las listas de WhatsApp del celular, sumado de lo que ya trae el historial (las 100 más recientes). */
+function pintarAvanceWhatsappCelular(campanas) {
+  const listas = campanas.filter(esListaCelular);
+  const panel = document.getElementById('panel-wa-celular');
+  panel.style.display = listas.length ? 'block' : 'none';
+  if (!listas.length) return;
+  const porLider = new Map();
+  listas.forEach(c => {
+    const k = c.created_by || 0;
+    if (!porLider.has(k)) porLider.set(k, { nombre: c.creado_por_nombre || 'Sin líder', listas: 0, total: 0, enviados: 0, omitidos: 0 });
+    const x = porLider.get(k);
+    x.listas++; x.total += Number(c.total_destinatarios) || 0; x.enviados += Number(c.enviados) || 0; x.omitidos += Number(c.omitidos) || 0;
+  });
+  document.getElementById('tbody-wa-celular').innerHTML = [...porLider.values()].sort((a, b) => b.enviados - a.enviados).map(x => {
+    const faltan = Math.max(0, x.total - x.enviados - x.omitidos);
+    const pct = x.total ? Math.round((x.enviados + x.omitidos) * 100 / x.total) : 0;
+    return `<tr><td>${escaparHtml(x.nombre)}</td><td class="mono col-num">${x.listas}</td><td class="mono col-num">${formatoMillares(x.total)}</td>`
+      + `<td class="mono col-num">${formatoMillares(x.enviados)}</td><td class="mono col-num">${formatoMillares(x.omitidos)}</td>`
+      + `<td class="mono col-num">${formatoMillares(faltan)}</td><td class="mono col-num">${pct}%</td></tr>`;
+  }).join('');
+}
+
 async function cargarCampanas() {
   const campanas = await api('/comunicaciones/campanas');
   document.getElementById('vacio-campanas').style.display = campanas.length ? 'none' : 'block';
+  pintarAvanceWhatsappCelular(campanas);
   document.getElementById('tbody-campanas').innerHTML = campanas.map(c => `
     <tr>
-      <td><strong>${c.nombre}</strong></td>
-      <td>${ETIQUETAS_CANAL[c.canal] || c.canal}</td>
+      <td><strong>${c.nombre}</strong>${esListaCelular(c) ? `<br><small style="color:var(--color-text-muted);">Líder: ${escaparHtml(c.creado_por_nombre || '—')} · ${formatoMillares(c.enviados)} de ${formatoMillares(c.total_destinatarios)}</small>` : ''}</td>
+      <td>${etiquetaDeCanal(c)}</td>
       <td><span class="badge-campana ${resultadoEnvio(c).clase}">${resultadoEnvio(c).texto}</span></td>
       <td class="mono col-num">${formatoMillares(c.total_destinatarios)}</td>
       <td class="mono col-num">${formatoMillares(c.enviados)}</td>
@@ -572,7 +614,7 @@ async function cargarCampanas() {
       <td>${formatoFecha(c.created_at, true)}</td>
       <td style="white-space:nowrap;">
         <button class="btn-secundario btn-sm" onclick="verDetalleCampana(${c.id})">Ver detalle</button>
-        ${usuarioActual && usuarioActual.rol === 'admin' ? `<button class="btn-peligro btn-sm"  onclick="eliminarCampana(${c.id}, '${c.nombre.replace(/'/g, "&apos;")}')">Eliminar</button>` : ''}
+        ${usuarioActual && usuarioActual.rol === 'admin' && !esListaCelular(c) ? `<button class="btn-peligro btn-sm"  onclick="eliminarCampana(${c.id}, '${c.nombre.replace(/'/g, "&apos;")}')">Eliminar</button>` : ''}
       </td>
     </tr>
   `).join('');
@@ -608,7 +650,8 @@ async function verDetalleCampana(id) {
 
   const fallidos = Number(r.fallidos || 0);
   document.getElementById('detalle-campana-resumen').innerHTML =
-    `Canal: ${ETIQUETAS_CANAL[campana.canal]} · Estado: ${ETIQUETAS_ESTADO_CAMPANA[campana.estado]}<br>`
+    `Canal: ${etiquetaDeCanal(campana)} · Estado: ${esListaCelular(campana) ? (campana.estado === 'enviado' ? 'Terminada' : 'En curso') : ETIQUETAS_ESTADO_CAMPANA[campana.estado]}<br>`
+    + (esListaCelular(campana) ? '<small>Solo lectura. «Chat abierto» quiere decir que el líder tocó «Abrir WhatsApp»; no confirma que la persona lo recibiera.</small><br>' : '')
     + `${piezas.join(' · ')} — de ${formatoMillares(Number(r.total || 0))} en total.`
     + (fallidos > 0
         ? ` <button type="button" class="btn-secundario btn-sm" style="margin-left:6px;" onclick="reintentarFallidos(${id})">Reintentar los ${formatoMillares(fallidos)} fallidos</button>`
@@ -617,7 +660,7 @@ async function verDetalleCampana(id) {
     <tr>
       <td>${e.destinatario_nombre || '—'}</td>
       <td class="mono">${e.destinatario_contacto || '—'}</td>
-      <td>${ETIQUETAS_ESTADO_ENVIO[e.estado] || e.estado}</td>
+      <td>${esListaCelular(campana) && e.estado === 'enviado' ? 'Chat abierto ✓' : (ETIQUETAS_ESTADO_ENVIO[e.estado] || e.estado)}</td>
       <td style="color:var(--color-text-muted); font-size:0.8rem;">${e.error_mensaje || ''}</td>
     </tr>
   `).join('');

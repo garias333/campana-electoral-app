@@ -848,12 +848,11 @@ function formatoTelefonoColombia(valor) {
  * Celda de teléfono con el enlace para escribirle por WhatsApp.
  *
  * POR QUÉ UN ENLACE Y NO UN ENVÍO DESDE EL SERVIDOR
- *   Escribir por la API de WhatsApp Business obliga a plantillas aprobadas
- *   por Meta y mete a la campaña en su política de contenido. Un enlace
- *   `wa.me` no es la API: abre WhatsApp Web en el computador —o la app en el
- *   celular— con el chat de esa persona listo, y el mensaje lo escribe y lo
- *   manda quien está sentado ahí, desde su propia cuenta. No cuesta créditos
- *   ni pasa por ningún proveedor.
+ *   Escribir por la API de WhatsApp obliga a plantillas aprobadas por Meta.
+ *   Un enlace `wa.me` no es la API: abre WhatsApp Web en el computador —o la
+ *   app en el celular— con el chat de esa persona listo, y el mensaje lo
+ *   escribe y lo manda quien está sentado ahí, desde su propia cuenta. No
+ *   cuesta créditos ni pasa por ningún proveedor.
  *
  * Es el mismo patrón que la app móvil ya usa en «Mis registros».
  *

@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0B5ED7">
+<title>Enviar por WhatsApp · Estrategia</title>
+<link rel="manifest" href="/app/manifest.json">
+<link rel="apple-touch-icon" href="/app/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Estrategia">
+<link rel="stylesheet" href="/app/estilos-app.css">
+<style>
+  /* «ENVIAR POR WHATSAPP» (parche 392, orden 177). El líder arma una lista de SUS votantes, elige un mensaje con marcadores y abre el chat de cada uno
+     desde su propio WhatsApp. Nada sale de aquí: «Enviado» quiere decir que tocó «Abrir WhatsApp». Colores de la marca (estilos-app.css); el verde del
+     botón es el mismo de «Escribir por WhatsApp» de Mis registros (#1e7a3d con letra blanca: contraste 5,6). */
+  .wa-aviso { position: sticky; z-index: 9; background: var(--aviso-fondo); color: var(--aviso); border-bottom: 1px solid #ecd98a;
+              padding: 7px 14px; font-size: 12px; line-height: 1.35; text-align: center; font-weight: 600; }
+  .wa-pestanas { display: flex; gap: 8px; margin: 0 0 14px; }
+  .wa-pestanas .chip-filtro { flex: 1; text-align: center; min-height: 44px; }
+  .wa-pasos { display: flex; align-items: center; gap: 6px; margin: 0 0 14px; }
+  .wa-paso { flex: 1; display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 700; color: var(--texto-2); min-width: 0; }
+  .wa-paso b { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--campo); color: var(--texto-2); display: flex; align-items: center; justify-content: center; font-size: 12.5px; }
+  .wa-paso span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wa-paso.activo { color: var(--marca-azul-osc); }
+  .wa-paso.activo b { background: var(--marca-azul-osc); color: #fff; }
+  .wa-paso.hecho b { background: var(--ok-fondo); color: var(--ok); }
+  .wa-tarjeta { background: #fff; border-radius: var(--radio); box-shadow: var(--sombra); padding: 14px; margin: 0 0 14px; }
+  .wa-tarjeta h2 { margin: 0 0 8px; font-size: 15px; color: var(--marca-azul-osc); }
+  .wa-fichas { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 0; }
+  .wa-ficha { border: 1.5px solid var(--borde); background: #fff; color: var(--marca-azul-osc); border-radius: 999px; padding: 8px 12px; min-height: 40px;
+              font-size: 13px; font-weight: 700; font-family: inherit; cursor: pointer; }
+  .wa-ficha:active { background: var(--campo); }
+  .wa-previa { background: #e7f6ec; border-radius: 14px 14px 14px 4px; padding: 10px 12px; font-size: 14.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; color: #17301f; }
+  .wa-previa-nota { margin: 6px 2px 0; font-size: 12px; color: var(--texto-2); }
+  .wa-problema { background: var(--error-fondo); color: var(--error); border: 1px solid var(--error-borde); border-radius: 12px; padding: 9px 12px; margin: 8px 0 0; font-size: 13px; line-height: 1.4; }
+  .wa-nota { background: var(--aviso-fondo); color: var(--aviso); border-radius: 12px; padding: 9px 12px; margin: 8px 0 0; font-size: 13px; line-height: 1.4; }
+  .wa-total { font-size: 15px; line-height: 1.45; }
+  .wa-total strong { font-size: 26px; color: var(--marca-azul-osc); display: block; line-height: 1.1; }
+  .wa-fuera { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--texto-2); line-height: 1.6; }
+  .wa-casilla { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; font-size: 14px; line-height: 1.35; }
+  .wa-casilla input { margin-top: 1px; }
+  .wa-progreso { height: 10px; background: #e6ebf5; border-radius: 6px; overflow: hidden; margin: 8px 0 0; }
+  .wa-progreso > i { display: block; height: 100%; background: var(--marca-azul); border-radius: 6px; transition: width .2s; }
+  .wa-contador { font-size: 20px; font-weight: 800; color: var(--marca-azul-osc); }
+  .wa-fila { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 16px; box-shadow: var(--sombra); padding: 11px 12px; margin: 0 0 9px; border: 2px solid transparent; }
+  .wa-fila.siguiente { border-color: var(--marca-amarillo); }
+  .wa-fila.hecha { opacity: .82; box-shadow: none; background: #f7f9fd; }
+  .wa-fila .datos { flex: 1; min-width: 0; }
+  .wa-fila .nombre { display: block; font-size: 14.5px; font-weight: 700; overflow-wrap: anywhere; }
+  .wa-fila .dato { display: block; font-size: 12.5px; color: var(--texto-2); margin-top: 2px; overflow-wrap: anywhere; }
+  .wa-acciones { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 132px; }
+  .wa-abrir { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 10px; border-radius: 999px; background: #1e7a3d; color: #fff;
+              font-size: 13.5px; font-weight: 800; text-decoration: none; line-height: 1.15; text-align: center; }
+  .wa-abrir.suave { background: #fff; color: #1e7a3d; border: 1.5px solid #1e7a3d; min-height: 38px; font-size: 12.5px; }
+  .wa-pequeno { min-height: 34px; border: 0; background: transparent; color: var(--texto-2); font-size: 12.5px; font-weight: 700; font-family: inherit; cursor: pointer; text-decoration: underline; }
+  .wa-sello { font-size: 12.5px; font-weight: 800; color: var(--ok); text-align: center; line-height: 1.25; }
+  .wa-sello.gris { color: var(--texto-2); }
+  .wa-envio-tarjeta { display: block; width: 100%; text-align: left; background: #fff; border: 0; border-radius: 16px; box-shadow: var(--sombra); padding: 13px 14px; margin: 0 0 10px;
+                      font-family: inherit; color: var(--texto); cursor: pointer; }
+  .wa-envio-tarjeta .arriba { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+  .wa-envio-tarjeta .titulo { font-weight: 700; font-size: 14.5px; overflow-wrap: anywhere; }
+  .wa-envio-tarjeta .fecha { font-size: 12px; color: var(--texto-2); white-space: nowrap; }
+  .wa-envio-tarjeta .avance { margin: 6px 0 0; font-size: 13px; color: var(--texto-2); }
+  .wa-cargando { text-align: center; color: var(--texto-2); padding: 40px 10px; }
+  select.wa-select, textarea.wa-texto { width: 100%; }
+  [hidden] { display: none !important; }
+  @media (max-width: 380px) { .wa-acciones { width: 118px; } }
+</style>
+</head>
+<body class="con-barra-fija">
+
+<div class="app-barra" id="app-barra"></div>
+<div class="wa-aviso" id="wa-aviso" role="note">Enviado significa que abriste el chat; no confirma que la persona lo recibió.</div>
+
+<main class="app-cuerpo">
+  <div id="aviso" class="aviso-app" role="alert"></div>
+
+  <div class="wa-pestanas" id="wa-pestanas">
+    <button type="button" class="chip-filtro activo" id="pest-nueva">Nueva lista</button>
+    <button type="button" class="chip-filtro" id="pest-mis">Mis envíos por WhatsApp</button>
+  </div>
+
+  <!-- ====== NUEVA LISTA: pasos 1 y 2 y la confirmación ====== -->
+  <section id="vista-nueva" hidden>
+    <div class="wa-pasos" id="wa-pasos" aria-label="Pasos">
+      <div class="wa-paso" data-p="1"><b>1</b><span>Mensaje</span></div>
+      <div class="wa-paso" data-p="2"><b>2</b><span>A quién</span></div>
+      <div class="wa-paso" data-p="3"><b>3</b><span>Enviar</span></div>
+    </div>
+
+    <div id="paso-1" hidden>
+      <div class="wa-tarjeta">
+        <h2>Elige un mensaje o escribe el tuyo</h2>
+        <div class="campo-app" style="margin-bottom:12px;">
+          <label for="plantilla">Plantilla</label>
+          <select id="plantilla" class="wa-select"><option value="">Escribir uno propio…</option></select>
+        </div>
+        <div class="campo-app" style="margin-bottom:6px;">
+          <label for="mensaje">Mensaje</label>
+          <textarea id="mensaje" class="wa-texto" rows="6" placeholder="Hola {primer_nombre}, te escribo para…" autocomplete="off"></textarea>
+        </div>
+        <div class="ayuda-canales" style="margin:6px 0 0; font-size:13px;">Toca una ficha para poner el dato de cada persona:</div>
+        <div class="wa-fichas" id="wa-fichas"></div>
+        <div id="wa-problemas"></div>
+      </div>
+      <div class="wa-tarjeta">
+        <h2>Así lo vería <span id="previa-quien">alguien de tu lista</span></h2>
+        <div class="wa-previa" id="wa-previa"></div>
+        <p class="wa-previa-nota" id="wa-previa-nota"></p>
+      </div>
+    </div>
+
+    <div id="paso-2" hidden>
+      <div class="wa-tarjeta">
+        <h2>¿A quién le escribes?</h2>
+        <p style="margin:0 0 12px; font-size:13px; color:var(--texto-2);">Solo salen personas de tu lista. Nunca entra quien pidió no recibir mensajes, quien no autorizó WhatsApp ni quien no tiene un celular válido.</p>
+        <div class="campo-app" style="margin-bottom:12px;">
+          <label for="f-territorio">Barrio o vereda</label>
+          <select id="f-territorio" class="wa-select"><option value="">Todos</option></select>
+        </div>
+        <div class="campo-app" style="margin-bottom:12px;">
+          <label for="f-puesto">Puesto de votación</label>
+          <select id="f-puesto" class="wa-select"><option value="">Todos</option></select>
+        </div>
+        <div class="campo-app" id="campo-apoya" style="margin-bottom:12px;">
+          <label for="f-apoya">Apoya a</label>
+          <select id="f-apoya" class="wa-select"><option value="">Todos</option></select>
+        </div>
+        <label class="wa-casilla"><input type="checkbox" id="f-no-escritos"> <span>Solo a quienes aún no les he escrito con este mensaje</span></label>
+        <label class="wa-casilla"><input type="checkbox" id="f-autorizados" checked> <span>Solo quienes autorizaron WhatsApp</span></label>
+      </div>
+      <div class="wa-tarjeta" aria-live="polite">
+        <div class="wa-total" id="wa-total">Calculando…</div>
+        <ul class="wa-fuera" id="wa-fuera"></ul>
+        <div id="wa-problema-total"></div>
+      </div>
+    </div>
+
+    <div id="paso-3" hidden>
+      <div class="wa-tarjeta">
+        <h2>Todo listo</h2>
+        <p id="resumen-lista" style="margin:0 0 10px; font-size:14.5px; line-height:1.5;"></p>
+        <div class="wa-previa" id="wa-previa-3"></div>
+        <p class="wa-previa-nota">Se abrirá el chat de cada persona con su mensaje ya escrito; tú solo tocas enviar en WhatsApp.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====== MIS ENVÍOS ====== -->
+  <section id="vista-mis" hidden>
+    <div id="mis-listas"><p class="wa-cargando">Cargando…</p></div>
+  </section>
+
+  <!-- ====== UNA LISTA ABIERTA ====== -->
+  <section id="vista-lista" hidden>
+    <div class="wa-tarjeta">
+      <div style="font-size:13px; color:var(--texto-2);" id="lista-nombre"></div>
+      <div class="wa-contador" id="lista-contador"></div>
+      <div class="wa-progreso" aria-hidden="true"><i id="lista-barra" style="width:0%"></i></div>
+      <p id="lista-detalle" style="margin:8px 0 0; font-size:12.5px; color:var(--texto-2);"></p>
+    </div>
+    <div id="lista-filas"></div>
+  </section>
+</main>
+
+<div class="barra-fija-app" id="barra-fija"><div class="barra-fija-in" id="barra-botones"></div></div>
+
+<script src="/js/api-core.js"></script>
+<script src="/js/offline-utils.js"></script>
+<script src="/js/cuentas-dispositivo.js"></script>
+<script src="/js/es-celular.js"></script>
+<script src="/js/marcadores-whatsapp.js"></script>
+<script src="/app/app-comun.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const esc = (t) => escaparAppHtml(t);
+  const M = window.MarcadoresWhatsapp;
+  const ETIQUETA_APOYO = { alcaldia: 'Alcaldía', concejo: 'Concejo', jal: 'JAL', gobernacion: 'Gobernación', asamblea: 'Asamblea' };
+
+  let yo = null;            // la sesión
+  let ctx = null;           // lo de la campaña y de quien escribe (candidato, eslogan, enlace, ejemplo, tope)
+  let plantillas = [];
+  let disp = null;          // lo que se puede elegir en el paso 2
+  let vista = 'nueva';      // nueva | mis | lista
+  let paso = 1;
+  let abierta = null;       // la lista abierta: { lista, envios, contexto }
+  let totales = null;       // lo que dijo el servidor en el paso 2
+  const E = { texto: '', plantillaId: null, f: { territorio_id: '', puesto: '', apoya_a: '', aun_no_escritos: false, solo_autorizados: true } };
+
+  /* ---------------------------------------------------------------- avisos y utilidades */
+  function avisar(texto) {
+    const el = $('aviso');
+    if (!texto) { el.className = 'aviso-app'; el.textContent = ''; return; }
+    el.className = 'aviso-app error visible'; el.textContent = texto;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function horaColombia(valor) {
+    // El servidor manda «AAAA-MM-DD HH:MM:SS» ya en hora de Colombia.
+    const m = /(\d{2}):(\d{2})/.exec(String(valor || '').replace('T', ' ').slice(10));
+    return m ? m[1] + ':' + m[2] : '';
+  }
+  function ahoraColombia() {
+    // «AAAA-MM-DD HH:MM:00» en hora de Colombia, igual que lo manda el servidor (así lo recién enviado ordena bien contra lo ya guardado).
+    const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+    const v = (t) => (p.find((x) => x.type === t) || {}).value || '00';
+    return `${v('year')}-${v('month')}-${v('day')} ${v('hour') === '24' ? '00' : v('hour')}:${v('minute')}:00`;
+  }
+  function fechaCorta(v) {
+    const d = new Date(String(v || '').replace(' ', 'T'));
+    return isNaN(d) ? '' : d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
+  }
+  function campanaDelTexto() { return { candidato: (ctx && ctx.candidato) || '', slogan: (ctx && ctx.slogan) || '', enlace: (ctx && ctx.enlace) || '' }; }
+  function personaEjemplo() {
+    return (ctx && ctx.ejemplo) || { nombre: 'María Pérez', puesto: 'Colegio Ejemplo', mesa: '3' };
+  }
+
+  /* ---------------------------------------------------------------- borrador (comodidad: si hay señal o no, lo escrito no se pierde) */
+  const claveBorrador = () => 'wa_borrador_' + (yo ? yo.id : '0');
+  function guardarBorrador() {
+    try { localStorage.setItem(claveBorrador(), JSON.stringify({ texto: E.texto, plantillaId: E.plantillaId, f: E.f })); } catch (_) { /* sin almacenamiento */ }
+  }
+  function leerBorrador() {
+    try {
+      const b = JSON.parse(localStorage.getItem(claveBorrador()) || 'null');
+      if (b && typeof b.texto === 'string') { E.texto = b.texto; E.plantillaId = b.plantillaId || null; if (b.f) Object.assign(E.f, b.f); }
+    } catch (_) { /* nada guardado */ }
+  }
+  function borrarBorrador() { try { localStorage.removeItem(claveBorrador()); } catch (_) { /* nada */ } }
+
+  /* ---------------------------------------------------------------- las marcas pendientes (sin señal) */
+  const claveCola = () => 'wa_cola_' + (yo ? yo.id : '0');
+  function leerCola() { try { return JSON.parse(localStorage.getItem(claveCola()) || '[]') || []; } catch (_) { return []; } }
+  function guardarCola(c) { try { localStorage.setItem(claveCola(), JSON.stringify(c)); } catch (_) { /* sin almacenamiento */ } }
+  function encolar(campanaId, envioId, accion) {
+    const c = leerCola().filter((x) => !(x.campanaId === campanaId && x.envioId === envioId));
+    c.push({ campanaId, envioId, accion, ts: Date.now() });
+    guardarCola(c);
+  }
+  let vaciando = false;
+  async function vaciarCola() {
+    if (vaciando) return;
+    vaciando = true;
+    try {
+      let c = leerCola();
+      for (const x of c.slice()) {
+        try {
+          await api(`/whatsapp-celular/campanas/${x.campanaId}/envios/${x.envioId}/${x.accion}`, { method: 'POST', body: {} });
+        } catch (err) {
+          if (err && err.esErrorDeRed) break;          // sigue sin señal: se intenta otra vez después
+          // Una respuesta del servidor (409, 403, 404) no se arregla reintentando: se descarta.
+        }
+        c = leerCola().filter((y) => !(y.campanaId === x.campanaId && y.envioId === x.envioId && y.ts === x.ts));
+        guardarCola(c);
+      }
+    } finally { vaciando = false; }
+  }
+  window.addEventListener('online', vaciarCola);
+
+  /* ---------------------------------------------------------------- pestañas y rutas (#c=ID abre una lista; #mis, mis envíos) */
+  function pintarPestanas() {
+    $('pest-nueva').classList.toggle('activo', vista === 'nueva');
+    $('pest-mis').classList.toggle('activo', vista === 'mis' || vista === 'lista');
+    $('wa-pestanas').hidden = vista === 'lista';
+  }
+  function mostrarVista(v) {
+    vista = v;
+    $('vista-nueva').hidden = v !== 'nueva';
+    $('vista-mis').hidden = v !== 'mis';
+    $('vista-lista').hidden = v !== 'lista';
+    pintarPestanas();
+    pintarBarra();
+    avisar('');
+    window.scrollTo(0, 0);
+  }
+  async function segunHash() {
+    const h = String(location.hash || '');
+    const m = /^#c=(\d+)$/.exec(h);
+    if (m) { await abrirLista(Number(m[1])); return; }
+    if (h === '#mis') { await irAMis(); return; }
+    irANueva();
+  }
+  window.addEventListener('hashchange', segunHash);
+
+  /* ---------------------------------------------------------------- PASO 1: el mensaje */
+  function problemasDelTexto() {
+    const t = E.texto.trim();
+    const p = [];
+    if (!t) return ['Escribe el mensaje o elige una plantilla.'];
+    if (t.length > ((ctx && ctx.tope_mensaje) || 1000)) p.push(`El mensaje es muy largo (máximo ${(ctx && ctx.tope_mensaje) || 1000} caracteres).`);
+    const raros = M.marcadoresDesconocidos(t);
+    if (raros.length) p.push(`El mensaje tiene marcadores que no se pueden llenar: ${raros.join(', ')}. Quítalos o cámbialos por una ficha de la lista.`);
+    const huecos = M.huecosSinCompletar(t);
+    if (huecos.length) p.push(`Completa lo que va entre corchetes antes de seguir: ${huecos.join(', ')}.`);
+    if (M.usaEnlace(t) && !(ctx && ctx.enlace)) p.push('El mensaje usa {enlace}, pero tu cuenta no tiene un enlace de inscripción activo. Quita ese marcador.');
+    const cargo = M.palabraDeCargo(t, campanaDelTexto(), ctx && ctx.cargo_aspira);
+    if (cargo) p.push(`El mensaje menciona el cargo («${cargo}»). Todavía no se puede hablar del cargo con la gente: quita esa palabra para poder crear la lista.`);
+    return p;
+  }
+
+  function pintarFichas() {
+    const fichas = M.MARCADORES_CELULAR.slice();
+    if (ctx && ctx.enlace) fichas.push('{enlace}');
+    $('wa-fichas').innerHTML = fichas.map((f) => `<button type="button" class="wa-ficha" data-ficha="${esc(f)}">${esc(f)}</button>`).join('');
+  }
+
+  function pintarPaso1() {
+    const t = E.texto;
+    const p = problemasDelTexto();
+    $('wa-problemas').innerHTML = (t.trim() ? p : []).map((x) => `<div class="wa-problema">⚠ ${esc(x)}</div>`).join('')
+      + (M.usaLugarDeVotacion(t) ? '<div class="wa-nota">Este mensaje dice dónde vota cada persona: quien no tenga puesto o mesa registrados no entra en la lista.</div>' : '');
+    const ej = personaEjemplo();
+    const real = !!(ctx && ctx.ejemplo);
+    const texto = M.reemplazarMarcadores(t, ej, campanaDelTexto());
+    $('wa-previa').textContent = texto || '(Aquí verás el mensaje tal como le llega a la persona)';
+    $('previa-quien').textContent = real ? primerNombre(ej.nombre) : 'María (ejemplo)';
+    $('wa-previa-nota').textContent = real ? 'Con los datos de una persona real de tu lista.' : 'Con datos de ejemplo: todavía no tienes personas con celular en tu lista.';
+    pintarBarra();
+  }
+  function primerNombre(n) { return String(n || '').trim().split(/\s+/)[0] || ''; }
+
+  /* ---------------------------------------------------------------- PASO 2: a quién */
+  function llenarSelect(id, primera, opciones) {
+    const s = $(id);
+    const actual = s.value;
+    s.innerHTML = `<option value="">${esc(primera)}</option>` + opciones.map((o) => `<option value="${esc(o.v)}">${esc(o.t)}</option>`).join('');
+    s.value = actual;
+  }
+  function pintarFiltros() {
+    if (!disp) return;
+    llenarSelect('f-territorio', 'Todos', disp.territorios.map((t) => ({ v: t.id, t: `${t.nombre} (${t.personas})` })));
+    llenarSelect('f-puesto', 'Todos', disp.puestos.map((p) => ({ v: p.nombre, t: `${p.nombre} (${p.personas})` })));
+    llenarSelect('f-apoya', 'Todos', (disp.apoya_a || []).map((a) => ({ v: a, t: ETIQUETA_APOYO[a] || a })));
+    $('campo-apoya').hidden = !(disp.apoya_a && disp.apoya_a.length);
+    $('f-territorio').value = E.f.territorio_id || '';
+    $('f-puesto').value = E.f.puesto || '';
+    $('f-apoya').value = E.f.apoya_a || '';
+    $('f-no-escritos').checked = !!E.f.aun_no_escritos;
+    $('f-autorizados').checked = E.f.solo_autorizados !== false;
+  }
+  function cuerpoFiltros() {
+    return {
+      territorio_id: E.f.territorio_id ? Number(E.f.territorio_id) : null, puesto: E.f.puesto || null, apoya_a: E.f.apoya_a || null,
+      aun_no_escritos: !!E.f.aun_no_escritos, solo_autorizados: E.f.solo_autorizados !== false,
+    };
+  }
+  let secuenciaTotales = 0, temporizador = null;
+  function pedirTotales() {
+    clearTimeout(temporizador);
+    $('wa-total').textContent = 'Calculando…';
+    totales = null;
+    pintarBarra();
+    temporizador = setTimeout(async () => {
+      const mia = ++secuenciaTotales;
+      try {
+        const r = await api('/whatsapp-celular/destinatarios', { method: 'POST', body: { mensaje: E.texto, filtros: cuerpoFiltros() } });
+        if (mia !== secuenciaTotales) return;        // llegó una respuesta más nueva
+        totales = r;
+        pintarTotales();
+      } catch (err) {
+        if (mia !== secuenciaTotales) return;
+        $('wa-total').textContent = err.esErrorDeRed ? 'Sin conexión: no se pudo calcular.' : (err.message || 'No se pudo calcular.');
+      }
+      pintarBarra();
+    }, 250);
+  }
+  function pintarTotales() {
+    const t = totales;
+    if (!t) return;
+    $('wa-total').innerHTML = `<strong id="total-personas">${t.total}</strong>${t.total === 1 ? 'persona recibirá' : 'personas recibirán'} este mensaje`;
+    const x = t.excluidos || {};
+    const filas = [
+      [x.sin_celular, 'sin un celular válido'], [x.dado_de_baja, 'pidieron no recibir mensajes'], [x.no_autoriza, 'no autorizaron WhatsApp'],
+      [x.sin_autorizacion_registrada, 'sin autorización de WhatsApp registrada'], [x.pendiente_confirmar, 'aún no confirman su autorización'],
+      [x.ya_escrito, 'ya les escribiste con este mensaje'], [x.sin_lugar, 'sin puesto o mesa registrados'], [x.repetidos, 'con el mismo celular de otra persona de la lista'],
+    ].filter(([n]) => Number(n) > 0);
+    $('wa-fuera').innerHTML = filas.length ? '<li><strong>Quedan fuera:</strong></li>' + filas.map(([n, txt]) => `<li>${n} ${esc(txt)}</li>`).join('') : '';
+    $('wa-problema-total').innerHTML = t.total === 0 ? '<div class="wa-problema">No hay a quién escribirle con esos filtros.</div>'
+      : (t.total > t.tope ? `<div class="wa-problema">Son ${t.total} personas y cada lista admite hasta ${t.tope}. Afina los filtros (barrio, puesto…) para hacerla más corta.</div>` : '');
+  }
+
+  /* ---------------------------------------------------------------- navegación de pasos */
+  function pintarPasos() {
+    document.querySelectorAll('.wa-paso').forEach((el) => {
+      const n = Number(el.dataset.p);
+      el.classList.toggle('activo', n === paso);
+      el.classList.toggle('hecho', n < paso);
+    });
+    [1, 2, 3].forEach((n) => { $('paso-' + n).hidden = n !== paso; });
+  }
+  function irAPaso(n) {
+    paso = n;
+    avisar('');
+    pintarPasos();
+    if (n === 1) pintarPaso1();
+    if (n === 2) { pintarFiltros(); pedirTotales(); }
+    if (n === 3) pintarResumen();
+    pintarBarra();
+    window.scrollTo(0, 0);
+  }
+  function pintarResumen() {
+    const t = totales || {};
+    const partes = [];
+    const f = E.f;
+    if (f.territorio_id) { const x = (disp.territorios || []).find((y) => String(y.id) === String(f.territorio_id)); if (x) partes.push(x.nombre); }
+    if (f.puesto) partes.push('puesto ' + f.puesto);
+    if (f.apoya_a) partes.push('apoyan a ' + (ETIQUETA_APOYO[f.apoya_a] || f.apoya_a));
+    if (f.aun_no_escritos) partes.push('a quienes aún no les escribiste esto');
+    $('resumen-lista').innerHTML = `<strong>${t.total || 0}</strong> ${t.total === 1 ? 'persona' : 'personas'}${partes.length ? ' · ' + esc(partes.join(' · ')) : ''}.`;
+    $('wa-previa-3').textContent = M.reemplazarMarcadores(E.texto, (t.ejemplo || personaEjemplo()), campanaDelTexto());
+  }
+  function irANueva() { mostrarVista('nueva'); irAPaso(paso > 3 ? 1 : paso); }
+
+  /* ---------------------------------------------------------------- la barra de abajo */
+  function boton(id, texto, clase, extra) { return `<button type="button" class="btn-app ${clase}" id="${id}" ${extra || ''}>${esc(texto)}</button>`; }
+  function pintarBarra() {
+    const b = $('barra-botones');
+    if (vista === 'nueva') {
+      if (paso === 1) {
+        b.innerHTML = boton('btn-sig', 'Siguiente: a quién', 'btn-app-primario', problemasDelTexto().length ? 'disabled' : '');
+      } else if (paso === 2) {
+        const ok = totales && totales.total > 0 && totales.total <= totales.tope;
+        b.innerHTML = boton('btn-atras', 'Atrás', 'btn-app-secundario') + boton('btn-sig', 'Siguiente', 'btn-app-primario', ok ? '' : 'disabled');
+      } else {
+        b.innerHTML = boton('btn-atras', 'Atrás', 'btn-app-secundario') + boton('btn-crear', 'Crear lista y empezar', 'btn-app-primario');
+      }
+    } else if (vista === 'lista') {
+      const pend = abierta ? abierta.envios.filter((e) => e.estado === 'pendiente').length : 0;
+      b.innerHTML = boton('btn-mis', 'Mis envíos', 'btn-app-secundario') + boton('btn-siguiente', pend ? 'Siguiente' : 'Lista terminada', 'btn-app-primario', pend ? '' : 'disabled');
+    } else {
+      b.innerHTML = boton('btn-nueva', 'Nueva lista', 'btn-app-primario');
+    }
+  }
+  $('barra-botones').addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('button'); if (!btn || btn.disabled) return;
+    if (btn.id === 'btn-sig') { if (paso === 1) irAPaso(2); else if (paso === 2) irAPaso(3); }
+    else if (btn.id === 'btn-atras') irAPaso(paso - 1);
+    else if (btn.id === 'btn-crear') await crearLista(btn);
+    else if (btn.id === 'btn-siguiente') irAlSiguiente(true);
+    else if (btn.id === 'btn-mis') { location.hash = '#mis'; }
+    else if (btn.id === 'btn-nueva') { location.hash = ''; irANueva(); }
+  });
+
+  async function crearLista(btn) {
+    btn.disabled = true; btn.textContent = 'Creando…';
+    try {
+      const r = await api('/whatsapp-celular/campanas', { method: 'POST', body: { mensaje: E.texto, filtros: cuerpoFiltros(), plantilla_id: E.plantillaId } });
+      borrarBorrador();
+      E.texto = ''; E.plantillaId = null; paso = 1;
+      location.hash = '#c=' + r.campana_id;
+    } catch (err) {
+      avisar(err.message || 'No se pudo crear la lista.');
+      pintarBarra();
+    }
+  }
+
+  /* ---------------------------------------------------------------- MIS ENVÍOS */
+  async function irAMis() {
+    mostrarVista('mis');
+    $('mis-listas').innerHTML = '<p class="wa-cargando">Cargando…</p>';
+    try {
+      const listas = await api('/whatsapp-celular/campanas');
+      if (!listas.length) { $('mis-listas').innerHTML = '<p class="vacio-app"><span class="ico">💬</span>Todavía no has armado ninguna lista. Toca «Nueva lista» para empezar.</p>'; return; }
+      $('mis-listas').innerHTML = listas.map((l) => `
+        <button type="button" class="wa-envio-tarjeta" data-lista="${l.id}">
+          <div class="arriba"><span class="titulo">${esc(l.nombre)}</span><span class="fecha">${esc(fechaCorta(l.creada))}</span></div>
+          <p class="avance"><strong>${l.enviados} de ${l.total}</strong> enviados${l.omitidos ? ` · ${l.omitidos} omitidos` : ''} · ${l.pendientes ? `<span class="pildora aviso">Faltan ${l.pendientes}</span>` : '<span class="pildora ok">Terminada</span>'}</p>
+        </button>`).join('');
+    } catch (err) {
+      $('mis-listas').innerHTML = `<p class="vacio-app">${esc(err.message || 'No se pudieron cargar tus listas.')}</p>`;
+    }
+  }
+  $('mis-listas').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-lista]'); if (b) location.hash = '#c=' + b.dataset.lista;
+  });
+
+  /* ---------------------------------------------------------------- UNA LISTA ABIERTA */
+  function urlDe(e) {
+    return M.urlWhatsapp(e.celular, M.reemplazarMarcadores(abierta.lista.mensaje, { nombre: e.nombre, puesto: e.puesto, mesa: e.mesa }, abierta.contexto));
+  }
+  function ordenarFilas() {
+    const pend = abierta.envios.filter((e) => e.estado === 'pendiente');
+    const hechos = abierta.envios.filter((e) => e.estado !== 'pendiente')
+      .sort((a, b) => String(a.enviado_en || '').localeCompare(String(b.enviado_en || '')) || a.id - b.id);   // lo recién enviado queda al final
+    return pend.concat(hechos);
+  }
+  function conteos() {
+    const c = { total: abierta.envios.length, enviados: 0, omitidos: 0, pendientes: 0 };
+    abierta.envios.forEach((e) => { if (e.estado === 'enviado') c.enviados++; else if (e.estado === 'omitido') c.omitidos++; else c.pendientes++; });
+    return c;
+  }
+  function pintarLista(resaltarId) {
+    const c = conteos();
+    $('lista-nombre').textContent = abierta.lista.nombre;
+    $('lista-contador').textContent = `${c.enviados} de ${c.total} enviados`;
+    $('lista-barra').style.width = (c.total ? Math.round((c.enviados + c.omitidos) * 100 / c.total) : 0) + '%';
+    $('lista-detalle').textContent = c.pendientes ? `Faltan ${c.pendientes}${c.omitidos ? ` · ${c.omitidos} omitidos` : ''}.` : `Terminaste esta lista${c.omitidos ? ` (${c.omitidos} omitidos)` : ''}.`;
+    const filas = ordenarFilas();
+    const primera = filas.find((e) => e.estado === 'pendiente');
+    const siguienteId = resaltarId !== undefined ? resaltarId : (primera ? primera.id : null);
+    $('lista-filas').innerHTML = filas.map((e) => {
+      const datos = `<div class="datos"><span class="nombre">${esc(e.nombre)}</span><span class="dato">${esc(e.barrio || 'Sin barrio o vereda')}</span></div>`;
+      let acciones;
+      if (e.estado === 'pendiente') {
+        acciones = `<div class="wa-acciones"><a class="wa-abrir" data-abrir="${e.id}" href="${esc(urlDe(e) || '#')}" target="_blank" rel="noopener">Abrir WhatsApp</a>`
+          + `<button type="button" class="wa-pequeno" data-omitir="${e.id}">Omitir</button></div>`;
+      } else if (e.estado === 'enviado') {
+        acciones = `<div class="wa-acciones"><div class="wa-sello">Enviado ✓ ${esc(horaColombia(e.enviado_en))}</div>`
+          + `<a class="wa-abrir suave" data-reabrir="${e.id}" href="${esc(urlDe(e) || '#')}" target="_blank" rel="noopener">Abrir otra vez</a></div>`;
+      } else {
+        const propia = e.motivo === 'La omitiste desde el celular.';
+        acciones = `<div class="wa-acciones"><div class="wa-sello gris">${propia ? 'Omitido' : 'No se le escribe'}</div>`
+          + (propia ? `<button type="button" class="wa-pequeno" data-deshacer="${e.id}">Deshacer</button>` : '') + `</div>`;
+      }
+      const dato2 = e.estado === 'omitido' && e.motivo && e.motivo !== 'La omitiste desde el celular.' ? `<span class="dato">${esc(e.motivo)}</span>` : '';
+      return `<div class="wa-fila ${e.estado === 'pendiente' ? '' : 'hecha'} ${e.id === siguienteId && e.estado === 'pendiente' ? 'siguiente' : ''}" id="fila-${e.id}" data-estado="${e.estado}">`
+        + `${datos.replace('</div>', dato2 + '</div>')}${acciones}</div>`;
+    }).join('');
+    pintarBarra();
+  }
+  async function abrirLista(id) {
+    mostrarVista('lista');
+    $('lista-filas').innerHTML = '<p class="wa-cargando">Cargando…</p>';
+    $('lista-nombre').textContent = ''; $('lista-contador').textContent = ''; $('lista-detalle').textContent = '';
+    try {
+      abierta = await api('/whatsapp-celular/campanas/' + id);
+      pintarLista();
+      vaciarCola();
+    } catch (err) {
+      abierta = null;
+      $('lista-filas').innerHTML = `<p class="vacio-app">${esc(err.message || 'No se pudo abrir la lista.')}</p>`;
+      pintarBarra();
+    }
+  }
+  function irAlSiguiente(desplazar) {
+    const fila = document.querySelector('.wa-fila[data-estado="pendiente"]');
+    document.querySelectorAll('.wa-fila.siguiente').forEach((x) => x.classList.remove('siguiente'));
+    if (!fila) return;
+    fila.classList.add('siguiente');
+    if (desplazar) fila.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  /* Marcar. El enlace de WhatsApp lo abre el propio <a> (el navegador solo deja abrir una ventana dentro del toque); esto solo anota. */
+  async function marcar(id, accion) {
+    const e = abierta.envios.find((x) => x.id === id); if (!e) return;
+    const antes = { estado: e.estado, enviado_en: e.enviado_en, motivo: e.motivo };
+    const nuevo = accion === 'enviado' ? 'enviado' : (accion === 'omitido' ? 'omitido' : 'pendiente');
+    if (e.estado === nuevo) return;
+    e.estado = nuevo;
+    e.enviado_en = nuevo === 'enviado' ? ahoraColombia() : null;
+    e.motivo = nuevo === 'omitido' ? 'La omitiste desde el celular.' : null;
+    const siguiente = ordenarFilas().find((x) => x.estado === 'pendiente');
+    setTimeout(() => pintarLista(siguiente ? siguiente.id : null), accion === 'enviado' ? 350 : 0);   // sin quitar el enlace en pleno toque
+    try {
+      const r = await api(`/whatsapp-celular/campanas/${abierta.lista.id}/envios/${id}/${accion}`, { method: 'POST', body: {} });
+      if (r && r.envio && r.envio.enviado_en && nuevo === 'enviado') e.enviado_en = r.envio.enviado_en;
+    } catch (err) {
+      if (err && err.esErrorDeRed) {
+        encolar(abierta.lista.id, id, accion);
+        mostrarToast('Sin señal: lo anotaré cuando vuelva.', 'ok');
+      } else {
+        Object.assign(e, antes);
+        mostrarToast(err.message || 'No se pudo anotar.', 'error');
+        pintarLista();
+      }
+    }
+  }
+  $('lista-filas').addEventListener('click', (ev) => {
+    if (!abierta) return;
+    const a = ev.target.closest('[data-abrir]');
+    if (a) { marcar(Number(a.dataset.abrir), 'enviado'); return; }          // el <a> sigue su camino y abre el chat
+    const o = ev.target.closest('[data-omitir]');
+    if (o) { marcar(Number(o.dataset.omitir), 'omitido'); return; }
+    const d = ev.target.closest('[data-deshacer]');
+    if (d) marcar(Number(d.dataset.deshacer), 'deshacer');
+  });
+
+  /* ---------------------------------------------------------------- eventos del paso 1 y 2 */
+  let seleccion = { a: 0, b: 0 };
+  function recordarSeleccion() { const t = $('mensaje'); seleccion = { a: t.selectionStart, b: t.selectionEnd }; }
+  function cambioDeTexto() {
+    E.texto = $('mensaje').value;
+    // Si lo escrito deja de ser igual al de la plantilla, ya es un mensaje propio.
+    const p = plantillas.find((x) => x.id === E.plantillaId);
+    if (p && p.cuerpo !== E.texto) { E.plantillaId = null; $('plantilla').value = ''; }
+    guardarBorrador();
+    pintarPaso1();
+  }
+  $('mensaje').addEventListener('input', () => { recordarSeleccion(); cambioDeTexto(); });
+  ['keyup', 'click', 'select', 'blur'].forEach((n) => $('mensaje').addEventListener(n, recordarSeleccion));
+  $('wa-fichas').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-ficha]'); if (!b) return;
+    const t = $('mensaje'); const ficha = b.dataset.ficha;
+    const a = Math.min(seleccion.a, t.value.length), z = Math.min(seleccion.b, t.value.length);
+    t.value = t.value.slice(0, a) + ficha + t.value.slice(z);
+    const pos = a + ficha.length;
+    t.focus({ preventScroll: true });
+    t.setSelectionRange(pos, pos);
+    recordarSeleccion();
+    cambioDeTexto();
+  });
+  $('plantilla').addEventListener('change', () => {
+    const p = plantillas.find((x) => String(x.id) === $('plantilla').value);
+    if (!p) { E.plantillaId = null; guardarBorrador(); return; }
+    if (E.texto.trim() && E.texto !== p.cuerpo && !window.confirm('¿Reemplazar el mensaje que ya escribiste por esta plantilla?')) {
+      $('plantilla').value = E.plantillaId || ''; return;
+    }
+    E.plantillaId = p.id; E.texto = p.cuerpo; $('mensaje').value = p.cuerpo; seleccion = { a: p.cuerpo.length, b: p.cuerpo.length };
+    guardarBorrador(); pintarPaso1();
+  });
+  function cambioDeFiltros() {
+    E.f.territorio_id = $('f-territorio').value; E.f.puesto = $('f-puesto').value; E.f.apoya_a = $('f-apoya').value;
+    E.f.aun_no_escritos = $('f-no-escritos').checked; E.f.solo_autorizados = $('f-autorizados').checked;
+    guardarBorrador(); pedirTotales();
+  }
+  ['f-territorio', 'f-puesto', 'f-apoya', 'f-no-escritos', 'f-autorizados'].forEach((id) => $(id).addEventListener('change', cambioDeFiltros));
+  $('pest-nueva').addEventListener('click', () => { if (location.hash) location.hash = ''; else irANueva(); });
+  $('pest-mis').addEventListener('click', () => { location.hash = '#mis'; });
+
+  /* ---------------------------------------------------------------- arranque */
+  function ponerAvisoPegajoso() {
+    const barra = $('app-barra'), aviso = $('wa-aviso');
+    const medir = () => { aviso.style.top = barra.offsetHeight + 'px'; };
+    medir();
+    if (window.ResizeObserver) new ResizeObserver(medir).observe(barra); else window.addEventListener('resize', medir);
+  }
+
+  (async () => {
+    const usuario = await requerirSesionApp();
+    if (!usuario) return;
+    yo = usuario;
+    pintarBarraApp('Enviar por WhatsApp', 'Uno por uno, desde tu WhatsApp', inicioDeLaApp(usuario));
+    ponerAvisoPegajoso();
+    try {
+      [ctx, plantillas, disp] = await Promise.all([
+        api('/whatsapp-celular/contexto'), api('/whatsapp-celular/plantillas'), api('/whatsapp-celular/filtros'),
+      ]);
+    } catch (err) {
+      $('vista-nueva').hidden = false; $('wa-pestanas').hidden = true; $('paso-1').hidden = true; $('barra-fija').hidden = true;
+      avisar(err.status === 403 ? (err.message || 'Esta pantalla no está activa para tu cuenta.') : (err.esErrorDeRed ? 'Sin conexión. Vuelve a intentar cuando tengas señal.' : (err.message || 'No se pudo abrir la pantalla.')));
+      return;
+    }
+    $('plantilla').innerHTML = '<option value="">Escribir uno propio…</option>' + plantillas.map((p) => {
+      const sinEnlace = p.usa_enlace && !ctx.enlace;
+      return `<option value="${p.id}" ${sinEnlace ? 'disabled' : ''}>${esc(p.nombre.replace(/^WhatsApp\s*·\s*/i, ''))}${sinEnlace ? ' (necesita tu enlace)' : ''}</option>`;
+    }).join('');
+    pintarFichas();
+    leerBorrador();
+    $('mensaje').value = E.texto;
+    $('plantilla').value = plantillas.some((p) => p.id === E.plantillaId) ? String(E.plantillaId) : '';
+    seleccion = { a: E.texto.length, b: E.texto.length };
+    paso = 1;
+    vaciarCola();
+    await segunHash();
+  })();
+})();
+</script>
+</body>
+</html>

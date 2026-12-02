@@ -22,7 +22,7 @@
 // servidor (y de paso se refresca la copia guardada); la copia guardada
 // solo entra en juego cuando el intento de red falla por falta de señal
 // — que es exactamente para lo que existe este Service Worker.
-const CACHE_NAME = 'estrategia-v258';
+const CACHE_NAME = 'estrategia-v259';
 const ARCHIVOS_CASCARON = [
   // Compartido / login (para poder cambiar de cuenta guardada sin conexión)
   '/login.html',
@@ -140,6 +140,8 @@ const ARCHIVOS_CASCARON = [
   '/js/instalar-app.js',
   '/js/mesas-testigo.js',
   '/js/baja-manual.js',
+  '/js/marcadores-whatsapp.js',   // parche 392: los marcadores de WhatsApp; lo cargan Votantes y Estructura territorial (asistente de escritorio), que están en esta coraza
+
   '/js/permitir-visitas.js',
   // Va en la coraza porque la app del celular lo usa SIN CONEXIÓN: sin él,
   // los campos con lista se quedan con el comportamiento del navegador y
@@ -184,6 +186,8 @@ const PANTALLAS_DE_COMPLEMENTOS = [
   '/app/logistica.html',
   // «Faltan por votar» (parche 319): se usa sin señal (lista guardada y marcas en cola).
   '/app/faltantes.html',
+  // «Enviar por WhatsApp» (parche 392): complemento apagado de fábrica (403 mientras lo esté). Necesita señal para armar la lista; sin ella solo abre la pantalla.
+  '/app/enviar-whatsapp.html',
 ];
 
 self.addEventListener('install', (evento) => {

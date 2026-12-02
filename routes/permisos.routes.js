@@ -35,6 +35,9 @@ const MODULOS = [
   // «Aviso en la app» (push). Existía en el menú y en la siembra de fábrica (init-db.js) pero NO en este catálogo: no se podía
   // gobernar desde la matriz, y al superadministrador —cuyo menú se arma con ESTA lista— no le aparecía la entrada.
   { clave: 'enviar_push', etiqueta: 'Aviso en la app' },
+  // «WhatsApp desde el celular» (parche 392): el líder arma su lista y abre el chat de cada persona desde su propio WhatsApp. Es el módulo del complemento
+  // `whatsapp_celular`: apagado el complemento, no aparece ni se puede usar. De fábrica: administrador, coordinador, líder y sublíder.
+  { clave: 'enviar_whatsapp_celular', etiqueta: 'WhatsApp desde el celular' },
   { clave: 'configurar_crm', etiqueta: 'Configurar CRM' },
   // Recordatorios automáticos: la pestaña «Recordatorios» de Configuración (interruptor, fecha permitida, tope de SMS, silencio, reglas e historial).
   { clave: 'recordatorios', etiqueta: 'Recordatorios automáticos' },

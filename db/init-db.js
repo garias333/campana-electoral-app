@@ -427,6 +427,10 @@ const PERMISOS_POR_DEFECTO = {
   // sabiendo por qué.
   enviar_push: ['admin', 'coordinador', 'lider', 'asistente_administrativo'],
   configurar_crm: ['admin'],
+  // «WhatsApp desde el celular» (parche 392, orden 177): el líder arma su lista de votantes y abre el chat de cada uno desde su propio WhatsApp. De fábrica lo
+  // tienen administrador, coordinador, líder y sublíder (el sublíder SÍ es un rol con usuario y celular); el asistente administrativo no. Solo se usa con el
+  // complemento `whatsapp_celular` encendido, que nace apagado. El INSERT IGNORE no pisa lo que el administrador ya editó.
+  enviar_whatsapp_celular: ['admin', 'coordinador', 'lider', 'sublider'],
   // «Usuarios» (pestaña de Configuración): sembrada desde el parche 328. Sin su fila, guardar la matriz de permisos sin ella escribía permitido = 0 al
   // administrador y le ocultaba la pestaña (duda 6 del parche 299); INSERT IGNORE, así que no pisa lo que ya haya.
   usuarios: ['admin'],
@@ -2103,6 +2107,19 @@ async function main() {
     ['WhatsApp · Agradecimiento post jornada', 'whatsapp', null,
      '{primer_nombre}, gracias por su apoyo en esta jornada. Cada voto fue trabajo de gente como usted. — {candidato}'],
 
+    // --- WhatsApp desde el celular (parche 392, orden 177) ------------------------------------------------------------
+    //
+    // Tres de ejemplo para el líder. NINGUNA nombra el cargo (precampaña) y las dos primeras tampoco hablan de voto ni de elecciones; la tercera dice dónde
+    // vota la persona y por eso las lleva. Usan solo los marcadores que el celular llena: {primer_nombre}, {candidato}, {slogan}, {puesto}, {mesa} y {enlace}
+    // (el enlace de inscripción de QUIEN ESCRIBE). La de la invitación lleva [corchetes] a propósito: el líder completa día, hora y lugar, y la pantalla
+    // no lo deja seguir mientras queden. Los nombres no se parecen a los de arriba ni siquiera sin tildes (la columna compara sin ellas).
+    ['WhatsApp · Saludo e invitación a inscribirse', 'whatsapp', null,
+     'Hola {primer_nombre}, te escribo del equipo de {candidato}. {slogan}\nTe invito a inscribirte en menos de un minuto desde tu celular: {enlace}'],
+    ['WhatsApp · Invitación a un encuentro', 'whatsapp', null,
+     'Hola {primer_nombre}, el equipo de {candidato} te invita a nuestro encuentro el [día] a las [hora] en [lugar]. Cuento contigo.'],
+    ['WhatsApp · Recordatorio de dónde vota', 'whatsapp', null,
+     'Hola {primer_nombre}, te recuerdo que votas en {puesto}, mesa {mesa}. Lleva tu cédula. Equipo de {candidato}.'],
+
     ['Bienvenida al equipo', 'email', 'Bienvenido a la campaña',
      'Hola {nombre},\n\nGracias por sumarse a nuestra campaña. Desde hoy hace parte del equipo que está construyendo esto en {municipio}.\n\nEn los próximos días le estaremos compartiendo información sobre encuentros y actividades.\n\n{slogan}\n\n---\nSi no desea seguir recibiendo estos correos, use el enlace para darse de baja que aparece al pie de este mensaje.'],
     ['Invitación a evento (correo)', 'email', 'Lo esperamos en nuestro próximo encuentro',
@@ -3640,12 +3657,13 @@ async function main() {
       actualizado_por INT NULL COMMENT 'Quién lo encendió o lo apagó por última vez',
       actualizado_en DATETIME NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+  // `whatsapp_celular` se sumó en el parche 392 (orden 177): mismo trato, nace APAGADA y no se toca lo que ya se encendió.
   // `boton_testigos_celular` se sumó en el parche 347 (orden 69): mismo trato, nace APAGADA y no se toca lo que ya se encendió.
   // `faltan_por_votar` se sumó en el parche 319: INSERT IGNORE, así que las campañas que ya tenían las nueve filas la reciben APAGADA y no se toca lo que ya se encendió.
-  for (const clave of ['solicitudes', 'tareas', 'puerta_a_puerta', 'puerta_panel', 'alertas_dia_d', 'resultados_dia_d', 'transporte_dia_d', 'logistica_dia_d', 'faltan_por_votar', 'finanzas', 'boton_testigos_celular']) {
+  for (const clave of ['solicitudes', 'tareas', 'puerta_a_puerta', 'puerta_panel', 'alertas_dia_d', 'resultados_dia_d', 'transporte_dia_d', 'logistica_dia_d', 'faltan_por_votar', 'finanzas', 'boton_testigos_celular', 'whatsapp_celular']) {
     await connection.query('INSERT IGNORE INTO complementos_campana (clave, activo) VALUES (?, 0)', [clave]);
   }
-  console.log('Tabla de los complementos lista (los once apagados de fábrica; no se pisa lo que ya se encendió).');
+  console.log('Tabla de los complementos lista (los doce apagados de fábrica; no se pisa lo que ya se encendió).');
 
   await sembrarPermisosPorDefecto(connection);
 

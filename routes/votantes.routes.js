@@ -243,7 +243,7 @@ const SQL_AREA_EFECTIVA = `COALESCE(
   v.area)`;
 
 router.get('/', async (req, res) => {
-  const { q, territorio_id, apoya_a, lider_id, area, zona_id, municipio_id, tipo_votante, categoria, no_contactar, origen, sin_confirmar, autorizacion, page = 1, limit = 50 } = req.query;
+  const { q, territorio_id, apoya_a, lider_id, area, zona_id, municipio_id, tipo_votante, categoria, no_contactar, origen, sin_confirmar, autorizacion, puesto, page = 1, limit = 50 } = req.query;
   const offset = (Math.max(1, parseInt(page)) - 1) * parseInt(limit);
   const condiciones = [];
   const params = [];
@@ -257,6 +257,8 @@ router.get('/', async (req, res) => {
     params.push(`%${q}%`, `%${q}%`, `%${q}%`);
   }
   if (territorio_id) { condiciones.push(`v.territorio_id = ?`); params.push(territorio_id); }
+  // Puesto de votación (orden 177): el mismo texto que la ficha guarda en su lugar de votación. Un valor vacío no filtra.
+  if (puesto && String(puesto).trim()) { condiciones.push(`v.puesto_votacion = ?`); params.push(String(puesto).trim()); }
   if (apoya_a) { condiciones.push(`JSON_CONTAINS(v.apoya_a, JSON_QUOTE(?))`); params.push(apoya_a); }
   if (lider_id) { condiciones.push(`v.lider_id = ?`); params.push(lider_id); }
   if (area) { condiciones.push(`${SQL_AREA_EFECTIVA} = ?`); params.push(area); }

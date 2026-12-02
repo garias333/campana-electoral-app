@@ -309,6 +309,8 @@ app.use('/api/puerta-a-puerta', require('./routes/puertaAPuerta.routes'));
 app.use('/api/recordatorios', require('./routes/recordatorios.routes'));
 // Tareas de dirección (orden 116): SOLO el candidato y el superadministrador (403 para todos los demás, sin pasar por la matriz de permisos). Distinta de «Tareas» (las de campo).
 app.use('/api/tareas-direccion', require('./routes/tareasDireccion.routes'));
+// WhatsApp desde el celular (orden 177): el líder arma su lista y abre el chat de cada persona desde su propio WhatsApp. Complemento apagado de fábrica: sin él, 403 para todos.
+app.use('/api/whatsapp-celular', require('./routes/whatsappCelular.routes'));
 
 // Retoma cualquier campaña de Email/SMS que haya quedado a medias
 // si el proceso se reinició en medio de un envío grande (ver

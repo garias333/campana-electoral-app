@@ -4,9 +4,8 @@
  * LO QUE ESTO NO ES, Y CONVIENE QUE QUEDE ESCRITO
  *   No es un envío masivo. WhatsApp Web no tiene uno: un enlace `wa.me` abre
  *   UN chat. Mandar a ochenta personas de un clic solo se puede por la API de
- *   WhatsApp Business —que esta aplicación descartó a propósito, porque obliga
- *   a plantillas aprobadas por Meta y mete a la campaña en su política— o con
- *   un automatizador no oficial, que es la vía corta a que le cierren la línea.
+ *   WhatsApp —con plantillas aprobadas por Meta, que es otro canal— o con un
+ *   automatizador no oficial, que es la vía corta a que le cierren la línea.
  *
  * LO QUE SÍ ES
  *   Un asistente: el mensaje se escribe UNA vez y la aplicación va abriendo el
@@ -27,44 +26,27 @@
  *
  * El mensaje sale de la cuenta personal de quien está en el computador, con su
  * número. No pasa por ningún proveedor y no gasta créditos.
+ *
+ * LOS MARCADORES Y SU REEMPLAZO viven desde el parche 392 en /js/marcadores-whatsapp.js (el mismo archivo lo usa el servidor y la pantalla del
+ * celular «Enviar por WhatsApp»): esta pantalla tiene que cargarlo ANTES. El marcador {enlace} (el enlace de inscripción de quien escribe) no se
+ * ofrece aquí y las plantillas que lo traen no se listan: este asistente no sabe de quién es el enlace.
  */
 'use strict';
 
 (function () {
-  // Los dos primeros cambian POR PERSONA; los dos últimos son de la campaña
-  // y valen lo mismo para todos. Se separan porque los de campaña se leen una
-  // sola vez al abrir el asistente, y no una por destinatario.
-  // {puesto} y {mesa} salen de la ficha de cada votante (solo si la pantalla que abre el
-  // asistente los trae: Votantes sí; Estructura no, y ahí queda vacío). {enlace_ya_vote}
-  // lo pide al servidor y solo se genera para quien autorizó WhatsApp expresamente.
-  const MARCADORES_PERSONA = ['{nombre}', '{primer_nombre}', '{puesto}', '{mesa}', '{enlace_ya_vote}'];
-  const MARCADORES_CAMPANA = ['{candidato}', '{slogan}'];
-  const MARCADORES = [...MARCADORES_PERSONA, ...MARCADORES_CAMPANA];
+  const M = window.MarcadoresWhatsapp;
+  if (!M) { console.error('whatsapp-lote.js necesita /js/marcadores-whatsapp.js cargado antes.'); return; }
 
-  function soloDigitos(t) { return String(t || '').replace(/\D/g, ''); }
+  // Los de persona cambian POR PERSONA; los de campaña valen lo mismo para todos y se leen una sola vez al abrir el asistente, no una por destinatario.
+  // {puesto} y {mesa} salen de la ficha de cada votante (solo si la pantalla que abre el asistente los trae: Votantes sí; Estructura no, y ahí queda
+  // vacío). {enlace_ya_vote} lo pide al servidor y solo se genera para quien autorizó WhatsApp expresamente. {enlace} no se ofrece (ver el encabezado).
+  const MARCADORES = M.MARCADORES.filter((m) => m !== '{enlace}');
 
-  /** 57 delante, pero solo si no lo trae ya: si no, quedaría 5757… */
-  function aInternacional(telefono) {
-    const d = soloDigitos(telefono);
-    if (!d) return null;
-    return d.startsWith('57') ? d : '57' + d;
-  }
+  const aInternacional = M.aInternacional;
+  const soloDigitos = M.soloDigitos;
 
   function reemplazarMarcadores(texto, persona, campana = {}, enlaceYaVote = '') {
-    const nombre = String(persona.nombre || '').trim();
-    // Los de campaña se reemplazan por cadena vacía si no están configurados,
-    // no por el marcador crudo: mandar «Hola Ana, {slogan}» es peor que
-    // mandar la frase sin él. Quien configure el eslogan lo verá aparecer.
-    return String(texto || '')
-      .replace(/\{nombre\}/gi, nombre)
-      .replace(/\{primer_nombre\}/gi, nombre.split(/\s+/)[0] || nombre)
-      .replace(/\{puesto\}/gi, String(persona.puesto || '').trim())
-      .replace(/\{mesa\}/gi, String(persona.mesa || '').trim())
-      .replace(/\{enlace_ya_vote\}/gi, enlaceYaVote)
-      .replace(/\{candidato\}/gi, String(campana.candidato || '').trim())
-      .replace(/\{slogan\}/gi, String(campana.slogan || '').trim())
-      .replace(/[ \t]{2,}/g, ' ')       // sin marcador, no queda doble espacio
-      .trim();
+    return M.reemplazarMarcadores(texto, persona, campana, enlaceYaVote);
   }
 
   function escapar(t) {
@@ -111,7 +93,7 @@
     let plantillas = [];
     try {
       const todas = await api('/comunicaciones/plantillas');
-      plantillas = (todas || []).filter(p => p.canal === 'whatsapp' || p.canal === 'cualquiera');
+      plantillas = (todas || []).filter(p => (p.canal === 'whatsapp' || p.canal === 'cualquiera') && !M.usaEnlace(p.cuerpo));
     } catch (_) { /* sin desplegable */ }
 
     const conTelefono = [];

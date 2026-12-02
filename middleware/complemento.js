@@ -77,6 +77,7 @@ const PAGINAS = {
   '/app/alertas-dia-d.html': 'alertas_dia_d',
   '/app/logistica.html': 'logistica_dia_d',
   '/app/faltantes.html': 'faltan_por_votar',
+  '/app/enviar-whatsapp.html': 'whatsapp_celular',
   '/finanzas.html': 'finanzas',
 };
 Object.values(PAGINAS).forEach((c) => exigirClaveConocida(c, 'PAGINAS'));

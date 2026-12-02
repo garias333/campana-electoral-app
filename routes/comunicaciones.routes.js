@@ -1164,9 +1164,10 @@ router.get('/campanas/:id', async (req, res) => {
  * Devuelve el SID de Twilio cuando aplica (SMS) — null para los canales
  * de correo, que no tienen ese concepto.
  *
- * WhatsApp ya no está: Meta prohíbe las campañas políticas en su API de
- * negocios (ver POST /campanas). El parámetro adjuntoUrl se conserva
- * porque era exclusivo de ese canal y hoy siempre llega en null.
+ * WhatsApp no pasa por aquí: el envío masivo por API todavía no existe (ver
+ * POST /campanas) y «WhatsApp desde el celular» abre los chats desde el
+ * WhatsApp de cada líder. El parámetro adjuntoUrl se conserva porque era
+ * exclusivo de ese canal y hoy siempre llega en null.
  */
 async function enviarUno(canal, contacto, asunto, mensaje, adjuntoUrl, statusCallbackUrl, urlBaja, ctx = {}) {
   if (canal === 'email') {
@@ -1797,15 +1798,16 @@ async function reanudarCampanasPendientes() {
 // Crea una campaña y arranca el envío. Devuelve de inmediato con el id de
 // la campaña — el envío real sigue en segundo plano.
 //
-// WhatsApp está DESACTIVADO a propósito: Meta prohíbe las campañas
-// políticas en su API de negocios (WhatsApp Business), así que usarlo
-// arriesga la cuenta. Se apagó en la interfaz y se rechaza aquí, que es
-// lo que de verdad cierra la puerta — la pantalla se puede saltar
-// llamando a la API directo.
+// El envío MASIVO por WhatsApp (por API) todavía no existe aquí: se rechaza
+// en este punto, que es lo que de verdad cierra la puerta — la pantalla se
+// puede saltar llamando a la API directo. Lo que sí hay es «WhatsApp desde
+// el celular» (routes/whatsappCelular.routes.js): cada líder abre el chat de
+// sus votantes desde su propio WhatsApp, sin pasar por esta ruta. Sus listas
+// son campañas de canal 'whatsapp' que NUNCA se despachan (nacen en borrador
+// sin fecha); el canal masivo por API es otra orden.
 //
-// NO se arrancaron los ENUM de la base ni la clasificación de respuestas
-// entrantes de webhooks.routes.js: eso es historia, y si Meta cambia de
-// política volver a encenderlo es agregar 'whatsapp' a la lista de abajo.
+// NO se tocaron los ENUM de la base ni la clasificación de respuestas
+// entrantes de webhooks.routes.js: quedan listos para cuando llegue.
 //
 // El adjunto (campo "archivo") era exclusivo de WhatsApp, así que hoy no
 // lo admite ningún canal.
@@ -1829,7 +1831,7 @@ router.post('/campanas', upload.single('archivo'), async (req, res) => {
     return res.status(400).json({ error: 'Nombre, canal y mensaje son obligatorios.' });
   }
   if (canal === 'whatsapp') {
-    return res.status(400).json({ error: 'El canal WhatsApp no está disponible: Meta no permite campañas políticas en su API de negocios.' });
+    return res.status(400).json({ error: 'El envío masivo por WhatsApp todavía no está disponible. Mientras tanto, cada líder puede escribirle a sus votantes desde su celular en «Enviar por WhatsApp».' });
   }
   if (!['email', 'sms', 'email_personal', 'push'].includes(canal)) {
     return res.status(400).json({ error: 'Canal no válido.' });

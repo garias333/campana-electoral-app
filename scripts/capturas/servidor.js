@@ -89,6 +89,7 @@ function crear(pool, opciones = {}) {
   montar('/api/tareas', 'tareas.routes');
   montar('/api/puerta-a-puerta', 'puertaAPuerta.routes');
   montar('/api/tareas-direccion', 'tareasDireccion.routes');   // orden 116
+  montar('/api/whatsapp-celular', 'whatsappCelular.routes');   // orden 177
   montar('/api/candidato', 'candidato.routes');
   app.use('/api', (req, res) => res.status(404).json({ error: 'sin ruta en el servidor de capturas' }));
 

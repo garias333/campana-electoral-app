@@ -99,6 +99,9 @@ const MENU_LIDER = [
   // Tu enlace y tu QR de inscripción: la gente se inscribe sola desde su celular y queda en tu lista.
   // MENU_COORDINADOR hereda esta entrada (se arma con ...MENU_LIDER); el administrador no tiene enlace propio.
   { href: '/app/mi-enlace.html', icono: '🔗', titulo: 'Mi enlace de inscripción', subtitulo: 'Tu QR para que la gente se inscriba sola' },
+  // WhatsApp desde el celular (parche 392, orden 177): arma una lista de TUS votantes y abre el chat de cada uno desde tu WhatsApp. Apagado de fábrica: solo con «Ver» en el módulo
+  // `enviar_whatsapp_celular` y el complemento `whatsapp_celular` encendido. El coordinador la hereda; el administrador no tiene entrada (no escribe desde su celular a la base).
+  { href: '/app/enviar-whatsapp.html', icono: '💬', titulo: 'Enviar por WhatsApp', subtitulo: 'Escríbeles uno por uno desde tu WhatsApp', modulo: 'enviar_whatsapp_celular', complemento: 'whatsapp_celular' },
   // Solicitudes ciudadanas (parche 303): las necesidades del territorio que la gente cuenta. Apagado de fábrica: solo con «Ver» en el módulo `solicitudes`.
   { href: '/app/solicitud-nueva.html', icono: '📣', titulo: 'Registrar una solicitud', subtitulo: 'Una necesidad del barrio o la vereda, también sin señal', modulo: 'solicitudes', complemento: 'solicitudes' },
   { href: '/app/mis-solicitudes.html', icono: '📋', titulo: 'Mis solicitudes', subtitulo: 'Las que registraste y las que te asignaron', modulo: 'solicitudes', complemento: 'solicitudes' },
@@ -247,6 +250,7 @@ const ORDEN_MENU_APP = {
   '/app/admin-estructura.html': [1, 4],
   '/territorial.html?app=1#nuevo': [1, 5],
   '/territorial.html?app=1&volver=/app/mis-lideres.html#nuevo': [1, 0],   // «Agregar líder» del coordinador (orden 83): único botón de su grupo «Registro»
+  '/app/enviar-whatsapp.html': [2, 0],     // no hay un grupo de «comunicación»: va con el trabajo de campo, que es lo que es (escribirle a su gente)
   '/app/puerta-a-puerta.html': [2, 1], '/puerta-listas.html': [2, 1],
   '/app/solicitud-nueva.html': [2, 2],
   '/app/mis-solicitudes.html': [2, 3],
