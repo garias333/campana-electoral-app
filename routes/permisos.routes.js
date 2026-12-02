@@ -38,6 +38,9 @@ const MODULOS = [
   // «WhatsApp desde el celular» (parche 392): el líder arma su lista y abre el chat de cada persona desde su propio WhatsApp. Es el módulo del complemento
   // `whatsapp_celular`: apagado el complemento, no aparece ni se puede usar. De fábrica: administrador, coordinador, líder y sublíder.
   { clave: 'enviar_whatsapp_celular', etiqueta: 'WhatsApp desde el celular' },
+  // «WhatsApp masivo» (parche 393): envío por Onurix con plantillas de Meta, solo a quien aceptó recibirlo. Es el módulo del complemento `whatsapp_masivo`.
+  // De fábrica: administrador y asistente administrativo; el coordinador queda sin él (gasta créditos) y el administrador se lo da desde la matriz.
+  { clave: 'enviar_whatsapp', etiqueta: 'WhatsApp masivo (Onurix)' },
   { clave: 'configurar_crm', etiqueta: 'Configurar CRM' },
   // Recordatorios automáticos: la pestaña «Recordatorios» de Configuración (interruptor, fecha permitida, tope de SMS, silencio, reglas e historial).
   { clave: 'recordatorios', etiqueta: 'Recordatorios automáticos' },

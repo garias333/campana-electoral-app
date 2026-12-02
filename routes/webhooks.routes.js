@@ -1,6 +1,7 @@
 const express = require('express');
 const pool = require('../config/db');
 const { obtenerCredenciales } = require('../config/comunicacionesConfig');
+const WH = require('../lib/whatsappWebhook');
 
 const router = express.Router();
 
@@ -109,7 +110,7 @@ function primeroDe(objeto, nombres) {
 }
 
 router.post('/onurix/estado', async (req, res) => {
-  if (!tokenOnurixValido(req.query.verify_token)) {
+  if (!(await tokenOnurixValido(req.query.verify_token))) {
     console.warn('Aviso de estado de Onurix con verify_token invalido — se ignora.');
     return res.status(401).json({ error: 'Token invalido.' });
   }
@@ -133,6 +134,10 @@ router.post('/onurix/estado', async (req, res) => {
         + '\n  cabeceras: ' + JSON.stringify(Object.keys(req.headers))
         + '\n  crudo    : ' + String(req.cuerpoCrudo || JSON.stringify(cuerpo)).slice(0, 900));
     }
+
+    // WHATSAPP MASIVO (parche 393): si el messageId es de un envío de WhatsApp (comunicaciones_envios.proveedor_msg_id), el aviso se aplica ahí y no sigue al SMS.
+    // Si no es de ese canal, no pasa nada y sigue exactamente como antes.
+    if (await WH.aplicarEstado(cuerpo)) return listo();
 
     const id = primeroDe(cuerpo, [
       'dispatchId', 'dispatch_id', 'id', 'messageId', 'message_id', 'smsId', 'sms_id', 'idEnvio',
@@ -237,7 +242,7 @@ function pideLaBaja(texto) {
  * SE MARCA A LA PERSONA, NO AL MENSAJE: un teléfono se comparte en una
  * familia, así que se marcan todas las fichas que lo tengan.
  */
-async function registrarEntrante({ canal, telefono, cuerpo, referencia }) {
+async function registrarEntrante({ canal, telefono, cuerpo, referencia, envioId = null, crudo = null }) {
   const baja = pideLaBaja(cuerpo);
 
   // A quién se le atribuye. Puede no encontrarse a nadie: un número
@@ -266,9 +271,10 @@ async function registrarEntrante({ canal, telefono, cuerpo, referencia }) {
 
   await pool.query(
     `INSERT INTO comunicaciones_respuestas
-       (canal, de_contacto, mensaje, votante_id, usuario_id, nombre_resuelto, accion, twilio_sid)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [canal, telefono || '', cuerpo, votanteId, usuarioId, nombre, baja ? 'baja' : 'ninguna', referencia || null]);
+       (canal, de_contacto, mensaje, votante_id, usuario_id, nombre_resuelto, accion, twilio_sid, envio_id, payload)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [canal, telefono || '', cuerpo, votanteId, usuarioId, nombre, baja ? 'baja' : 'ninguna', referencia || null,
+      envioId, crudo ? String(crudo).slice(0, 16000) : null]);
 
   return { baja, nombre };
 }
@@ -287,15 +293,24 @@ async function registrarEntrante({ canal, telefono, cuerpo, referencia }) {
    cualquiera diera de baja listas enteras mandando números al azar, y
    nadie lo notaría hasta que los mensajes dejaran de llegar.
    ------------------------------------------------------------------ */
-function tokenOnurixValido(recibido) {
-  const esperado = process.env.ONURIX_WEBHOOK_TOKEN || '';
-  if (!esperado) return false;                 // sin configurar = cerrado
+/**
+ * Los tokens que valen: el que el administrador ve en Configurar CRM (guardado en la base, 32 bytes generados por el servidor) y, de respaldo, ONURIX_WEBHOOK_TOKEN del
+ * .env (el de siempre, para el SMS). Cualquiera de los dos abre la puerta; ninguno configurado la deja cerrada. Se compara en tiempo constante con CADA uno.
+ */
+async function tokenOnurixValido(recibido) {
+  let enBase = '';
+  try { enBase = (await obtenerCredenciales()).onurixWaWebhookToken || ''; } catch (_) { /* sin base: queda el del .env */ }
+  const esperados = [enBase, process.env.ONURIX_WEBHOOK_TOKEN || ''].filter(Boolean);
+  if (!esperados.length) return false;         // sin configurar = cerrado
   const a = Buffer.from(String(recibido || ''));
-  const b = Buffer.from(esperado);
-  // timingSafeEqual exige igual longitud; comparar antes delataria el largo,
-  // asi que se descarta por longitud y aun asi se compara en tiempo constante.
-  if (a.length !== b.length) return false;
-  return require('crypto').timingSafeEqual(a, b);
+  let valido = false;
+  for (const esperado of esperados) {
+    const b = Buffer.from(esperado);
+    // timingSafeEqual exige igual longitud; comparar antes delataria el largo,
+    // asi que se descarta por longitud y aun asi se compara en tiempo constante.
+    if (a.length === b.length && require('crypto').timingSafeEqual(a, b)) valido = true;
+  }
+  return valido;
 }
 
 /** El texto de un entrante de Onurix, sea cual sea el tipo de mensaje. */
@@ -312,8 +327,8 @@ function textoDeOnurix(cuerpo) {
 }
 
 router.post('/onurix/entrante', async (req, res) => {
-  if (!tokenOnurixValido(req.query.verify_token)) {
-    console.warn('Entrante de Onurix con verify_token invalido o sin ONURIX_WEBHOOK_TOKEN — se ignora.');
+  if (!(await tokenOnurixValido(req.query.verify_token))) {
+    console.warn('Entrante de Onurix con verify_token invalido o sin token configurado — se ignora.');
     return res.status(401).json({ error: 'Token invalido.' });
   }
   try {
@@ -323,13 +338,22 @@ router.post('/onurix/entrante', async (req, res) => {
 
     // Los eventos que NO son un mensaje de una persona (estados de entrega,
     // plantillas aprobadas) se aceptan y se ignoran: responder un error haria
-    // que Onurix reintentara algo que aqui no tiene nada que hacer.
+    // que Onurix reintentara algo que aqui no tiene nada que hacer. UNA
+    // EXCEPCION (parche 393): si es el estado de un WhatsApp masivo, se aplica
+    // — Onurix puede mandar los dos tipos de aviso a la misma direccion.
     if (!String(cuerpo.event || '').startsWith('inbound_message')) {
+      await WH.aplicarEstado(cuerpo).catch((e) => console.error('Error aplicando un estado de WhatsApp masivo:', e.message));
       return res.status(200).json({ ok: true, ignorado: 'no es un mensaje entrante' });
     }
 
+    // LOS BOTONES «Acepto» / «No quiero recibir mas» VAN ANTES DE LA BAJA POR TEXTO (parche 393): el boton de salida es una baja SOLO de WhatsApp, y el texto
+    // libre «BAJA» sigue siendo la baja global. Si el aviso no es un boton, sigue el camino de siempre.
+    const crudo = req.cuerpoCrudo || JSON.stringify(cuerpo);
+    const boton = await WH.aplicarBoton({ cuerpo, telefono, texto, crudo });
+    if (boton.atendido) return res.status(200).json({ ok: true });
+
     await registrarEntrante({
-      canal: 'whatsapp', telefono, cuerpo: texto, referencia: cuerpo.messageId,
+      canal: 'whatsapp', telefono, cuerpo: texto, referencia: cuerpo.messageId, envioId: boton.envioId, crudo,
     });
     // No se contesta acuse: enviar por WhatsApp requiere la API de envio de
     // Onurix, que esta aplicacion todavia no usa. La baja SI queda aplicada.

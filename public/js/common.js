@@ -244,6 +244,8 @@ const NAV_ITEMS = [
       { href: '/crm.html', texto: 'Mensajería masiva', modulo: 'crm', roles: ['admin', 'coordinador'] },
       { href: '/enviar-email.html', texto: 'Enviar e-mail', modulo: 'enviar_email', roles: ['admin', 'coordinador', 'lider'] },
       { href: '/enviar-sms.html', texto: 'Enviar SMS', modulo: 'enviar_sms', roles: ['admin', 'coordinador', 'lider'] },
+      // «WhatsApp masivo» (parche 393): por Onurix, solo a quien aceptó recibirlo. Complemento `whatsapp_masivo` (nace apagado); su módulo de permisos es `enviar_whatsapp`.
+      { href: '/enviar-whatsapp-masivo.html', texto: 'Enviar WhatsApp (masivo)', modulo: 'enviar_whatsapp', roles: ['admin', 'asistente_administrativo'] },
       // Antes «Aviso en la app».
       { href: '/enviar-push.html', texto: 'Avisos en la app', modulo: 'enviar_push', roles: ['admin', 'coordinador', 'lider'] },
       /* Vivía como una tarjeta dentro de CRM y Mensajes, empujando hacia abajo

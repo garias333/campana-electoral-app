@@ -39,6 +39,8 @@ function crear(pool, opciones = {}) {
     res.json({ titulo: (c && c.marca_titulo) || '', subtitulo: (c && c.marca_subtitulo) || '', logo_url: '' });
   });
 
+  // Webhooks de Onurix (orden 178): sin sesión, el token va en la URL, como en app.js.
+  app.use('/webhooks', require(path.join(RAIZ, 'routes/webhooks.routes')));
   app.use('/b', require(path.join(RAIZ, 'routes/baja.routes')));
   app.use('/c', require(path.join(RAIZ, 'routes/confirmacion.routes')));
   app.use('/v', require(path.join(RAIZ, 'routes/yaVoto.routes')));
@@ -90,6 +92,7 @@ function crear(pool, opciones = {}) {
   montar('/api/puerta-a-puerta', 'puertaAPuerta.routes');
   montar('/api/tareas-direccion', 'tareasDireccion.routes');   // orden 116
   montar('/api/whatsapp-celular', 'whatsappCelular.routes');   // orden 177
+  montar('/api/whatsapp-masivo', 'whatsappMasivo.routes');     // orden 178
   montar('/api/candidato', 'candidato.routes');
   app.use('/api', (req, res) => res.status(404).json({ error: 'sin ruta en el servidor de capturas' }));
 

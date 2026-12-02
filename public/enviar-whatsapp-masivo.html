@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WhatsApp masivo · Administración de Campaña</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/controles-uniformes.css">
+<style>
+  /* WHATSAPP MASIVO (parche 393, orden 178). Los pasos reutilizan los IDs que ya estilan controles-uniformes.css (#paso-mensaje, #paso-destinatarios). */
+  .wam-aviso { border-radius: 10px; padding: 12px 14px; font-size: 0.9rem; line-height: 1.45; margin: 0 0 12px; }
+  .wam-aviso.ok { background: #E8F5EC; color: #14532D; border: 1px solid #B7E1C3; }
+  .wam-aviso.alerta { background: #FEF3C7; color: #78350F; border: 1px solid #F5D77A; }
+  .wam-aviso.error { background: #FDECEC; color: #7F1D1D; border: 1px solid #F3B7B7; }
+  .wam-cifras { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 0.88rem; margin-top: 6px; }
+  .wam-cifras b { font-size: 1.05rem; }
+  .wam-burbuja { background: #DCF8C6; color: #111; border-radius: 10px 10px 10px 2px; padding: 10px 12px; max-width: 420px; font-size: 0.92rem; line-height: 1.45; white-space: pre-wrap; word-break: break-word; box-shadow: 0 1px 1px rgba(0,0,0,0.12); }
+  .wam-botones { display: flex; flex-direction: column; gap: 4px; max-width: 420px; margin-top: 4px; }
+  .wam-boton { background: #fff; color: #0B6EA8; text-align: center; padding: 8px; border-radius: 8px; font-size: 0.88rem; font-weight: 600; box-shadow: 0 1px 1px rgba(0,0,0,0.12); }
+  .wam-filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .wam-filtros .campo { margin: 0; min-width: 0; }
+  .wam-excluidos { margin: 10px 0 0; padding: 0; list-style: none; font-size: 0.86rem; }
+  .wam-excluidos li { display: flex; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--color-border, #eceff3); }
+  .wam-excluidos li b { min-width: 44px; text-align: right; }
+  .wam-total { font-size: 1.15rem; font-weight: 700; }
+  .wam-tabla-acciones { white-space: nowrap; }
+  .wam-var { display: grid; grid-template-columns: 70px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .wam-estado-meta { padding: 2px 9px; border-radius: 10px; font-size: 0.75rem; font-weight: 600; background: #f1f5f9; color: #475569; }
+  .wam-estado-meta.aprobada { background: #dcfce7; color: #166534; }
+  .wam-estado-meta.rechazada { background: #fee2e2; color: #991b1b; }
+  .wam-estado-meta.en_revision { background: #fef3c7; color: #92400e; }
+  .wam-informe-fila { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid var(--color-border, #eceff3); font-size: 0.9rem; }
+  .wam-informe-fila b { white-space: nowrap; }
+  .wam-form-plantilla[hidden] { display: none; }
+  @media (max-width: 640px) { .wam-var { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="app-shell" id="app-shell">
+  <main class="main">
+    <div class="sec-hero">
+      <div class="eyebrow">CRM y mensajería</div>
+      <h1>WhatsApp masivo</h1>
+      <p>Envía una plantilla aprobada por Meta a muchas personas por Onurix. <strong>Solo le llega a quien aceptó recibir WhatsApp</strong> (el formulario o el botón «Acepto») y nunca a quien tocó «No quiero recibir más». Cada mensaje cuesta un crédito, los mismos del SMS.</p>
+    </div>
+
+    <div class="card" id="caja-estado" aria-live="polite">
+      <div class="wam-aviso alerta" id="aviso-estado">Revisando el canal…</div>
+    </div>
+
+    <div class="card paso" id="paso-mensaje">
+      <div class="paso-cabeza">
+        <div class="paso-num">1</div>
+        <div><h3>Elige la plantilla</h3><p class="paso-sub">Solo aparecen las que Meta ya aprobó.</p></div>
+      </div>
+      <div class="campo">
+        <label for="sel-plantilla">Plantilla</label>
+        <select id="sel-plantilla"><option value="">Elige una plantilla…</option></select>
+        <small class="ayuda-campo" id="ayuda-plantillas"></small>
+      </div>
+      <div id="vista-plantilla" style="display:none;">
+        <div class="wam-burbuja" id="burbuja-cuerpo"></div>
+        <div class="wam-botones" id="botones-plantilla"></div>
+        <div id="campos-texto" style="margin-top:12px;"></div>
+        <div class="mensaje-ok" id="aviso-solicitud" style="display:none;"></div>
+      </div>
+    </div>
+
+    <div class="card paso" id="paso-destinatarios">
+      <div class="paso-cabeza">
+        <div class="paso-num">2</div>
+        <div><h3>Elige a quién</h3><p class="paso-sub">Sin filtros, es todo lo que tu cuenta alcanza a ver.</p></div>
+        <span class="etq-verde" id="etiqueta-total">0 reciben</span>
+      </div>
+      <div class="wam-filtros">
+        <div class="campo"><label for="f-territorio">Barrio o zona</label><select id="f-territorio"><option value="">Todos</option></select></div>
+        <div class="campo"><label for="f-lider">Líder</label><select id="f-lider"><option value="">Todos</option></select></div>
+        <div class="campo"><label for="f-apoya">Apoya a</label><select id="f-apoya"><option value="">Todos</option></select></div>
+        <div class="campo"><label for="f-puesto">Puesto de votación</label><select id="f-puesto"><option value="">Todos</option></select></div>
+        <div class="campo"><label for="f-categoria">Tipo</label><select id="f-categoria"><option value="">Todos</option></select></div>
+      </div>
+      <button type="button" class="btn-secundario" id="btn-calcular">Ver quiénes lo reciben</button>
+      <div id="resultado-destinatarios" style="margin-top:14px; display:none;">
+        <div class="wam-total" id="txt-total"></div>
+        <ul class="wam-excluidos" id="lista-excluidos"></ul>
+        <div id="bloque-ejemplo" style="margin-top:14px; display:none;">
+          <div style="font-weight:600; font-size:0.85rem; margin-bottom:6px;">Así lo leería <span id="ej-nombre"></span>:</div>
+          <div class="wam-burbuja" id="ej-texto"></div>
+          <div class="wam-botones" id="ej-botones"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card paso" id="paso-enviar">
+      <div class="paso-cabeza">
+        <div class="paso-num">3</div>
+        <div><h3>Envíalo</h3><p class="paso-sub">Sale entre las 8:00 y las 20:00 (hora de Colombia), un mensaje por segundo.</p></div>
+      </div>
+      <div class="dos-col">
+        <div class="campo"><label for="in-nombre">Nombre del envío</label><input id="in-nombre" maxlength="150" placeholder="Ej. Invitación a la reunión del sábado"></div>
+        <div class="campo"><label for="in-programar">Programarlo (opcional)</label><input type="datetime-local" id="in-programar"><small class="ayuda-campo">Déjalo vacío para enviarlo ahora.</small></div>
+      </div>
+      <div id="form-error" class="mensaje-error"></div>
+      <div id="form-ok" class="mensaje-ok"></div>
+      <button type="button" class="btn-acento" id="btn-enviar" disabled>Enviar por WhatsApp</button>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 6px;">Historial de envíos por WhatsApp masivo</h3>
+      <div class="tabla-contenedor">
+        <table class="tabla-alineada">
+          <thead><tr><th>Nombre</th><th>Estado</th><th class="col-num">Enviados</th><th class="col-num">Entregados</th><th class="col-num">Leídos</th><th>Fecha</th><th></th></tr></thead>
+          <tbody id="tbody-historial"></tbody>
+        </table>
+      </div>
+      <div id="vacio-historial" class="vacio" style="display:none;"><div class="icono-vacio">💬</div>Todavía no se ha enviado ningún WhatsApp masivo.</div>
+    </div>
+
+    <div class="card" id="seccion-plantillas" style="display:none;">
+      <div class="topbar" style="margin-bottom:6px;">
+        <h3 style="margin:0;">Plantillas de WhatsApp (Meta)</h3>
+        <button type="button" class="btn-secundario btn-sm" id="btn-nueva-plantilla">+ Nueva plantilla</button>
+      </div>
+      <p class="ayuda" style="margin:0 0 10px;">Se crean en el panel de Onurix y Meta las aprueba. Aquí se registra su id, su texto tal cual y qué llena cada variable. Cada plantilla debe tener los dos botones: aceptar y salirse.</p>
+      <div class="tabla-contenedor">
+        <table class="tabla-alineada">
+          <thead><tr><th>Nombre</th><th>Id en Meta</th><th>Estado</th><th>Tipo</th><th></th></tr></thead>
+          <tbody id="tbody-plantillas"></tbody>
+        </table>
+      </div>
+      <div id="vacio-plantillas" class="vacio" style="display:none;">Todavía no hay plantillas registradas.</div>
+
+      <form class="wam-form-plantilla" id="form-plantilla" hidden style="margin-top:16px; border-top:1px solid var(--color-border,#e5e7eb); padding-top:14px;" autocomplete="off">
+        <h4 id="titulo-form-plantilla" style="margin:0 0 10px;">Nueva plantilla</h4>
+        <input type="hidden" id="pl-id">
+        <div class="dos-col" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px;">
+          <div class="campo"><label for="pl-nombre">Nombre</label><input id="pl-nombre" maxlength="120" placeholder="Ej. Invitación a reunión"></div>
+          <div class="campo"><label for="pl-meta-id">Id de la plantilla (meta_template_id)</label><input id="pl-meta-id" maxlength="120" placeholder="El que muestra Onurix"></div>
+          <div class="campo"><label for="pl-estado">Estado en Meta</label><select id="pl-estado"></select><small class="ayuda-campo">Lo cambias tú a mano cuando Meta responde.</small></div>
+        </div>
+        <div class="campo" style="margin-top:12px;">
+          <label for="pl-cuerpo">Texto del cuerpo, tal como está en Meta</label>
+          <textarea id="pl-cuerpo" rows="5" maxlength="1024" placeholder="Hola {{1}}, te invitamos a {{2}}."></textarea>
+          <small class="ayuda-campo">Usa {{1}}, {{2}}… donde van las variables.</small>
+        </div>
+        <div id="pl-variables" style="margin-top:8px;"></div>
+        <div class="dos-col" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; margin-top:8px;">
+          <div class="campo"><label for="pl-boton-acepta">Botón para aceptar</label><input id="pl-boton-acepta" maxlength="25"></div>
+          <div class="campo"><label for="pl-boton-baja">Botón para salirse (obligatorio)</label><input id="pl-boton-baja" maxlength="25"></div>
+        </div>
+        <label style="display:flex; gap:8px; align-items:flex-start; margin-top:10px; font-size:0.9rem;">
+          <input type="checkbox" id="pl-solicitud" style="margin-top:3px;">
+          <span><b>Es la solicitud de consentimiento.</b> Es la única que puede ir a quien todavía no ha dicho si acepta, y solo si firmó la autorización de datos; a cada persona se le manda como máximo una vez cada 30 días.</span>
+        </label>
+        <div id="pl-error" class="mensaje-error"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+          <button type="submit" class="btn-acento btn-sm" id="btn-guardar-plantilla">Guardar plantilla</button>
+          <button type="button" class="btn-secundario btn-sm" id="btn-cancelar-plantilla">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </main>
+</div>
+
+<div class="overlay" id="overlay-informe">
+  <div class="modal">
+    <div class="modal-header"><h3 id="inf-titulo">Informe del envío</h3><button class="modal-cerrar" id="cerrar-informe" aria-label="Cerrar">×</button></div>
+    <div id="inf-cuerpo" style="font-size:0.9rem;"></div>
+    <div style="display:flex; gap:8px; margin-top:14px; flex-wrap:wrap;">
+      <a class="btn-secundario btn-sm" id="inf-excel" href="#" style="text-decoration:none;">Descargar Excel</a>
+    </div>
+  </div>
+</div>
+
+<script src="/js/nombre-propio.js"></script>
+<script src="/js/common.js"></script>
+<script>
+/* WHATSAPP MASIVO (parche 393, orden 178). Toda regla importante vive en el SERVIDOR (quién recibe, créditos, franja, plantilla aprobada); esta pantalla solo la enseña. */
+let usuarioActual;
+let plantillas = [];           // todas (el administrador ve también las no aprobadas)
+let catalogoPlantillas = null; // estados y variables permitidas
+let estadoCanal = null;
+let calculo = null;            // la última vista previa, para enviar lo que se vio
+const $ = (id) => document.getElementById(id);
+const esc = (t) => escaparHtml(t == null ? '' : String(t));
+const ETIQUETA_CAMPANA = { borrador: 'Programado', enviando: 'Enviando…', enviado: 'Enviado', fallido: 'Fallido' };
+const ETIQUETA_VARIABLE = { '{primer_nombre}': 'primer nombre de cada persona', '{nombre}': 'nombre completo de cada persona', '{puesto}': 'puesto de votación de cada persona',
+  '{mesa}': 'mesa de cada persona', '{candidato}': 'nombre del candidato', '{slogan}': 'eslogan de la campaña', texto: 'texto que escribe quien envía' };
+
+function fechaCorta(f) { return f ? new Date(f).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : ''; }
+function plantillaElegida() { return plantillas.find((p) => String(p.id) === $('sel-plantilla').value) || null; }
+
+/* ------------------------------------------------------------------ estado del canal */
+async function cargarEstado() {
+  const caja = $('aviso-estado');
+  try {
+    estadoCanal = await api('/whatsapp-masivo/estado');
+  } catch (err) { caja.className = 'wam-aviso error'; caja.textContent = err.message || 'No se pudo revisar el canal.'; return; }
+  const e = estadoCanal;
+  const saldo = e.saldo ? `Créditos disponibles: <b>${Number(e.saldo.disponibles).toLocaleString('es-CO')}</b>${e.saldo.disponibleHoy !== null && e.saldo.disponibleHoy !== undefined ? ` · hoy se pueden enviar <b>${Number(e.saldo.disponibleHoy).toLocaleString('es-CO')}</b> más` : ''}.` : '';
+  const franja = e.enFranja ? 'Ahora estás dentro del horario de envío.' : `Ahora estás <b>fuera del horario</b> (${e.franja.inicio}:00 a ${e.franja.fin}:00): puedes programar el envío.`;
+  if (!e.configurado) {
+    caja.className = 'wam-aviso alerta';
+    caja.innerHTML = `<b>El canal todavía no está listo.</b> ${esc(e.motivo || '')}${usuarioActual && usuarioActual.rol === 'admin' ? ' <a href="/configurar-crm.html#whatsapp-onurix">Configurarlo</a>' : ' Pídele al administrador que lo configure.'}`;
+  } else {
+    caja.className = 'wam-aviso ok';
+    caja.innerHTML = `<b>Canal listo.</b> ${saldo} ${franja}${e.modo_prueba ? ' <b>Modo de prueba del servidor: nada sale de verdad.</b>' : ''}`;
+  }
+  actualizarBotonEnviar();
+}
+
+/* ------------------------------------------------------------------ plantillas */
+async function cargarPlantillas() {
+  const r = await api('/whatsapp-masivo/plantillas');
+  plantillas = r.plantillas || [];
+  catalogoPlantillas = r;
+  const usables = plantillas.filter((p) => p.meta_estado === 'aprobada' && p.meta_template_id);
+  const previo = $('sel-plantilla').value;
+  $('sel-plantilla').innerHTML = '<option value="">Elige una plantilla…</option>' + usables.map((p) => `<option value="${p.id}">${esc(p.nombre)}${p.es_solicitud_consentimiento ? ' (solicitud de consentimiento)' : ''}</option>`).join('');
+  if (previo && usables.some((p) => String(p.id) === previo)) $('sel-plantilla').value = previo;
+  $('ayuda-plantillas').textContent = usables.length ? '' : (usuarioActual.rol === 'admin'
+    ? 'Todavía no hay plantillas aprobadas. Regístralas abajo, en «Plantillas de WhatsApp (Meta)».' : 'Todavía no hay plantillas aprobadas. Pídele al administrador que las registre.');
+  pintarPlantilla();
+  if (usuarioActual.rol === 'admin') pintarTablaPlantillas();
+}
+
+function textosEscritos() {
+  const o = {};
+  document.querySelectorAll('#campos-texto textarea[data-pos]').forEach((t) => { o[t.dataset.pos] = t.value; });
+  return o;
+}
+
+function pintarPlantilla() {
+  const p = plantillaElegida();
+  $('vista-plantilla').style.display = p ? 'block' : 'none';
+  calculo = null; $('resultado-destinatarios').style.display = 'none'; $('etiqueta-total').textContent = '0 reciben';
+  if (!p) { actualizarBotonEnviar(); return; }
+  $('burbuja-cuerpo').textContent = p.cuerpo.replace(/\{\{\s*(\d+)\s*\}\}/g, (_, n) => `[${(ETIQUETA_VARIABLE[p.meta_variables[n - 1]] || '…')}]`);
+  $('botones-plantilla').innerHTML = [p.botones.acepta, p.botones.baja].filter(Boolean).map((b) => `<div class="wam-boton">${esc(b)}</div>`).join('');
+  const campos = [];
+  p.meta_variables.forEach((v, i) => {
+    if (v !== 'texto') return;
+    campos.push(`<div class="campo"><label for="txt-${i + 1}">Texto de la variable {{${i + 1}}}</label><textarea id="txt-${i + 1}" data-pos="${i + 1}" rows="2" maxlength="500" placeholder="Lo que dirá en lugar de {{${i + 1}}}"></textarea></div>`);
+  });
+  $('campos-texto').innerHTML = campos.join('');
+  document.querySelectorAll('#campos-texto textarea').forEach((t) => t.addEventListener('input', () => { calculo = null; actualizarBotonEnviar(); }));
+  const av = $('aviso-solicitud');
+  av.style.display = p.es_solicitud_consentimiento ? 'block' : 'none';
+  av.textContent = 'Esta es la solicitud de consentimiento: también le llega a quien aún no ha respondido, solo si firmó la autorización de datos y hace más de 30 días que no se le pide.';
+  actualizarBotonEnviar();
+}
+
+/* ------------------------------------------------------------------ segmentos y vista previa */
+async function cargarFiltros() {
+  try {
+    const f = await api('/whatsapp-masivo/filtros');
+    const llenar = (id, filas, valor, texto) => { $(id).innerHTML = '<option value="">Todos</option>' + filas.map((x) => `<option value="${esc(valor(x))}">${esc(texto(x))}</option>`).join(''); };
+    llenar('f-territorio', f.territorios, (x) => x.id, (x) => `${x.nombre} (${x.personas})`);
+    llenar('f-lider', f.lideres, (x) => x.id, (x) => `${x.nombre} (${x.personas})`);
+    llenar('f-apoya', f.apoya_a, (x) => x, (x) => String(x).charAt(0).toUpperCase() + String(x).slice(1));
+    llenar('f-puesto', f.puestos, (x) => x.nombre, (x) => `${x.nombre} (${x.personas})`);
+    llenar('f-categoria', f.categorias, (x) => x.id, (x) => x.nombre);
+  } catch (err) { /* los filtros son opcionales: sin ellos se envía a todo el alcance */ }
+}
+
+function filtrosElegidos() {
+  const v = (id) => $(id).value;
+  return { territorio_id: v('f-territorio') || null, lider_id: v('f-lider') || null, apoya_a: v('f-apoya') || null, puesto_votacion: v('f-puesto') || null, categoria: v('f-categoria') || null };
+}
+
+async function calcular() {
+  const p = plantillaElegida();
+  const err = $('form-error'); err.classList.remove('visible');
+  if (!p) { err.textContent = 'Primero elige una plantilla.'; err.classList.add('visible'); return; }
+  const b = $('btn-calcular'); b.disabled = true;
+  try {
+    const r = await api('/whatsapp-masivo/destinatarios', { method: 'POST', body: { plantilla_id: p.id, filtros: filtrosElegidos(), parametros: textosEscritos() } });
+    calculo = r;
+    $('resultado-destinatarios').style.display = 'block';
+    $('etiqueta-total').textContent = `${r.total} ${r.total === 1 ? 'recibe' : 'reciben'}`;
+    $('txt-total').textContent = `${r.total.toLocaleString('es-CO')} de ${r.en_alcance.toLocaleString('es-CO')} personas lo recibirían · ${r.creditos.toLocaleString('es-CO')} crédito(s)`;
+    const fuera = Object.keys(r.excluidos).filter((k) => r.excluidos[k] > 0);
+    $('lista-excluidos').innerHTML = fuera.length ? fuera.map((k) => `<li><b>${r.excluidos[k].toLocaleString('es-CO')}</b><span>${esc(r.etiquetas_exclusion[k] || k)}</span></li>`).join('')
+      : '<li><span>Nadie queda fuera.</span></li>';
+    $('bloque-ejemplo').style.display = r.ejemplo ? 'block' : 'none';
+    if (r.ejemplo) {
+      $('ej-nombre').textContent = r.ejemplo.nombre;
+      $('ej-texto').textContent = r.ejemplo.texto;
+      $('ej-botones').innerHTML = [r.ejemplo.botones.acepta, r.ejemplo.botones.baja].filter(Boolean).map((x) => `<div class="wam-boton">${esc(x)}</div>`).join('');
+    }
+    if (r.motivo_texto) { err.textContent = r.motivo_texto; err.classList.add('visible'); }
+  } catch (e) { err.textContent = e.message || 'No se pudo calcular.'; err.classList.add('visible'); calculo = null; }
+  finally { b.disabled = false; actualizarBotonEnviar(); }
+}
+
+function actualizarBotonEnviar() {
+  $('btn-enviar').disabled = !(calculo && calculo.total > 0 && !calculo.motivo_texto && estadoCanal && estadoCanal.configurado);
+}
+
+/* ------------------------------------------------------------------ enviar */
+async function enviar() {
+  const p = plantillaElegida();
+  const err = $('form-error'); const ok = $('form-ok');
+  err.classList.remove('visible'); ok.classList.remove('visible');
+  if (!p || !calculo) return;
+  const programar = $('in-programar').value;
+  const cuando = programar ? `programado para el ${new Date(programar).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })}` : 'ahora mismo';
+  if (!confirm(`Vas a enviar «${p.nombre}» a ${calculo.total} persona(s), ${cuando}.\nCuesta ${calculo.creditos} crédito(s).\n\n¿Confirmas?`)) return;
+  const b = $('btn-enviar'); b.disabled = true; b.textContent = 'Enviando…';
+  try {
+    const r = await api('/whatsapp-masivo/campanas', { method: 'POST', body: {
+      plantilla_id: p.id, filtros: filtrosElegidos(), parametros: textosEscritos(), nombre: $('in-nombre').value.trim(), programado_para: programar ? new Date(programar).toISOString() : null } });
+    ok.textContent = r.programada ? `Listo: quedó programado (${r.con_envio} mensaje(s)).` : `Listo: se está enviando a ${r.con_envio} persona(s), uno por segundo. Sigue el avance abajo.`;
+    ok.classList.add('visible');
+    calculo = null; $('resultado-destinatarios').style.display = 'none'; $('etiqueta-total').textContent = '0 reciben';
+    await cargarHistorial(); cargarEstado();
+  } catch (e) { err.textContent = e.message || 'No se pudo crear el envío.'; err.classList.add('visible'); }
+  finally { b.textContent = 'Enviar por WhatsApp'; actualizarBotonEnviar(); }
+}
+
+/* ------------------------------------------------------------------ historial e informe */
+async function cargarHistorial() {
+  const filas = await api('/whatsapp-masivo/campanas');
+  $('vacio-historial').style.display = filas.length ? 'none' : 'block';
+  $('tbody-historial').innerHTML = filas.map((c) => `<tr>
+    <td>${esc(c.nombre)}</td><td>${esc(ETIQUETA_CAMPANA[c.estado] || c.estado)}${c.estado === 'borrador' && c.programado_para ? `<br><small>${esc(fechaCorta(c.programado_para))}</small>` : ''}</td>
+    <td class="col-num">${Number(c.enviados_real)}</td><td class="col-num">${Number(c.entregados)}</td><td class="col-num">${Number(c.leidos)}</td>
+    <td>${esc(fechaCorta(c.created_at))}</td><td class="wam-tabla-acciones"><button type="button" class="btn-secundario btn-sm" data-informe="${c.id}">Informe</button></td></tr>`).join('');
+}
+
+async function verInforme(id) {
+  const r = await api(`/whatsapp-masivo/campanas/${id}/informe`);
+  $('inf-titulo').textContent = r.campana.nombre;
+  const fila = (t, n) => `<div class="wam-informe-fila"><span>${t}</span><b>${Number(n).toLocaleString('es-CO')}</b></div>`;
+  let html = fila('Enviados a WhatsApp', r.enviados) + fila('Entregados', r.entregados) + fila('Leídos', r.leidos) + fila('Fallidos', r.fallidos)
+    + fila('Aceptaron recibir mensajes (botón «Acepto»)', r.aceptaron) + fila('Se salieron (botón «No quiero recibir más»)', r.se_salieron)
+    + fila('Por enviar todavía', r.por_enviar) + fila('Créditos gastados', r.creditos);
+  if (r.motivos_fallo.length) html += '<h4 style="margin:14px 0 4px;">Por qué fallaron</h4>' + r.motivos_fallo.map((m) => `<div class="wam-informe-fila"><span>${esc(m.motivo)}</span><b>${m.n}</b></div>`).join('');
+  if (r.no_enviados.length) html += '<h4 style="margin:14px 0 4px;">A quién no se le envió</h4>' + r.no_enviados.map((m) => `<div class="wam-informe-fila"><span>${esc(m.motivo)}</span><b>${m.n}</b></div>`).join('');
+  $('inf-cuerpo').innerHTML = html;
+  $('inf-excel').href = `/api/whatsapp-masivo/campanas/${id}/informe.xlsx`;
+  $('overlay-informe').classList.add('abierto');
+}
+
+/* ------------------------------------------------------------------ plantillas (solo administrador) */
+function pintarTablaPlantillas() {
+  $('vacio-plantillas').style.display = plantillas.length ? 'none' : 'block';
+  $('tbody-plantillas').innerHTML = plantillas.map((p) => `<tr>
+    <td>${esc(p.nombre)}</td><td class="mono">${esc(p.meta_template_id || '—')}</td>
+    <td><span class="wam-estado-meta ${esc(p.meta_estado)}">${esc((catalogoPlantillas.estados.find((e) => e.id === p.meta_estado) || {}).nombre || p.meta_estado)}</span></td>
+    <td>${p.es_solicitud_consentimiento ? 'Solicitud de consentimiento' : 'Mensaje'}</td>
+    <td class="wam-tabla-acciones"><button type="button" class="btn-secundario btn-sm" data-editar="${p.id}">Editar</button> <button type="button" class="btn-peligro btn-sm" data-borrar="${p.id}">Borrar</button></td></tr>`).join('');
+}
+
+function pintarVariables(valores) {
+  const n = [...new Set(($('pl-cuerpo').value.match(/\{\{\s*\d+\s*\}\}/g) || []).map((x) => Number(x.replace(/\D/g, ''))))].sort((a, b) => a - b);
+  const actuales = valores || [...document.querySelectorAll('#pl-variables select')].map((s) => s.value);
+  const opciones = (sel) => catalogoPlantillas.variables_app.concat([catalogoPlantillas.variable_texto]).map((v) => `<option value="${esc(v)}"${v === sel ? ' selected' : ''}>${esc(ETIQUETA_VARIABLE[v] || v)}</option>`).join('');
+  $('pl-variables').innerHTML = n.map((pos, i) => `<div class="wam-var"><label for="pl-var-${pos}">Variable {{${pos}}}</label><select id="pl-var-${pos}">${opciones(actuales[i] || '{primer_nombre}')}</select></div>`).join('');
+}
+
+function abrirFormulario(p) {
+  $('form-plantilla').hidden = false;
+  $('titulo-form-plantilla').textContent = p ? 'Editar plantilla' : 'Nueva plantilla';
+  $('pl-id').value = p ? p.id : '';
+  $('pl-nombre').value = p ? p.nombre : '';
+  $('pl-meta-id').value = p ? (p.meta_template_id || '') : '';
+  $('pl-estado').innerHTML = catalogoPlantillas.estados.map((e) => `<option value="${e.id}">${esc(e.nombre)}</option>`).join('');
+  $('pl-estado').value = p ? p.meta_estado : 'borrador';
+  $('pl-cuerpo').value = p ? p.cuerpo : '';
+  $('pl-boton-acepta').value = p ? p.botones.acepta : catalogoPlantillas.botones_defecto.acepta;
+  $('pl-boton-baja').value = p ? p.botones.baja : catalogoPlantillas.botones_defecto.baja;
+  $('pl-solicitud').checked = !!(p && p.es_solicitud_consentimiento);
+  $('pl-error').classList.remove('visible');
+  pintarVariables(p ? p.meta_variables : null);
+  $('form-plantilla').scrollIntoView({ block: 'nearest' });
+}
+
+async function guardarPlantilla(ev) {
+  ev.preventDefault();
+  const err = $('pl-error'); err.classList.remove('visible');
+  const id = $('pl-id').value;
+  const body = {
+    nombre: $('pl-nombre').value.trim(), meta_template_id: $('pl-meta-id').value.trim(), meta_estado: $('pl-estado').value, cuerpo: $('pl-cuerpo').value,
+    meta_variables: [...document.querySelectorAll('#pl-variables select')].map((s) => s.value),
+    botones: { acepta: $('pl-boton-acepta').value.trim(), baja: $('pl-boton-baja').value.trim() }, es_solicitud_consentimiento: $('pl-solicitud').checked ? 1 : 0,
+  };
+  try {
+    await api(id ? `/whatsapp-masivo/plantillas/${id}` : '/whatsapp-masivo/plantillas', { method: id ? 'PUT' : 'POST', body });
+    $('form-plantilla').hidden = true;
+    await cargarPlantillas();
+  } catch (e) { err.textContent = e.message || 'No se pudo guardar.'; err.classList.add('visible'); }
+}
+
+/* ------------------------------------------------------------------ arranque */
+$('sel-plantilla').addEventListener('change', pintarPlantilla);
+$('btn-calcular').addEventListener('click', calcular);
+$('btn-enviar').addEventListener('click', enviar);
+['f-territorio', 'f-lider', 'f-apoya', 'f-puesto', 'f-categoria'].forEach((id) => $(id).addEventListener('change', () => { calculo = null; actualizarBotonEnviar(); }));
+$('tbody-historial').addEventListener('click', (e) => { const b = e.target.closest('[data-informe]'); if (b) verInforme(b.dataset.informe).catch((x) => alert(x.message)); });
+$('cerrar-informe').addEventListener('click', () => $('overlay-informe').classList.remove('abierto'));
+$('overlay-informe').addEventListener('click', (e) => { if (e.target === $('overlay-informe')) $('overlay-informe').classList.remove('abierto'); });
+$('btn-nueva-plantilla').addEventListener('click', () => abrirFormulario(null));
+$('btn-cancelar-plantilla').addEventListener('click', () => { $('form-plantilla').hidden = true; });
+$('pl-cuerpo').addEventListener('input', () => pintarVariables());
+$('form-plantilla').addEventListener('submit', guardarPlantilla);
+$('tbody-plantillas').addEventListener('click', async (e) => {
+  const ed = e.target.closest('[data-editar]'); const bo = e.target.closest('[data-borrar]');
+  if (ed) abrirFormulario(plantillas.find((p) => String(p.id) === ed.dataset.editar));
+  if (bo && confirm('¿Borrar esta plantilla? Los envíos que ya salieron no se tocan.')) {
+    try { await api(`/whatsapp-masivo/plantillas/${bo.dataset.borrar}`, { method: 'DELETE' }); await cargarPlantillas(); } catch (x) { alert(x.message); }
+  }
+});
+
+(async () => {
+  usuarioActual = await inicializarLayout('/enviar-whatsapp-masivo.html');
+  if (!usuarioActual) return;
+  if (usuarioActual.rol === 'admin') $('seccion-plantillas').style.display = 'block';
+  await Promise.all([cargarEstado(), cargarPlantillas(), cargarFiltros(), cargarHistorial()]);
+})();
+</script>
+</body>
+</html>

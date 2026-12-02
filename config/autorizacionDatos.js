@@ -166,6 +166,9 @@ async function firmar({ fila, firma, autoriza, canales, politica, ip, agente }) 
       `UPDATE votantes
           SET consentimiento_autorizado = 1, consentimiento_fecha = ?, consentimiento_metodo = 'firma_enlace_whatsapp',
               consentimiento_email = ?, consentimiento_sms = ?, consentimiento_whatsapp = ?,
+              -- Parche 393: si dijo que sí al WhatsApp, queda cuándo y por dónde. MySQL evalúa las asignaciones de izquierda a derecha: aquí ya valen los nuevos.
+              consentimiento_whatsapp_fecha = IF(consentimiento_whatsapp = 1, consentimiento_fecha, NULL),
+              consentimiento_whatsapp_origen = IF(consentimiento_whatsapp = 1, 'formulario', NULL),
               consentimiento_version = ?, consentimiento_version_ok = ?
         WHERE id = ?`,
       [ahora, c.email, c.sms, c.whatsapp, politica.huella, versionOk, fila.persona_id]);

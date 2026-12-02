@@ -67,6 +67,12 @@
           <span class="punto-estado" id="punto-push"></span><span class="canal-ico" aria-hidden="true">📱</span>
           <span class="canal-txt"><span class="canal-nom">Aviso en la app</span><span class="canal-estado" id="estado-push"></span></span>
         </button>
+        <!-- WhatsApp masivo por Onurix (parche 393): lleva a su propia pantalla (plantillas aprobadas por Meta, no texto libre). Solo se muestra si el
+             complemento está encendido y esta cuenta tiene el permiso: el servidor lo confirma en /api/whatsapp-masivo/estado (403 = no aparece). -->
+        <a class="canal-chip" id="chip-wa-onurix" href="/enviar-whatsapp-masivo.html" data-enlace="1" style="display:none; text-decoration:none;">
+          <span class="canal-ico" aria-hidden="true">🟢</span>
+          <span class="canal-txt"><span class="canal-nom">WhatsApp (Onurix)</span><span class="canal-estado">Plantillas de Meta</span></span>
+        </a>
       </div>
       <p id="nota-canal" class="ayuda"></p>
     </div>
@@ -219,7 +225,7 @@ let canalElegido = 'email';
 let estadoCanales = { email: { configurado: false }, sms: { configurado: false }, push: { configurado: false } };
 
 const ETIQUETAS_ESTADO_CAMPANA = { borrador: 'Borrador', enviando: 'Enviando…', enviado: 'Enviado', fallido: 'Fallido' };
-const ETIQUETAS_CANAL = { email: 'Email', email_personal: 'Email personal', sms: 'SMS', push: 'Aviso en la app', whatsapp: 'WhatsApp' };
+const ETIQUETAS_CANAL = { email: 'Email', email_personal: 'Email personal', sms: 'SMS', push: 'Aviso en la app', whatsapp: 'WhatsApp', whatsapp_api: 'WhatsApp (Onurix)' };
 /* Las listas de «WhatsApp desde el celular» (orden 177) son campañas de canal whatsapp con `filtros.origen = 'whatsapp_celular'`: esa marca las separa de las
    campañas de Twilio que el canal tuvo antes. Nunca se despachan desde aquí; las arma cada líder en su celular. */
 function esListaCelular(c) { return !!c && c.canal === 'whatsapp' && !!c.filtros && c.filtros.origen === 'whatsapp_celular'; }
@@ -386,7 +392,14 @@ async function cargarPuestosVotacion() {
   try { puestosVotacion = await api('/dia-d/puestos-con-mesas'); } catch (err) { puestosVotacion = []; }
 }
 
+/** El chip «WhatsApp (Onurix)» solo existe si el servidor dice que sí: complemento encendido, rol y permiso. Un 403 (o cualquier fallo) lo deja oculto. */
+async function mostrarChipWhatsappOnurix() {
+  try { await api('/whatsapp-masivo/estado'); document.getElementById('chip-wa-onurix').style.display = ''; }
+  catch (_) { /* apagado o sin permiso: no se ofrece */ }
+}
+
 async function cargarEstadoCanales() {
+  mostrarChipWhatsappOnurix();
   estadoCanales = await api('/comunicaciones/estado-canales');
   // La firma que el operador pega a cada SMS, para que el contador la
   // descuente. Sin esto la pantalla diría «1 SMS» y llegaría cobro de 2.
@@ -428,6 +441,7 @@ function actualizarNotaCanal() {
 
 document.querySelectorAll('#selector-canal .canal-chip').forEach(chip => {
   chip.addEventListener('click', () => {
+    if (chip.dataset.enlace) return;   // «WhatsApp (Onurix)» es un enlace a su pantalla, no un canal de este asistente
     document.querySelectorAll('#selector-canal .canal-chip').forEach(c => c.classList.remove('activo'));
     chip.classList.add('activo');
     canalElegido = chip.dataset.canal;

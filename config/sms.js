@@ -60,13 +60,19 @@ const CAMPANA_ID = process.env.SMS_CAMPANA_ID || process.env.LICENCIA_DOMINIO ||
 
 let poolLedger = null;
 
-/** Qué falta para que el canal funcione. Devuelve [] si no falta nada. */
-function loQueFalta() {
+/** Qué falta del LEDGER de créditos (la base de licencias). Es lo único que necesita el WhatsApp masivo de esta capa; las credenciales de Onurix van aparte. */
+function loQueFaltaDelLedger() {
   const falta = [];
   if (!CAMPANA_ID) falta.push('SMS_CAMPANA_ID');
   for (const v of ['SMS_LEDGER_HOST', 'SMS_LEDGER_USER', 'SMS_LEDGER_PASSWORD', 'SMS_LEDGER_DB']) {
     if (!process.env[v]) falta.push(v);
   }
+  return falta;
+}
+
+/** Qué falta para que el canal funcione. Devuelve [] si no falta nada. */
+function loQueFalta() {
+  const falta = loQueFaltaDelLedger();
   const proveedor = (process.env.SMS_PROVIDER || 'onurix').toLowerCase();
   if (proveedor === 'onurix' && (!process.env.ONURIX_CLIENT || !process.env.ONURIX_KEY)) {
     falta.push('ONURIX_CLIENT/ONURIX_KEY');
@@ -436,8 +442,17 @@ async function estadoCanal() {
   };
 }
 
+/**
+ * El canal de CRÉDITOS (ledger + límite diario), para el WhatsApp masivo (parche 393, orden 178). Devuelve null si faltan las variables del ledger.
+ * Solo se usan `reservar`, `devolver` y `consultarSaldo` del canal: el envío por SMS no interviene.
+ */
+async function canalDeCreditos() {
+  return loQueFaltaDelLedger().length ? null : obtenerCanal();
+}
+
 module.exports = {
   enviarSMS, estadoCanal, consultarSaldo, estaDadoDeBaja, invalidarCache, CAMPANA_ID,
+  canalDeCreditos, loQueFaltaDelLedger,
   // Se exportan para que el CRM pueda preguntar ANTES de arrancar una campaña
   // entera, en vez de descubrirlo destinatario por destinatario.
   dentroDeFranja, configCampana, horaColombia,

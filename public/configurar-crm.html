@@ -445,6 +445,49 @@
       </form>
     </div>
 
+    <!-- WHATSAPP POR ONURIX (parche 393, orden 178). Reutiliza el cliente y la llave de arriba (SMS · Onurix). Se muestra SOLO si el complemento «WhatsApp masivo»
+         está encendido: apagado, la API responde 403 y esta tarjeta no aparece. -->
+    <div class="card paso" id="wa-onurix-card" style="display:none;">
+      <div class="paso-cabeza">
+        <div class="paso-num paso-icono">💬</div>
+        <div>
+          <h3 id="whatsapp-onurix">WhatsApp por Onurix</h3>
+          <p class="paso-sub">Usa el mismo cliente y la misma llave de «SMS · Onurix». Aquí van el remitente y las direcciones que se pegan en el panel de Onurix para que lleguen los avisos de entrega y los botones.</p>
+        </div>
+      </div>
+      <div class="campo">
+        <label for="wa-sender">Identificador del remitente de WhatsApp (phone-sender-id)</label>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <input id="wa-sender" maxlength="40" autocomplete="off" placeholder="El que aparece en tu cuenta de Onurix" style="flex:1; min-width:200px;">
+          <button type="button" class="btn-secundario" id="wa-guardar-sender">Guardar</button>
+        </div>
+      </div>
+      <p class="msj-nota">Pega estas dos direcciones en el panel de Onurix (webhooks de WhatsApp). La primera recibe lo que la gente contesta —los botones «Acepto» y «No quiero recibir más»—; la segunda, si el mensaje llegó o se leyó.</p>
+      <div class="campo">
+        <label for="wa-url-entrante">Dirección para mensajes entrantes</label>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;"><input id="wa-url-entrante" readonly style="flex:1; min-width:200px; font-family:monospace; font-size:0.8rem;"><button type="button" class="btn-secundario" data-copiar="wa-url-entrante">Copiar</button></div>
+      </div>
+      <div class="campo">
+        <label for="wa-url-estado">Dirección para el estado de entrega</label>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;"><input id="wa-url-estado" readonly style="flex:1; min-width:200px; font-family:monospace; font-size:0.8rem;"><button type="button" class="btn-secundario" data-copiar="wa-url-estado">Copiar</button></div>
+      </div>
+      <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
+        <button type="button" class="btn-peligro btn-sm" id="wa-generar-token">Generar nuevo token</button>
+        <small id="wa-ultimos" style="color:var(--color-text-muted);"></small>
+      </div>
+      <small style="display:block; color:var(--color-text-muted); margin-bottom:14px;">Si generas un token nuevo, el anterior deja de valer y hay que cambiar las dos direcciones en Onurix. El token que ya estaba en el servidor (<code>ONURIX_WEBHOOK_TOKEN</code>) sigue valiendo.</small>
+
+      <h4 style="margin:6px 0 6px;">Enviar prueba</h4>
+      <div class="fila">
+        <div class="campo"><label for="wa-prueba-plantilla">Plantilla</label><select id="wa-prueba-plantilla"><option value="">Elige una plantilla…</option></select></div>
+        <div class="campo"><label for="wa-prueba-tel">Celular que recibirá la prueba</label><input id="wa-prueba-tel" inputmode="tel" placeholder="3001234567" autocomplete="off"></div>
+      </div>
+      <div id="wa-prueba-textos"></div>
+      <button type="button" class="btn-primario" id="wa-probar">Enviar prueba</button>
+      <small style="color:var(--color-text-muted);"> Sale de verdad y cuesta un crédito.</small>
+      <div id="wa-prueba-resultado" role="status" style="display:none; margin-top:10px; padding:10px 12px; border-radius:8px; font-size:0.9rem;"></div>
+    </div>
+
     <!-- Estado y prueba. Guardar credenciales no garantiza que sirvan: el
          canal puede verse configurado y aun así no enviar nada (pasó con un
          número que tenía espacios). Estas dos cosas cierran ese hueco. -->
@@ -774,9 +817,77 @@ document.getElementById('btn-desbloquear-crm').addEventListener('click', async (
     document.getElementById('crm-estado-card').style.display = 'block';
     await cargarConfigComunicaciones();
     await cargarEstadoCanales();
+    await cargarWhatsappOnurix();
   } catch (err) {
     mostrarToast(err.message, 'error');
   }
+});
+
+/* ---------------- WhatsApp por Onurix (parche 393) ---------------- */
+let waPlantillas = [];
+function waCaja(texto, bien) {
+  const c = document.getElementById('wa-prueba-resultado');
+  c.style.display = 'block';
+  c.style.background = bien ? '#E8F5EC' : '#FDECEC';
+  c.style.border = '1px solid ' + (bien ? '#B7E1C3' : '#F3B7B7');
+  c.style.color = bien ? '#14532D' : '#7F1D1D';
+  c.textContent = texto;
+}
+function waPintarConfig(c) {
+  if ('sender_id' in c) document.getElementById('wa-sender').value = c.sender_id || '';
+  document.getElementById('wa-url-entrante').value = c.url_entrante || '';
+  document.getElementById('wa-url-estado').value = c.url_estado || '';
+  const f = (x) => (x ? new Date(x).toLocaleString('es-CO', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca');
+  if ('ultimo_estado' in c) document.getElementById('wa-ultimos').textContent = `Último aviso de entrega: ${f(c.ultimo_estado)} · Último mensaje entrante: ${f(c.ultimo_entrante)}`;
+}
+async function cargarWhatsappOnurix() {
+  const tarjeta = document.getElementById('wa-onurix-card');
+  try {
+    const c = await api('/whatsapp-masivo/configuracion');
+    const p = await api('/whatsapp-masivo/plantillas');
+    waPlantillas = (p.plantillas || []).filter((x) => x.meta_template_id);
+    tarjeta.style.display = 'block';
+    waPintarConfig(c);
+    document.getElementById('wa-prueba-plantilla').innerHTML = '<option value="">Elige una plantilla…</option>' + waPlantillas.map((x) => `<option value="${x.id}">${escaparHtml(x.nombre)}</option>`).join('');
+  } catch (err) {
+    tarjeta.style.display = 'none';   // complemento apagado (403) o sin permiso: la tarjeta no existe
+  }
+}
+document.getElementById('wa-prueba-plantilla').addEventListener('change', (e) => {
+  const p = waPlantillas.find((x) => String(x.id) === e.target.value);
+  document.getElementById('wa-prueba-textos').innerHTML = p ? p.meta_variables.map((v, i) => (v === 'texto'
+    ? `<div class="campo"><label for="wa-txt-${i + 1}">Texto de la variable {{${i + 1}}}</label><input id="wa-txt-${i + 1}" data-pos="${i + 1}" maxlength="500"></div>` : '')).join('') : '';
+});
+document.getElementById('wa-guardar-sender').addEventListener('click', async () => {
+  try {
+    await api('/whatsapp-masivo/configuracion', { method: 'PUT', body: { sender_id: document.getElementById('wa-sender').value.trim() } });
+    mostrarToast('Remitente guardado.', 'ok');
+  } catch (err) { mostrarToast(err.message, 'error'); }
+});
+document.getElementById('wa-generar-token').addEventListener('click', async () => {
+  if (!confirm('Se genera un token nuevo y el anterior deja de valer: tendrás que cambiar las dos direcciones en el panel de Onurix. ¿Continuar?')) return;
+  try { waPintarConfig(await api('/whatsapp-masivo/configuracion/token', { method: 'POST', body: {} })); mostrarToast('Token nuevo generado. Copia las dos direcciones en Onurix.', 'ok'); }
+  catch (err) { mostrarToast(err.message, 'error'); }
+});
+document.querySelectorAll('[data-copiar]').forEach((b) => b.addEventListener('click', async () => {
+  const campo = document.getElementById(b.dataset.copiar);
+  try { await navigator.clipboard.writeText(campo.value); } catch (_) { campo.select(); document.execCommand('copy'); }
+  mostrarToast('Dirección copiada.', 'ok');
+}));
+document.getElementById('wa-probar').addEventListener('click', async (e) => {
+  const boton = e.currentTarget;
+  const plantilla = document.getElementById('wa-prueba-plantilla').value;
+  const telefono = document.getElementById('wa-prueba-tel').value.trim();
+  if (!plantilla || !telefono) { waCaja('Elige una plantilla y escribe un celular.', false); return; }
+  if (!confirm('Se enviará un WhatsApp de verdad y se gasta un crédito. ¿Continuar?')) return;
+  const parametros = {};
+  document.querySelectorAll('#wa-prueba-textos input[data-pos]').forEach((i) => { parametros[i.dataset.pos] = i.value; });
+  boton.disabled = true;
+  try {
+    const r = await api('/whatsapp-masivo/configuracion/probar', { method: 'POST', body: { plantilla_id: Number(plantilla), telefono, parametros } });
+    waCaja(r.ok ? `${r.mensaje}${r.id ? ' (id: ' + r.id + ')' : ''}` : `Onurix no lo aceptó: ${r.mensaje}`, !!r.ok);
+  } catch (err) { waCaja(err.message, false); }
+  finally { boton.disabled = false; }
 });
 
 (async () => {

@@ -139,7 +139,7 @@ async function votante(v) {
     /* ======================================================================================================================= 1 */
     console.log('[1] Estático y módulo compartido');
     const sw = fs.readFileSync(path.join(RAIZ, 'public/service-worker.js'), 'utf8');
-    ok(/CACHE_NAME = 'estrategia-v259'/.test(sw), 'el service worker subió uno: estrategia-v259');
+    ok(/CACHE_NAME = 'estrategia-v260'/.test(sw), 'el service worker subió uno: estrategia-v260');
     ok(sw.includes("'/app/enviar-whatsapp.html'") && sw.indexOf("'/app/enviar-whatsapp.html'") > sw.indexOf('PANTALLAS_DE_COMPLEMENTOS'), 'la pantalla nueva va en PANTALLAS_DE_COMPLEMENTOS (fuera del precache atómico)');
     ok(sw.includes("'/js/marcadores-whatsapp.js'"), 'el módulo compartido va en la coraza (Votantes y Estructura lo cargan)');
     const inicio = fs.readFileSync(path.join(RAIZ, 'public/app/inicio.html'), 'utf8');
@@ -147,7 +147,7 @@ async function votante(v) {
     ok(require('../middleware/complemento').PAGINAS['/app/enviar-whatsapp.html'] === 'whatsapp_celular', 'la pantalla está atada al complemento en middleware/complemento.js');
     const ASP = require('../middleware/aspirante');
     ok(!ASP.PERMITIDOS.some((p) => '/whatsapp-celular'.startsWith(p)), 'un aspirante con sublicencia no alcanza /whatsapp-celular (no está en PERMITIDOS)');
-    ok(C.CLAVES.length === 12 && C.CLAVES.includes('whatsapp_celular'), 'el catálogo trae doce complementos, uno es whatsapp_celular');
+    ok(C.CLAVES.length === 13 && C.CLAVES.includes('whatsapp_celular'), 'el catálogo trae trece complementos, uno es whatsapp_celular');
     const def = C.CATALOGO.find((c) => c.clave === 'whatsapp_celular');
     ok(def && def.modulos.join() === 'enviar_whatsapp_celular' && def.descripcion.length > 20 && def.descripcion.length < 140, 'su módulo es enviar_whatsapp_celular y la descripción cabe en la tarjeta');
     for (const [archivo, frases] of [['routes/comunicaciones.routes.js', ['Meta no permite campañas políticas', 'Meta prohíbe las campañas']],
@@ -189,7 +189,7 @@ async function votante(v) {
 
     console.log('\n    Se enciende desde «Activar complementos» (la API real)');
     const lista12 = await api('GET', '/api/complementos', null, admin.id);
-    ok(lista12.status === 200 && lista12.cuerpo.complementos.length === 12, 'el administrador lista los doce');
+    ok(lista12.status === 200 && lista12.cuerpo.complementos.length === 13, 'el administrador lista los trece');
     const nuevo = (lista12.cuerpo.complementos || []).find((c) => c.clave === 'whatsapp_celular');
     ok(nuevo && nuevo.activo === false && nuevo.nombre === 'WhatsApp desde el celular', 'nace APAGADO y con su nombre', nuevo);
     const enc = await api('PUT', '/api/complementos/whatsapp_celular', { activo: true }, admin.id);

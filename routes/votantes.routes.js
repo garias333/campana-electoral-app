@@ -243,7 +243,7 @@ const SQL_AREA_EFECTIVA = `COALESCE(
   v.area)`;
 
 router.get('/', async (req, res) => {
-  const { q, territorio_id, apoya_a, lider_id, area, zona_id, municipio_id, tipo_votante, categoria, no_contactar, origen, sin_confirmar, autorizacion, puesto, page = 1, limit = 50 } = req.query;
+  const { q, territorio_id, apoya_a, lider_id, area, zona_id, municipio_id, tipo_votante, categoria, no_contactar, origen, sin_confirmar, autorizacion, puesto, whatsapp, page = 1, limit = 50 } = req.query;
   const offset = (Math.max(1, parseInt(page)) - 1) * parseInt(limit);
   const condiciones = [];
   const params = [];
@@ -284,6 +284,10 @@ router.get('/', async (req, res) => {
   // significado pero no de valor—, que es justo la mitad útil del filtro.
   if (no_contactar === '1') condiciones.push(`v.no_contactar = 1`);
   if (no_contactar === '0') condiciones.push(`(v.no_contactar = 0 OR v.no_contactar IS NULL)`);
+  /* Estado del WhatsApp masivo (parche 393): acepta (consentimiento_whatsapp = 1) | no_quiere (= 0) | sin_respuesta (NULL, «no consta»). Solo esos tres valores entran al SQL. */
+  if (whatsapp === 'acepta') condiciones.push(`v.consentimiento_whatsapp = 1`);
+  else if (whatsapp === 'no_quiere') condiciones.push(`v.consentimiento_whatsapp = 0`);
+  else if (whatsapp === 'sin_respuesta') condiciones.push(`v.consentimiento_whatsapp IS NULL`);
   // Estado de la autorización de datos (parche 325): firmada | pendiente | vencida | verbal | sin. Solo esos cinco valores entran al SQL.
   const condAut = sqlAut.condicionFiltro(autorizacion, sqlAut.estadoVotante('v'));
   if (condAut) condiciones.push(condAut);
@@ -1842,6 +1846,11 @@ router.post('/', requireRole(...ROLES_QUE_REGISTRAN), async (req, res) => {
        })]
     );
     votanteId = result.insertId;
+    /* Si en el formulario dijo que SÍ al WhatsApp, queda la fecha y por dónde lo dijo (parche 393): el WhatsApp masivo solo escribe a quien consta que aceptó. */
+    if (b.consentimiento_autorizado && b.consentimiento_whatsapp) {
+      await pool.query(
+        `UPDATE votantes SET consentimiento_whatsapp_fecha = NOW(), consentimiento_whatsapp_origen = 'formulario' WHERE id = ? AND consentimiento_whatsapp = 1`, [votanteId]);
+    }
   } catch (err) {
     // Si dos reintentos del mismo registro guardado offline chocan justo
     // al mismo tiempo (carrera poco probable, pero posible), el que llegó
@@ -2025,6 +2034,33 @@ router.patch('/:id/datos-basicos', requireRole(...ROLES_QUE_REGISTRAN, 'aspirant
 });
 
 // Activar complementos (parche 318): «necesita transporte» es de Transporte; apagado, esta ruta responde 403 (la columna no se toca).
+/**
+ * CORREGIR A MANO EL CONSENTIMIENTO DE WHATSAPP (parche 393, orden 178). Solo el administrador, con un motivo obligatorio, y queda en la auditoría con su nombre.
+ * Existe porque el estado lo escribe un botón que alguien tocó (o no) y esa persona puede decirlo después por teléfono o en persona. Origen `manual`.
+ * `valor`: 1 = acepta · 0 = no quiere · null = sin respuesta (vuelve a «no consta»). NO toca `no_contactar`: la baja global es otra cosa y se reactiva en su pantalla.
+ */
+router.put('/:id/consentimiento-whatsapp', requireRole('admin'), async (req, res) => {
+  try {
+    const { valor, motivo } = req.body || {};
+    const nuevo = valor === null || valor === '' || valor === undefined ? null : Number(valor);
+    if (nuevo !== null && nuevo !== 0 && nuevo !== 1) return res.status(400).json({ error: 'El valor debe ser 1 (acepta), 0 (no quiere) o vacío (sin respuesta).' });
+    const razon = String(motivo || '').trim();
+    if (razon.length < 5) return res.status(400).json({ error: 'Escribe el motivo del cambio (por ejemplo: «lo pidió por teléfono el 02/12»).' });
+    const [[v]] = await pool.query('SELECT id, nombre, consentimiento_whatsapp FROM votantes WHERE id = ?', [req.params.id]);
+    if (!v) return res.status(404).json({ error: 'Votante no encontrado.' });
+    await pool.query(
+      `UPDATE votantes SET consentimiento_whatsapp = ?, consentimiento_whatsapp_fecha = ${nuevo === null ? 'NULL' : 'NOW()'},
+              consentimiento_whatsapp_origen = ${nuevo === null ? 'NULL' : "'manual'"} WHERE id = ?`, [nuevo, req.params.id]);
+    const palabra = (x) => (x === null || x === undefined ? 'sin respuesta' : Number(x) === 1 ? 'acepta' : 'no quiere');
+    await registrarAuditoria(req.session.usuario.id, 'consentimiento_whatsapp_manual', 'votantes', Number(req.params.id),
+      `Cambió el consentimiento de WhatsApp de ${v.nombre || '(sin nombre)'}: ${palabra(v.consentimiento_whatsapp)} → ${palabra(nuevo)}. Motivo: ${razon.slice(0, 200)}`, req.ip);
+    res.json({ ok: true, consentimiento_whatsapp: nuevo });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'No se pudo guardar el cambio.' });
+  }
+});
+
 router.put('/:id/transporte', requiereComplemento('transporte_dia_d'), async (req, res) => {
   const necesita = req.body && (req.body.necesita === true || req.body.necesita === 1) ? 1 : null;
   try {

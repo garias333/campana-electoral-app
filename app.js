@@ -149,7 +149,21 @@ app.use('/api', require('./middleware/auth').verificarDuenoDeCola);
 // fuera de /api (sin CSRF) y antes del candado de licencia, para que
 // los avisos de cambio de estado de mensajes se procesen siempre, sin
 // depender de que la sesión de nadie esté activa. ---
-app.use('/webhooks', require('./routes/webhooks.routes'));
+/* LÍMITES DE /webhooks (parche 393). Antes no había ninguno: la ruta marca bajas y consentimientos sin sesión, y lo único que la protege es el token de la URL.
+   Dos límites con propósitos distintos, ambos POR IP:
+   · el de FALLOS (60 respuestas de error cada 15 min) frena a quien adivina tokens: solo cuentan las peticiones que terminan en 401/403, así que Onurix, que siempre
+     recibe 200, nunca lo toca;
+   · el GENERAL es un techo muy alto (3000 por minuto, 50 por segundo) para que una ráfaga normal —una campaña grande, con tres avisos de estado por mensaje y la gente
+     tocando botones— NO se corte. Perder un aviso de estado o un «No quiero recibir más» es peor que dejar pasar una ráfaga. */
+const limitadorWebhooksFallos = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 60, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false,
+  message: { error: 'Demasiados intentos fallidos desde esta red.' }
+});
+const limitadorWebhooks = rateLimit({
+  windowMs: 60 * 1000, limit: 3000, standardHeaders: true, legacyHeaders: false,
+  message: { error: 'Demasiados avisos desde esta red.' }
+});
+app.use('/webhooks', limitadorWebhooksFallos, limitadorWebhooks, require('./routes/webhooks.routes'));
 
 // --- Disparador de actualización remota — también fuera de /api (sin
 // CSRF: quien llama es el Servidor de Licencias, no un navegador con
@@ -311,6 +325,8 @@ app.use('/api/recordatorios', require('./routes/recordatorios.routes'));
 app.use('/api/tareas-direccion', require('./routes/tareasDireccion.routes'));
 // WhatsApp desde el celular (orden 177): el líder arma su lista y abre el chat de cada persona desde su propio WhatsApp. Complemento apagado de fábrica: sin él, 403 para todos.
 app.use('/api/whatsapp-celular', require('./routes/whatsappCelular.routes'));
+// «WhatsApp masivo» por Onurix (parche 393). Todas sus puertas están en el propio router: complemento apagado = 403 para todos.
+app.use('/api/whatsapp-masivo', require('./routes/whatsappMasivo.routes'));
 
 // Retoma cualquier campaña de Email/SMS que haya quedado a medias
 // si el proceso se reinició en medio de un envío grande (ver

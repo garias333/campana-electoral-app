@@ -64,7 +64,11 @@ async function obtenerCredenciales() {
     // Para que la interfaz pueda decir CUAL de las dos se esta usando sin
     // mostrar ninguna clave: una cosa es "no hay credenciales" y otra muy
     // distinta "esta campaña trajo las suyas".
-    onurixPropio: Boolean(fila && fila.onurix_client && fila.onurix_key)
+    onurixPropio: Boolean(fila && fila.onurix_client && fila.onurix_key),
+    // WhatsApp por Onurix (parche 393, orden 178). El remitente (phone-sender-id) y el secreto de la URL del webhook SOLO viven en la base; el webhook acepta,
+    // además, ONURIX_WEBHOOK_TOKEN del .env como respaldo (ver tokensDeWebhookOnurix en routes/webhooks.routes.js).
+    onurixWaSenderId: (fila && fila.onurix_wa_sender_id) || null,
+    onurixWaWebhookToken: (fila && fila.onurix_wa_webhook_token) || null
   };
   cacheEn = ahora;
   return cache;

@@ -201,6 +201,8 @@ async function inscribir({ enlace, datos: datos0, ip, navegador, huellaPolitica 
          contacto.direccion, contacto.departamento, contacto.ciudad, contacto.comuna, contacto.barrio,
          gps ? gps.latitud : null, gps ? gps.longitud : null, gps ? gps.latitud : null]);
       votanteId = ins.insertId;
+      // Parche 393: si dijo que sí al WhatsApp en el formulario del enlace, queda la fecha y el origen.
+      if (campos.whatsapp) await cx.query(`UPDATE votantes SET consentimiento_whatsapp_fecha = NOW(), consentimiento_whatsapp_origen = 'formulario' WHERE id = ? AND consentimiento_whatsapp = 1`, [votanteId]);
       // Con coordenadas del GPS no se geocodifica por dirección: el teléfono ya dijo dónde está.
       aGeocodificar = !!contacto.direccion && !gps;
       await cx.query(
@@ -235,6 +237,8 @@ async function inscribir({ enlace, datos: datos0, ip, navegador, huellaPolitica 
             `UPDATE votantes
                 SET consentimiento_autorizado = 1, consentimiento_fecha = NOW(), consentimiento_metodo = ?,
                     consentimiento_email = ?, consentimiento_sms = ?, consentimiento_whatsapp = ?,
+                    consentimiento_whatsapp_fecha = IF(consentimiento_whatsapp = 1, consentimiento_fecha, NULL),
+                    consentimiento_whatsapp_origen = IF(consentimiento_whatsapp = 1, 'formulario', NULL),
                     consentimiento_version = ?, consentimiento_version_ok = ?
               WHERE id = ? AND (consentimiento_autorizado = 0 OR consentimiento_autorizado IS NULL)`,
             [METODO, campos.email, campos.sms, campos.whatsapp, huellaPolitica || null, versionOk, existente.id]);

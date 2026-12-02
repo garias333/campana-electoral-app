@@ -93,6 +93,13 @@
             <option value="1">Solo los que pidieron no recibir</option>
             <option value="0">Solo los que sí reciben</option>
           </select>
+          <!-- WhatsApp masivo (parche 393): el envío por Onurix solo escribe a quien aceptó, así que aquí se ve de un vistazo quién aceptó, quién no quiere y de quién no se sabe. -->
+          <select id="filtro-whatsapp" aria-label="Estado de WhatsApp">
+            <option value="">WhatsApp: todos</option>
+            <option value="acepta">Aceptan recibir WhatsApp</option>
+            <option value="no_quiere">No quieren WhatsApp</option>
+            <option value="sin_respuesta">Sin respuesta de WhatsApp</option>
+          </select>
           <!-- EL ORDEN LO MANDA EL CARGO, no el alfabeto: APOYOS_POR_CARGO pone primero
                el cargo propio de la campana y despues los de arriba. Alfabetizar borra
                esa lectura de "el mio primero, luego los superiores". -->
@@ -1121,6 +1128,7 @@ function leerFiltrosVotantes() {
     lider_id: document.getElementById('filtro-lider').value,
     categoria: document.getElementById('filtro-categoria').value,
     no_contactar: document.getElementById('filtro-no-contactar').value,
+    whatsapp: document.getElementById('filtro-whatsapp').value,
     // «Se inscribió por enlace» y «Por enlace · sin confirmar» son dos filtros del servidor, no uno.
     origen: ['enlace', 'sin_confirmar'].includes(document.getElementById('filtro-inscripcion').value) ? 'enlace_lider' : '',
     sin_confirmar: document.getElementById('filtro-inscripcion').value === 'sin_confirmar' ? '1' : '',
@@ -1438,6 +1446,7 @@ document.getElementById('filtro-tipo-votante').addEventListener('change', refilt
 document.getElementById('filtro-lider').addEventListener('change', refiltrarVotantes);
 document.getElementById('filtro-categoria').addEventListener('change', refiltrarVotantes);
 document.getElementById('filtro-no-contactar').addEventListener('change', refiltrarVotantes);
+document.getElementById('filtro-whatsapp').addEventListener('change', refiltrarVotantes);
 document.getElementById('filtro-inscripcion').addEventListener('change', refiltrarVotantes);
 document.getElementById('filtro-autorizacion').addEventListener('change', refiltrarVotantes);
 
@@ -1453,6 +1462,7 @@ document.getElementById('btn-quitar-filtros-votantes').addEventListener('click',
   document.getElementById('filtro-lider').value = '';
   document.getElementById('filtro-apoya-a').value = '';
   document.getElementById('filtro-no-contactar').value = '';
+  document.getElementById('filtro-whatsapp').value = '';
   document.getElementById('filtro-inscripcion').value = '';
   document.getElementById('filtro-autorizacion').value = '';
   refiltrarVotantes();
@@ -2160,6 +2170,52 @@ document.getElementById('chk-transporte-votante').addEventListener('change', asy
   }
 });
 
+/* WHATSAPP MASIVO (parche 393): lo que consta de esta persona frente al WhatsApp por Onurix. 1 = aceptó (formulario o botón «Acepto»), 0 = dijo que no
+   (botón «No quiero recibir más») y NULL = nunca respondió. SOLO el administrador lo puede corregir, con un motivo que queda en la auditoría. */
+function fechaDiaMesAnio(f) {
+  const d = new Date(f);
+  if (isNaN(d)) return '';
+  return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+}
+function lineaWhatsappMasivo(v) {
+  const wa = v.consentimiento_whatsapp;
+  const origenes = { formulario: 'por formulario', boton_whatsapp: 'por botón', manual: 'anotado a mano' };
+  const desde = v.consentimiento_whatsapp_fecha ? ` desde el ${fechaDiaMesAnio(v.consentimiento_whatsapp_fecha)}` : '';
+  const por = origenes[v.consentimiento_whatsapp_origen] ? ` ${origenes[v.consentimiento_whatsapp_origen]}` : '';
+  const texto = wa === null || wa === undefined ? 'Sin respuesta'
+    : (Number(wa) === 1 ? `Acepta WhatsApp${desde}${por}` : `No quiere WhatsApp${desde}${por}`);
+  const boton = usuarioActual && usuarioActual.rol === 'admin'
+    ? ` <button type="button" class="btn-evidencia" data-corregir-wa="${v.id}">Corregir</button>` : '';
+  return `<div class="consent-linea" id="linea-whatsapp-masivo">Estado para WhatsApp masivo: <strong>${escaparHtml(texto)}</strong>${boton}</div>`;
+}
+function engancharCorreccionWhatsapp(v) {
+  const b = document.querySelector('[data-corregir-wa]');
+  if (!b) return;
+  b.addEventListener('click', () => {
+    const linea = document.getElementById('linea-whatsapp-masivo');
+    const actual = v.consentimiento_whatsapp === null || v.consentimiento_whatsapp === undefined ? '' : String(Number(v.consentimiento_whatsapp));
+    linea.innerHTML = `Estado para WhatsApp masivo:
+      <select id="wa-corr-valor" aria-label="Estado de WhatsApp"><option value="1"${actual === '1' ? ' selected' : ''}>Acepta</option><option value="0"${actual === '0' ? ' selected' : ''}>No quiere</option><option value=""${actual === '' ? ' selected' : ''}>Sin respuesta</option></select>
+      <input id="wa-corr-motivo" placeholder="Motivo (obligatorio)" maxlength="200" style="min-width:200px;">
+      <button type="button" class="btn-evidencia" id="wa-corr-guardar">Guardar</button>
+      <button type="button" class="btn-evidencia" id="wa-corr-cancelar">Cancelar</button>
+      <span id="wa-corr-error" style="color:#991b1b;"></span>`;
+    document.getElementById('wa-corr-cancelar').addEventListener('click', () => pintarConsentimiento(v));
+    document.getElementById('wa-corr-guardar').addEventListener('click', async () => {
+      const valor = document.getElementById('wa-corr-valor').value;
+      const motivo = document.getElementById('wa-corr-motivo').value.trim();
+      try {
+        const r = await api(`/votantes/${v.id}/consentimiento-whatsapp`, { method: 'PUT', body: { valor: valor === '' ? null : Number(valor), motivo } });
+        v.consentimiento_whatsapp = r.consentimiento_whatsapp;
+        v.consentimiento_whatsapp_origen = r.consentimiento_whatsapp === null ? null : 'manual';
+        v.consentimiento_whatsapp_fecha = r.consentimiento_whatsapp === null ? null : new Date().toISOString();
+        pintarConsentimiento(v);
+        cargarVotantes();
+      } catch (err) { document.getElementById('wa-corr-error').textContent = err.message || 'No se pudo guardar.'; }
+    });
+  });
+}
+
 function pintarConsentimiento(v) {
   const bloque = document.getElementById('bloque-consentimiento-votante');
   const caja = document.getElementById('detalle-consentimiento');
@@ -2186,6 +2242,7 @@ function pintarConsentimiento(v) {
       SMS: ${marca(v.consentimiento_sms)} ·
       WhatsApp: ${marca(v.consentimiento_whatsapp)}
     </div>
+    ${lineaWhatsappMasivo(v)}
     <div class="consent-linea consent-version">
       ${v.consentimiento_version
         ? `Texto mostrado: versión <code>${escaparHtml(v.consentimiento_version)}</code> ${selloVersion(v)}`
@@ -2197,6 +2254,7 @@ function pintarConsentimiento(v) {
     ${lineaNoVisitar(v)}`;
 
   engancharBotonesEvidencia(v);
+  engancharCorreccionWhatsapp(v);
 }
 
 /* ¿EL SERVIDOR RECONOCIÓ ESA HUELLA? Sin este sello, la línea de arriba solo

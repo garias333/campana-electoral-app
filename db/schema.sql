@@ -308,7 +308,7 @@ CREATE TABLE IF NOT EXISTS votantes (
   consentimiento_version VARCHAR(64) NULL COMMENT 'Huella del texto de la política que se le mostró — resuelve contra politica_versiones',
   consentimiento_version_ok TINYINT(1) NULL COMMENT 'El servidor pudo resolver esa huella contra el archivo. NULL = no se comprobó (fichas anteriores a la comprobación)',
   consentimiento_confirmado_en DATETIME NULL COMMENT 'La persona lo confirmó desde su propio teléfono o correo (doble confirmación)',
-  consentimiento_confirmado_canal ENUM('sms','email') NULL,
+  consentimiento_confirmado_canal ENUM('sms','email','whatsapp') NULL,
   datos_verificados TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Marcado por Administrador o Asistente administrativo cuando ya revisaron/confirmaron la calidad de estos datos',
   cliente_uuid CHAR(36) NULL COMMENT 'Identificador generado en el celular al guardar el formulario (antes de enviarlo) — evita crear un duplicado si el mismo registro se reintenta más de una vez tras un corte de señal',
   origen ENUM('manual','importado','formulario_publico','estructura','enlace_lider') DEFAULT 'manual',

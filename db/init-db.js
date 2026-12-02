@@ -431,6 +431,10 @@ const PERMISOS_POR_DEFECTO = {
   // tienen administrador, coordinador, líder y sublíder (el sublíder SÍ es un rol con usuario y celular); el asistente administrativo no. Solo se usa con el
   // complemento `whatsapp_celular` encendido, que nace apagado. El INSERT IGNORE no pisa lo que el administrador ya editó.
   enviar_whatsapp_celular: ['admin', 'coordinador', 'lider', 'sublider'],
+  // «WhatsApp masivo» por Onurix (parche 393, orden 178): plantillas aprobadas por Meta, enviadas desde la cuenta de la campaña a quien aceptó recibirlas. De fábrica
+  // lo tienen el administrador y el asistente administrativo; el COORDINADOR NO (el administrador se lo abre desde Asignación de permisos). Solo se usa con el complemento
+  // `whatsapp_masivo` encendido, que nace apagado. El INSERT IGNORE no pisa lo que el administrador ya editó.
+  enviar_whatsapp: ['admin', 'asistente_administrativo'],
   // «Usuarios» (pestaña de Configuración): sembrada desde el parche 328. Sin su fila, guardar la matriz de permisos sin ella escribía permitido = 0 al
   // administrador y le ocultaba la pestaña (duda 6 del parche 299); INSERT IGNORE, así que no pisa lo que ya haya.
   usuarios: ['admin'],
@@ -1477,7 +1481,7 @@ async function main() {
   // que MySQL no reconoce.
   await modificarColumna(
     connection, 'comunicaciones_campanas',
-    `canal ENUM('email','sms','whatsapp','email_personal','push') NOT NULL`
+    `canal ENUM('email','sms','whatsapp','email_personal','push','whatsapp_api') NOT NULL`
   );
 
   // Organigrama: Nombres/Apellidos separados (reemplaza al campo "nombre"
@@ -1994,7 +1998,7 @@ async function main() {
       nombre_resuelto VARCHAR(150) NULL,
       -- 'baja' si el texto pedía darse de baja; 'ninguna' si es un mensaje
       -- normal que alguien tendrá que leer.
-      accion ENUM('ninguna','baja') NOT NULL DEFAULT 'ninguna',
+      accion ENUM('ninguna','baja','acepta_whatsapp','baja_whatsapp') NOT NULL DEFAULT 'ninguna',
       leida TINYINT(1) NOT NULL DEFAULT 0,
       twilio_sid VARCHAR(60) NULL,
       recibido_en DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -2020,7 +2024,7 @@ async function main() {
     CREATE TABLE IF NOT EXISTS comunicaciones_plantillas (
       id INT AUTO_INCREMENT PRIMARY KEY,
       nombre VARCHAR(120) NOT NULL,
-      canal ENUM('sms','whatsapp','email','push','cualquiera') NOT NULL DEFAULT 'cualquiera',
+      canal ENUM('sms','whatsapp','email','push','cualquiera','whatsapp_api') NOT NULL DEFAULT 'cualquiera',
       asunto VARCHAR(200) NULL,
       cuerpo TEXT NOT NULL,
       creado_por INT NULL,
@@ -2033,7 +2037,7 @@ async function main() {
   // con "Data truncated for column 'canal'".
   await modificarColumna(
     connection, 'comunicaciones_plantillas',
-    `canal ENUM('sms','whatsapp','email','push','cualquiera') NOT NULL DEFAULT 'cualquiera'`
+    `canal ENUM('sms','whatsapp','email','push','cualquiera','whatsapp_api') NOT NULL DEFAULT 'cualquiera'`
   );
   console.log('Tabla comunicaciones_plantillas lista.');
 
@@ -2568,8 +2572,85 @@ async function main() {
     "consentimiento_confirmado_en DATETIME NULL COMMENT 'La persona lo confirmó desde su propio teléfono o correo' AFTER consentimiento_version_ok",
     'consentimiento_confirmado_en');
   await agregarColumnaSiFalta(connection, 'votantes',
-    "consentimiento_confirmado_canal ENUM('sms','email') NULL AFTER consentimiento_confirmado_en",
+    "consentimiento_confirmado_canal ENUM('sms','email','whatsapp') NULL AFTER consentimiento_confirmado_en",
     'consentimiento_confirmado_canal');
+
+  /* ------------------------------------------------------------------------------------------------------------------------------------------
+     WHATSAPP MASIVO POR ONURIX (parche 393, orden 178). Todo idempotente: correrlo otra vez no cambia nada.
+
+     Onurix confirmó que SÍ se puede enviar WhatsApp masivo en campañas políticas SI cada plantilla trae un botón para ACEPTAR recibir mensajes y otro
+     para SALIRSE en cualquier momento. Por eso el canal nuevo `whatsapp_api` (distinto de `whatsapp`, que es el wa.me del celular del líder) solo le
+     escribe a quien ACEPTÓ (`votantes.consentimiento_whatsapp = 1`), con una única excepción: la plantilla marcada «solicitud de consentimiento».
+     ------------------------------------------------------------------------------------------------------------------------------------------ */
+
+  // Configuración: la cuenta de WhatsApp de Onurix (el remitente) y el secreto que va en la URL del webhook. `onurix_client` y `onurix_key` se reutilizan.
+  await agregarColumnaSiFalta(connection, 'configuracion_comunicaciones',
+    'onurix_wa_sender_id VARCHAR(40) NULL AFTER onurix_key', 'onurix_wa_sender_id');
+  await agregarColumnaSiFalta(connection, 'configuracion_comunicaciones',
+    'onurix_wa_webhook_token VARCHAR(80) NULL AFTER onurix_wa_sender_id', 'onurix_wa_webhook_token');
+
+  // Plantillas: lo que Meta aprobó. `cuerpo` (ya existía) guarda el texto TAL COMO ESTÁ EN META, con {{1}}, {{2}}… solo para mostrarlo.
+  await agregarColumnaSiFalta(connection, 'comunicaciones_plantillas',
+    "meta_template_id VARCHAR(120) NULL COMMENT 'El id de la plantilla en Meta/Onurix (template-id)' AFTER cuerpo", 'meta_template_id');
+  await agregarColumnaSiFalta(connection, 'comunicaciones_plantillas',
+    "meta_variables JSON NULL COMMENT 'Por posición ({{1}}, {{2}}…), el marcador de la app que la llena'", 'meta_variables');
+  await agregarColumnaSiFalta(connection, 'comunicaciones_plantillas',
+    "meta_estado ENUM('borrador','en_revision','aprobada','rechazada') NULL COMMENT 'Lo cambia el administrador a mano; solo las aprobadas se envían'", 'meta_estado');
+  await agregarColumnaSiFalta(connection, 'comunicaciones_plantillas',
+    "es_solicitud_consentimiento TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'La única plantilla que puede ir a quien aún no ha respondido'", 'es_solicitud_consentimiento');
+  await agregarColumnaSiFalta(connection, 'comunicaciones_plantillas',
+    "botones JSON NULL COMMENT 'Los textos exactos de los botones: acepta y baja'", 'botones');
+
+  // Campañas: la plantilla elegida y lo que escribió quien envía para la variable «texto que escribe quien envía».
+  await agregarColumnaSiFalta(connection, 'comunicaciones_campanas',
+    'plantilla_id INT NULL AFTER mensaje', 'plantilla_id');
+  await agregarColumnaSiFalta(connection, 'comunicaciones_campanas',
+    'parametros JSON NULL AFTER plantilla_id', 'parametros');
+
+  // Envíos: el id del mensaje en WhatsApp (wamid) y lo que Onurix avisó después por el webhook de estado.
+  await agregarColumnaSiFalta(connection, 'comunicaciones_envios',
+    'proveedor_msg_id VARCHAR(120) NULL AFTER twilio_sid', 'proveedor_msg_id');
+  try {
+    await connection.query(`ALTER TABLE comunicaciones_envios ADD INDEX idx_envios_proveedor_msg (proveedor_msg_id)`);
+    console.log('Índice idx_envios_proveedor_msg creado.');
+  } catch (err) {
+    if (err.code !== 'ER_DUP_KEYNAME') throw err;
+  }
+  await agregarColumnaSiFalta(connection, 'comunicaciones_envios',
+    "entrega_estado ENUM('enviado','entregado','leido','fallido') NULL COMMENT 'Lo que avisa el webhook de estado de Onurix (WhatsApp)'", 'entrega_estado');
+  await agregarColumnaSiFalta(connection, 'comunicaciones_envios', 'entrega_en DATETIME NULL', 'entrega_en');
+  await agregarColumnaSiFalta(connection, 'comunicaciones_envios', 'entrega_error VARCHAR(255) NULL', 'entrega_error');
+  // La respuesta cruda de Onurix, solo de los primeros envíos de WhatsApp o de los que no trajeron wamid: es lo único que dice cómo es la respuesta real.
+  await agregarColumnaSiFalta(connection, 'comunicaciones_envios', 'proveedor_respuesta TEXT NULL', 'proveedor_respuesta');
+
+  // Respuestas: los dos botones y a qué envío contestan.
+  await modificarColumna(connection, 'comunicaciones_respuestas',
+    "accion ENUM('ninguna','baja','acepta_whatsapp','baja_whatsapp') NOT NULL DEFAULT 'ninguna'");
+  await agregarColumnaSiFalta(connection, 'comunicaciones_respuestas', 'envio_id INT NULL AFTER votante_id', 'envio_id');
+  await agregarColumnaSiFalta(connection, 'comunicaciones_respuestas', 'payload MEDIUMTEXT NULL', 'payload');
+  try {
+    await connection.query(`ALTER TABLE comunicaciones_respuestas ADD INDEX idx_resp_envio (envio_id)`);
+    console.log('Índice idx_resp_envio creado.');
+  } catch (err) {
+    if (err.code !== 'ER_DUP_KEYNAME') throw err;
+  }
+
+  // Votantes: desde cuándo y por dónde aceptó WhatsApp, y cuándo se le pidió por última vez (máximo una solicitud cada 30 días).
+  await agregarColumnaSiFalta(connection, 'votantes',
+    'consentimiento_whatsapp_fecha DATETIME NULL AFTER consentimiento_whatsapp', 'consentimiento_whatsapp_fecha');
+  await agregarColumnaSiFalta(connection, 'votantes',
+    "consentimiento_whatsapp_origen ENUM('formulario','boton_whatsapp','manual') NULL AFTER consentimiento_whatsapp_fecha", 'consentimiento_whatsapp_origen');
+  await agregarColumnaSiFalta(connection, 'votantes',
+    'whatsapp_solicitud_en DATETIME NULL AFTER consentimiento_whatsapp_origen', 'whatsapp_solicitud_en');
+  try {
+    await connection.query(`ALTER TABLE votantes ADD INDEX idx_votantes_telefono (telefono)`);
+    console.log('Índice idx_votantes_telefono creado.');
+  } catch (err) {
+    if (err.code !== 'ER_DUP_KEYNAME') throw err;
+  }
+  // Una columna que ya existía con otra definición: se amplía, no se reemplaza.
+  await modificarColumna(connection, 'votantes',
+    "consentimiento_confirmado_canal ENUM('sms','email','whatsapp') NULL");
 
   await agregarColumnaSiFalta(connection, 'sms_config',
     "baja_automatica TINYINT(1) NOT NULL DEFAULT 1 COMMENT 'Pegar el enlace de baja al final de cada SMS que no traiga {baja}'",
@@ -3660,10 +3741,11 @@ async function main() {
   // `whatsapp_celular` se sumó en el parche 392 (orden 177): mismo trato, nace APAGADA y no se toca lo que ya se encendió.
   // `boton_testigos_celular` se sumó en el parche 347 (orden 69): mismo trato, nace APAGADA y no se toca lo que ya se encendió.
   // `faltan_por_votar` se sumó en el parche 319: INSERT IGNORE, así que las campañas que ya tenían las nueve filas la reciben APAGADA y no se toca lo que ya se encendió.
-  for (const clave of ['solicitudes', 'tareas', 'puerta_a_puerta', 'puerta_panel', 'alertas_dia_d', 'resultados_dia_d', 'transporte_dia_d', 'logistica_dia_d', 'faltan_por_votar', 'finanzas', 'boton_testigos_celular', 'whatsapp_celular']) {
+  // `whatsapp_masivo` se sumó en el parche 393 (orden 178): mismo trato, nace APAGADA y no se toca lo que ya se encendió.
+  for (const clave of ['solicitudes', 'tareas', 'puerta_a_puerta', 'puerta_panel', 'alertas_dia_d', 'resultados_dia_d', 'transporte_dia_d', 'logistica_dia_d', 'faltan_por_votar', 'finanzas', 'boton_testigos_celular', 'whatsapp_celular', 'whatsapp_masivo']) {
     await connection.query('INSERT IGNORE INTO complementos_campana (clave, activo) VALUES (?, 0)', [clave]);
   }
-  console.log('Tabla de los complementos lista (los doce apagados de fábrica; no se pisa lo que ya se encendió).');
+  console.log('Tabla de los complementos lista (los trece apagados de fábrica; no se pisa lo que ya se encendió).');
 
   await sembrarPermisosPorDefecto(connection);
 

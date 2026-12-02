@@ -363,6 +363,9 @@ async function destinatariosDeSeleccion(seleccion, canal, acotarA = null) {
  * teléfono de quien tiene cuenta y se activa desde el propio aparato.
  */
 function autorizaCanal(fila, canal) {
+  /* WHATSAPP MASIVO (`whatsapp_api`, parche 393): la regla es la ESTRICTA y la contraria a las de arriba: NULL («no consta») NO autoriza, solo un 1. La excepción de la
+     solicitud de consentimiento no vive aquí sino en lib/whatsappMasivo.js (motivoDeExclusion), porque depende de la plantilla elegida. */
+  if (canal === 'whatsapp_api') return Number(fila.consentimiento_whatsapp) === 1;
   const columna = canal === 'sms' ? 'consentimiento_sms'
     : esCanalDeCorreo(canal) ? 'consentimiento_email'
     : null;
@@ -813,6 +816,13 @@ router.post('/respuestas/:id/leida', requireRole('admin', 'coordinador'), async 
 router.post('/campanas/:id/reintentar-fallidos', async (req, res) => {
   try {
     if (!(await campanaEnAlcance(req, req.params.id))) return res.status(404).json({ error: 'Campaña no encontrada.' });
+    /* Reintentar una campaña de WhatsApp masivo vuelve a gastar créditos y a escribirle a gente: exige lo mismo que crearla (complemento + rol + permiso). Esta ruta
+       solo pedía rol, y por ella un líder habría podido reenviar una campaña ajena de WhatsApp masivo. */
+    const [[camp]] = await pool.query(`SELECT canal FROM comunicaciones_campanas WHERE id = ?`, [req.params.id]);
+    if (camp && camp.canal === 'whatsapp_api') {
+      const pw = await require('../config/whatsappMasivo').puedeUsar(req);
+      if (!pw.ok) return res.status(pw.estado).json({ error: pw.error, ...(pw.motivo ? { motivo: pw.motivo } : {}) });
+    }
     const r = await reintentarFallidos(Number(req.params.id));
     if (r.enProceso) return res.status(409).json({ error: 'Esta campaña todavía se está enviando. Espera a que termine para reintentar los que fallaron.' });
     res.json({ ok: true, reintentados: r.reintentados });
@@ -833,9 +843,10 @@ router.post('/campanas/:id/reintentar-fallidos', async (req, res) => {
    ------------------------------------------------------------------ */
 router.get('/plantillas', async (req, res) => {
   try {
+    // Las de WhatsApp masivo (`whatsapp_api`) tienen su propia pantalla y sus propias reglas: aquí no se mezclan con las de texto libre.
     const [filas] = await pool.query(
       `SELECT id, nombre, canal, asunto, cuerpo, created_at
-         FROM comunicaciones_plantillas ORDER BY nombre`);
+         FROM comunicaciones_plantillas WHERE canal <> 'whatsapp_api' ORDER BY nombre`);
     res.json(filas);
   } catch (err) {
     console.error(err);
@@ -848,6 +859,9 @@ router.post('/plantillas', async (req, res) => {
   if (!nombre || !String(nombre).trim()) return res.status(400).json({ error: 'La plantilla necesita un nombre.' });
   if (!cuerpo || !String(cuerpo).trim()) return res.status(400).json({ error: 'La plantilla está vacía.' });
   try {
+    // El nombre de una plantilla de WhatsApp masivo no se pisa desde aquí: su texto y su estado en Meta se gobiernan en «Enviar WhatsApp (masivo)».
+    const [[choca]] = await pool.query(`SELECT id FROM comunicaciones_plantillas WHERE nombre = ? AND canal = 'whatsapp_api'`, [String(nombre).trim()]);
+    if (choca) return res.status(409).json({ error: 'Ya hay una plantilla de WhatsApp masivo con ese nombre. Usa otro nombre.' });
     // Guardar con un nombre que ya existe REEMPLAZA el texto, en vez de
     // fallar con "nombre duplicado": quien escribe el mismo nombre casi
     // siempre está corrigiendo la plantilla, no creando otra.
@@ -866,7 +880,7 @@ router.post('/plantillas', async (req, res) => {
 
 router.delete('/plantillas/:id', async (req, res) => {
   try {
-    await pool.query(`DELETE FROM comunicaciones_plantillas WHERE id = ?`, [req.params.id]);
+    await pool.query(`DELETE FROM comunicaciones_plantillas WHERE id = ? AND canal <> 'whatsapp_api'`, [req.params.id]);
     res.json({ ok: true });
   } catch (err) {
     console.error(err);
@@ -1657,6 +1671,12 @@ async function enviarFilasDeLaCampana(campanaId) {
   );
   const proceso = crypto.randomBytes(6).toString('hex');
   let reprogramada = false;
+  /* WHATSAPP MASIVO (`whatsapp_api`, parche 393): la misma cola, el mismo reclamo y la misma relectura de la ficha; lo único distinto es el envío de CADA fila
+     (config/whatsappMasivo.js → enviarFila: plantilla de Meta, créditos y franja) y la pausa, de un segundo entre mensajes. Las credenciales, el contexto y los
+     textos de quien envía se leen UNA vez por ciclo. */
+  const esWhatsappApi = canal === 'whatsapp_api';
+  const WA = esWhatsappApi ? require('../config/whatsappMasivo') : null;
+  const prepWa = esWhatsappApi ? await WA.prepararCampana(campana) : null;
 
   for (const envio of pendientes) {
     // Si en medio del envío alguien borró esta campaña (ej. con
@@ -1692,6 +1712,35 @@ async function enviarFilasDeLaCampana(campanaId) {
       if (motivoOmitir) {
         await pool.query(`UPDATE comunicaciones_envios SET estado = 'omitido', error_mensaje = ? WHERE id = ?`,
           [motivoOmitir.slice(0, 250), envio.id]);
+        continue;
+      }
+
+      if (esWhatsappApi) {
+        const r = await WA.enviarFila(envio, campana, prepWa);
+        if (r.resultado === 'fuera_de_franja') {
+          // No es un fallo: es la hora. La fila vuelve a la cola y la campaña espera la apertura (igual que el SMS).
+          await pool.query(
+            `UPDATE comunicaciones_envios SET estado = 'pendiente', reclamado_en = NULL, proceso = NULL, error_mensaje = NULL WHERE id = ?`, [envio.id]);
+          await reprogramarPorFranja(campanaId);
+          reprogramada = true;
+          break;
+        }
+        if (r.resultado === 'apagado') {
+          // El administrador apagó el complemento con la campaña en marcha: lo que falta no sale.
+          await pool.query(
+            `UPDATE comunicaciones_envios SET estado = 'omitido', error_mensaje = ? WHERE campana_id = ? AND estado = 'pendiente'`,
+            ['El complemento «WhatsApp masivo» se apagó: no se envió.', campanaId]);
+          break;
+        }
+        if (r.resultado === 'sin_creditos') {
+          // Sin créditos no tiene sentido intentar a las demás: quedan «fallidas» para reintentar cuando haya (Reintentar fallidos).
+          await pool.query(
+            `UPDATE comunicaciones_envios SET estado = 'fallido', error_mensaje = ? WHERE campana_id = ? AND estado = 'pendiente'`,
+            ['Se acabaron los créditos o el límite diario: no se envió. Se puede reintentar cuando haya.', campanaId]);
+          break;
+        }
+        // Sin llamada a Onurix no hay nada que espaciar.
+        if (r.resultado === 'enviado' || r.resultado === 'fallido') await new Promise((resolve) => setTimeout(resolve, WA.PAUSA_MS));
         continue;
       }
 
@@ -1832,6 +1881,9 @@ router.post('/campanas', upload.single('archivo'), async (req, res) => {
   }
   if (canal === 'whatsapp') {
     return res.status(400).json({ error: 'El envío masivo por WhatsApp todavía no está disponible. Mientras tanto, cada líder puede escribirle a sus votantes desde su celular en «Enviar por WhatsApp».' });
+  }
+  if (canal === 'whatsapp_api') {
+    return res.status(400).json({ error: 'El WhatsApp masivo se envía desde su propia pantalla («Enviar WhatsApp (masivo)»): ahí se eligen la plantilla aprobada y los segmentos.' });
   }
   if (!['email', 'sms', 'email_personal', 'push'].includes(canal)) {
     return res.status(400).json({ error: 'Canal no válido.' });
