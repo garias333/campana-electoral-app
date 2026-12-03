@@ -42,6 +42,7 @@
   .wa-fuera { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--texto-2); line-height: 1.6; }
   .wa-casilla { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; font-size: 14px; line-height: 1.35; }
   .wa-casilla input { margin-top: 1px; }
+  .wa-ayuda-casilla { margin: -6px 0 12px 28px; font-size: 12.5px; color: var(--texto-2); line-height: 1.4; }
   .wa-progreso { height: 10px; background: #e6ebf5; border-radius: 6px; overflow: hidden; margin: 8px 0 0; }
   .wa-progreso > i { display: block; height: 100%; background: var(--marca-azul); border-radius: 6px; transition: width .2s; }
   .wa-contador { font-size: 20px; font-weight: 800; color: var(--marca-azul-osc); }
@@ -116,7 +117,7 @@
     <div id="paso-2" hidden>
       <div class="wa-tarjeta">
         <h2>¿A quién le escribes?</h2>
-        <p style="margin:0 0 12px; font-size:13px; color:var(--texto-2);">Solo salen personas de tu lista. Nunca entra quien pidió no recibir mensajes, quien no autorizó WhatsApp ni quien no tiene un celular válido.</p>
+        <p style="margin:0 0 12px; font-size:13px; color:var(--texto-2);">Solo salen personas de tu lista. Nunca entra quien pidió no recibir mensajes, quien tocó «No quiero recibir más» en el WhatsApp masivo ni quien no tiene un celular válido.</p>
         <div class="campo-app" style="margin-bottom:12px;">
           <label for="f-territorio">Barrio o vereda</label>
           <select id="f-territorio" class="wa-select"><option value="">Todos</option></select>
@@ -130,7 +131,8 @@
           <select id="f-apoya" class="wa-select"><option value="">Todos</option></select>
         </div>
         <label class="wa-casilla"><input type="checkbox" id="f-no-escritos"> <span>Solo a quienes aún no les he escrito con este mensaje</span></label>
-        <label class="wa-casilla"><input type="checkbox" id="f-autorizados" checked> <span>Solo quienes autorizaron WhatsApp</span></label>
+        <label class="wa-casilla"><input type="checkbox" id="f-autorizados"> <span>Solo quienes aceptaron WhatsApp masivo</span></label>
+        <p class="wa-ayuda-casilla" id="ayuda-autorizados">Desmarcada, también te salen quienes nunca respondieron al WhatsApp masivo. Quien tocó «No quiero recibir más» nunca aparece.</p>
       </div>
       <div class="wa-tarjeta" aria-live="polite">
         <div class="wa-total" id="wa-total">Calculando…</div>
@@ -190,7 +192,7 @@
   let paso = 1;
   let abierta = null;       // la lista abierta: { lista, envios, contexto }
   let totales = null;       // lo que dijo el servidor en el paso 2
-  const E = { texto: '', plantillaId: null, f: { territorio_id: '', puesto: '', apoya_a: '', aun_no_escritos: false, solo_autorizados: true } };
+  const E = { texto: '', plantillaId: null, f: { territorio_id: '', puesto: '', apoya_a: '', aun_no_escritos: false, solo_autorizados: false } };
 
   /* ---------------------------------------------------------------- avisos y utilidades */
   function avisar(texto) {
@@ -340,12 +342,12 @@
     $('f-puesto').value = E.f.puesto || '';
     $('f-apoya').value = E.f.apoya_a || '';
     $('f-no-escritos').checked = !!E.f.aun_no_escritos;
-    $('f-autorizados').checked = E.f.solo_autorizados !== false;
+    $('f-autorizados').checked = !!E.f.solo_autorizados;
   }
   function cuerpoFiltros() {
     return {
       territorio_id: E.f.territorio_id ? Number(E.f.territorio_id) : null, puesto: E.f.puesto || null, apoya_a: E.f.apoya_a || null,
-      aun_no_escritos: !!E.f.aun_no_escritos, solo_autorizados: E.f.solo_autorizados !== false,
+      aun_no_escritos: !!E.f.aun_no_escritos, solo_autorizados: !!E.f.solo_autorizados,
     };
   }
   let secuenciaTotales = 0, temporizador = null;
@@ -374,11 +376,15 @@
     $('wa-total').innerHTML = `<strong id="total-personas">${t.total}</strong>${t.total === 1 ? 'persona recibirá' : 'personas recibirán'} este mensaje`;
     const x = t.excluidos || {};
     const filas = [
-      [x.sin_celular, 'sin un celular válido'], [x.dado_de_baja, 'pidieron no recibir mensajes'], [x.no_autoriza, 'no autorizaron WhatsApp'],
-      [x.sin_autorizacion_registrada, 'sin autorización de WhatsApp registrada'], [x.pendiente_confirmar, 'aún no confirman su autorización'],
+      [x.sin_celular, 'sin un celular válido'], [x.dado_de_baja, 'pidieron no recibir mensajes'],
+      [x.sin_autorizacion_registrada, 'sin aceptar WhatsApp masivo (no respondieron)'], [x.pendiente_confirmar, 'aún no confirman su autorización'],
       [x.ya_escrito, 'ya les escribiste con este mensaje'], [x.sin_lugar, 'sin puesto o mesa registrados'], [x.repetidos, 'con el mismo celular de otra persona de la lista'],
     ].filter(([n]) => Number(n) > 0);
-    $('wa-fuera').innerHTML = filas.length ? '<li><strong>Quedan fuera:</strong></li>' + filas.map(([n, txt]) => `<li>${n} ${esc(txt)}</li>`).join('') : '';
+    // «No quieren WhatsApp» va APARTE de «pidieron no recibir mensajes» (orden 179): son dos cosas distintas. Quien tocó «No quiero recibir más» en el
+    // WhatsApp masivo solo salió de ESE canal; quien pidió la baja de contacto salió de todos.
+    const noQuieren = Number(x.no_autoriza) > 0 ? `<li id="fuera-no-quieren"><strong>No quieren WhatsApp:</strong> ${Number(x.no_autoriza)}</li>` : '';
+    $('wa-fuera').innerHTML = (filas.length || noQuieren)
+      ? '<li><strong>Quedan fuera:</strong></li>' + noQuieren + filas.map(([n, txt]) => `<li>${n} ${esc(txt)}</li>`).join('') : '';
     $('wa-problema-total').innerHTML = t.total === 0 ? '<div class="wa-problema">No hay a quién escribirle con esos filtros.</div>'
       : (t.total > t.tope ? `<div class="wa-problema">Son ${t.total} personas y cada lista admite hasta ${t.tope}. Afina los filtros (barrio, puesto…) para hacerla más corta.</div>` : '');
   }

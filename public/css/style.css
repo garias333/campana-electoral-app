@@ -1250,6 +1250,9 @@ tbody tr:hover { background: #FAFBFC; }
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
 .toolbar-filtros { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .toolbar-filtros input, .toolbar-filtros select { width: auto; min-width: 160px; }
+/* Un filtro que lleva su nombre al lado (orden 179: «WhatsApp masivo»). Un `select` solo enseña la opción elegida —«Todos»—, y «Todos» sin más no dice de qué. */
+.toolbar-filtros .filtro-rotulado { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 600; color: var(--texto-2); white-space: nowrap; }
+.toolbar-filtros .filtro-rotulado select { min-width: 120px; }
 /* Contador de resultados en forma de tarjeta (ej. "84 registro(s)") — para
    que resalte más que un texto suelto, en vez del gris apagado de antes. */
 .tarjeta-contador {
@@ -2019,6 +2022,14 @@ table td .btn-peligro { padding: 4px 12px; font-size: 0.8rem; }
 .consent-no { color: #8E2F2F; font-weight: 600; }
 .consent-nc { color: var(--color-text-muted); font-style: italic; }
 .consent-baja { color: #8E2F2F; font-weight: 600; }
+/* Estado del WhatsApp MASIVO en la ficha (orden 179): su propio título y su ayuda, para que no se confunda con el WhatsApp uno a uno del celular. */
+.consent-bloque-wa { margin: 10px 0; padding: 8px 12px; border-left: 3px solid #25D366; background: rgba(37, 211, 102, 0.07); border-radius: 0 8px 8px 0; }
+.consent-titulo-wa { font-weight: 700; font-size: 0.9rem; margin-bottom: 2px; }
+.consent-ayuda-wa { margin-top: 4px; font-size: 0.82rem; line-height: 1.4; color: var(--color-text-muted); }
+/* La insignia de la celda de contacto de Votantes: solo cuando la persona respondió al WhatsApp masivo. */
+.insignia-masivo { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; line-height: 1.5; white-space: nowrap; vertical-align: middle; cursor: help; }
+.insignia-masivo.si { background: var(--ok-fondo); color: var(--ok); }
+.insignia-masivo.no { background: var(--campo); color: var(--texto-2); }
 
 /* ---------------- Cobertura de testigos por puesto ----------------
    La celda «Mesas por asignar testigo» decía una cifra pequeña y debajo los

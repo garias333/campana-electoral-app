@@ -510,7 +510,7 @@ router.post('/regeocodificar-pendientes', requireRole('admin', 'aspirante'), asy
    la campaña madre. Comprobado antes de abrirla. */
 router.get('/exportar-excel', requireRole('admin', 'coordinador', 'aspirante'), requiereImportarExportar('votantes'), async (req, res) => {
   try {
-    const { q, territorio_id, apoya_a, lider_id, area, zona_id, municipio_id, tipo_votante, categoria, no_contactar, origen, sin_confirmar, autorizacion } = req.query;
+    const { q, territorio_id, apoya_a, lider_id, area, zona_id, municipio_id, tipo_votante, categoria, no_contactar, whatsapp, origen, sin_confirmar, autorizacion } = req.query;
     const condiciones = [];
     const params = [];
     if (q) {
@@ -541,6 +541,11 @@ router.get('/exportar-excel', requireRole('admin', 'coordinador', 'aspirante'), 
   // significado pero no de valor—, que es justo la mitad útil del filtro.
   if (no_contactar === '1') condiciones.push(`v.no_contactar = 1`);
   if (no_contactar === '0') condiciones.push(`(v.no_contactar = 0 OR v.no_contactar IS NULL)`);
+    // El filtro «WhatsApp masivo» del listado (parche 393) NO se aplicaba aquí: «Exportar (filtrados)» sacaba a todos aunque la pantalla mostrara solo a quienes
+    // aceptaron. Mismos tres valores, mismo SQL (orden 179).
+    if (whatsapp === 'acepta') condiciones.push(`v.consentimiento_whatsapp = 1`);
+    else if (whatsapp === 'no_quiere') condiciones.push(`v.consentimiento_whatsapp = 0`);
+    else if (whatsapp === 'sin_respuesta') condiciones.push(`v.consentimiento_whatsapp IS NULL`);
     // Los mismos dos filtros que el listado: «Exportar (filtrados)» tiene que exportar lo que se ve.
     if (origen === 'enlace_lider') condiciones.push(`v.origen = 'enlace_lider'`);
     if (sin_confirmar === '1') condiciones.push(`(v.origen = 'enlace_lider' AND v.consentimiento_confirmado_en IS NULL)`);
@@ -561,6 +566,7 @@ router.get('/exportar-excel', requireRole('admin', 'coordinador', 'aspirante'), 
              ${SQL_AREA_EFECTIVA} AS area,
              v.direccion, v.departamento_residencia, v.ciudad_residencia, v.apoya_a, v.observaciones,
              v.tipo_area_influencia, v.organizacion,
+             v.consentimiento_whatsapp, v.consentimiento_whatsapp_fecha,
              t.tipo AS territorio_tipo, t.nombre AS territorio_nombre, padre.nombre AS pertenece,
              lider.email AS lider_email
       FROM votantes v
@@ -587,7 +593,8 @@ router.get('/exportar-excel', requireRole('admin', 'coordinador', 'aspirante'), 
       'Teléfono', 'Email', 'Departamento de residencia', 'Ciudad de residencia', 'Dirección de Residencia',
       'Área', 'Comuna', 'Barrio', 'Corregimiento', 'Vereda', 'Organización',
       'Líder o coordinador', 'Intención de voto', 'Apoya a', 'Observaciones',
-      'Autorización de datos', 'Fecha de firma'
+      'Autorización de datos', 'Fecha de firma',
+      'WhatsApp masivo', 'Fecha WhatsApp masivo'
     ];
 
     const datos = filas.map(f => ({
@@ -619,7 +626,13 @@ router.get('/exportar-excel', requireRole('admin', 'coordinador', 'aspirante'), 
       'Apoya a': (Array.isArray(f.apoya_a) ? f.apoya_a : []).map(v => ETIQUETAS_APOYA_A[v] || v).join(', '),
       'Observaciones': f.observaciones || '',
       'Autorización de datos': sqlAut.ETIQUETAS[f.autorizacion_estado] || '',
-      'Fecha de firma': f.autorizacion_firmada_en ? String(f.autorizacion_firmada_en).slice(0, 16) : ''
+      'Fecha de firma': f.autorizacion_firmada_en ? String(f.autorizacion_firmada_en).slice(0, 16) : '',
+      // Estado del WhatsApp MASIVO (Onurix), no el del uno a uno del celular del líder (orden 179). NULL = nunca respondió. Solo se EXPORTA: la
+      // importación no lee estas columnas, así que un Excel editado y vuelto a subir no cambia el consentimiento de nadie.
+      'WhatsApp masivo': f.consentimiento_whatsapp === null || f.consentimiento_whatsapp === undefined ? 'Sin respuesta'
+        : (Number(f.consentimiento_whatsapp) === 1 ? 'Aceptó' : 'No quiere'),
+      'Fecha WhatsApp masivo': f.consentimiento_whatsapp !== null && f.consentimiento_whatsapp !== undefined && f.consentimiento_whatsapp_fecha
+        ? String(f.consentimiento_whatsapp_fecha).slice(0, 16) : ''
     }));
     /* Orden 170: los lugares salen en nombre propio, como se ven en pantalla. El puesto y la dirección NO: no son nombres de territorio. */
     datos.forEach((d) => nombrePropioEnCampos(d, ['Departamento votación', 'Municipio votación', 'Departamento de residencia', 'Ciudad de residencia', 'Comuna', 'Barrio', 'Corregimiento', 'Vereda']));

@@ -5,8 +5,9 @@
 // de cada persona desde su propio WhatsApp, marcando «enviado». Nada se envía: la prueba arma los enlaces wa.me y NO los abre (se frena el clic).
 //   · Complemento «whatsapp_celular» APAGADO: sin menú, sin pantalla y la API da 403 (administrador incluido). Encendido: sin el permiso, 403; rol ajeno, 403.
 //   · Los marcadores y las revisiones del texto (módulo compartido): tildes, saltos de línea, el cargo (precampaña), corchetes sin completar, {enlace}.
-//   · La lista: alcance, filtros (barrio, puesto, apoya a, «aún no les he escrito», «solo autorizados») y quién queda siempre fuera (baja, retiro de
-//     WhatsApp, sin celular, número de una ficha dada de baja, sin confirmar, sin puesto o mesa cuando el mensaje los pide, repetidos).
+//   · La lista: alcance, filtros (barrio, puesto, apoya a, «aún no les he escrito», «Solo quienes aceptaron WhatsApp masivo») y quién queda siempre fuera (baja,
+//     «No quieren WhatsApp», sin celular, número de una ficha dada de baja, sin confirmar, sin puesto o mesa cuando el mensaje los pide, repetidos).
+//     ORDEN 179 (parche 394): la casilla viene DESMARCADA, así que quien está en NULL («Sin respuesta» al masivo) SÍ aparece; con ella marcada, solo los = 1.
 //   · La campaña que nace es `borrador` sin `programado_para` y el despachador y la reanudación NO la tocan (se esperan dos ciclos).
 //   · Marcar: idempotente, solo lo propio (403 con lo de otro, también el administrador), omitir y deshacer, relectura de bajas al abrir.
 //   · En el CRM de escritorio las listas salen como «WhatsApp (celular)», con su avance por líder y en solo lectura.
@@ -133,13 +134,16 @@ async function votante(v) {
     const W = '/api/whatsapp-celular';
     const M1 = 'Hola {primer_nombre}, te escribo del equipo de {candidato}. ¿Nos vemos mañana?\nSaludos & abrazos';
     const M2 = 'Hola {primer_nombre}, te cuento de la semana.';
+    // Desde el parche 394 la casilla «Solo quienes aceptaron WhatsApp masivo» viene DESMARCADA. Casi todo lo de abajo se escribió con ella marcada (4 personas, sin Diego, que está en NULL):
+    // se pide explícito, y lo que cambia con el valor por omisión se prueba aparte (sección [5] y la [13]).
+    const MARCADA = { solo_autorizados: true };
 
     console.log(`WHATSAPP DESDE EL CELULAR — base «${nombreBase}»\n`);
 
     /* ======================================================================================================================= 1 */
     console.log('[1] Estático y módulo compartido');
     const sw = fs.readFileSync(path.join(RAIZ, 'public/service-worker.js'), 'utf8');
-    ok(/CACHE_NAME = 'estrategia-v260'/.test(sw), 'el service worker subió uno: estrategia-v260');
+    ok(/CACHE_NAME = 'estrategia-v261'/.test(sw), 'el service worker subió uno: estrategia-v261');
     ok(sw.includes("'/app/enviar-whatsapp.html'") && sw.indexOf("'/app/enviar-whatsapp.html'") > sw.indexOf('PANTALLAS_DE_COMPLEMENTOS'), 'la pantalla nueva va en PANTALLAS_DE_COMPLEMENTOS (fuera del precache atómico)');
     ok(sw.includes("'/js/marcadores-whatsapp.js'"), 'el módulo compartido va en la coraza (Votantes y Estructura lo cargan)');
     const inicio = fs.readFileSync(path.join(RAIZ, 'public/app/inicio.html'), 'utf8');
@@ -249,12 +253,17 @@ async function votante(v) {
     const prev = (cuerpo, como = lidA) => api('POST', `${W}/destinatarios`, cuerpo, como);
     const p0 = await prev({ mensaje: M1, filtros: {} });
     const x0 = p0.cuerpo.excluidos || {};
-    ok(p0.status === 200 && p0.cuerpo.total === 4 && p0.cuerpo.en_alcance === 11, 'por omisión: 4 personas de 11 con celular en su alcance', { t: p0.cuerpo.total, a: p0.cuerpo.en_alcance });
-    ok(x0.sin_celular === 1 && x0.dado_de_baja === 2 && x0.no_autoriza === 1 && x0.sin_autorizacion_registrada === 1 && x0.pendiente_confirmar === 1 && x0.repetidos === 1,
-      'quedan fuera, contados aparte: 1 sin celular válido, 2 de baja (una por el número que comparte), 1 retiró WhatsApp, 1 sin autorización registrada, 1 sin confirmar, 1 repetido', x0);
+    ok(p0.status === 200 && p0.cuerpo.total === 5 && p0.cuerpo.en_alcance === 11, 'por omisión (casilla desmarcada): 5 personas de 11 con celular en su alcance, Diego («Sin respuesta») incluido', { t: p0.cuerpo.total, a: p0.cuerpo.en_alcance });
+    ok(x0.sin_celular === 1 && x0.dado_de_baja === 2 && x0.no_autoriza === 1 && x0.sin_autorizacion_registrada === 0 && x0.pendiente_confirmar === 1 && x0.repetidos === 1,
+      'quedan fuera, contados aparte: 1 sin celular válido, 2 de baja (una por el número que comparte), 1 «No quiere WhatsApp» (=0), 0 por «sin respuesta», 1 sin confirmar, 1 repetido', x0);
+    ok(p0.cuerpo.filtros.solo_autorizados === false, 'sin decir nada, el servidor deja «Solo quienes aceptaron WhatsApp masivo» DESMARCADA', p0.cuerpo.filtros);
     ok(p0.cuerpo.ejemplo && /Ana/.test(p0.cuerpo.ejemplo.nombre), 'trae un ejemplo real de la lista', p0.cuerpo.ejemplo);
+    const p0m = await prev({ mensaje: M1, filtros: MARCADA });
+    const x0m = p0m.cuerpo.excluidos || {};
+    ok(p0m.cuerpo.total === 4 && x0m.sin_autorizacion_registrada === 1 && x0m.no_autoriza === 1 && x0m.dado_de_baja === 2 && x0m.pendiente_confirmar === 1 && x0m.repetidos === 1 && x0m.sin_celular === 1,
+      'con la casilla MARCADA solo quedan los = 1 (4): Diego, que no ha respondido, pasa a «sin respuesta» (1); a quien dijo que no se le sigue contando aparte', x0m);
     const p1 = await prev({ mensaje: M1, filtros: { solo_autorizados: false } });
-    ok(p1.cuerpo.total === 5 && p1.cuerpo.excluidos.sin_autorizacion_registrada === 0 && p1.cuerpo.excluidos.no_autoriza === 1, 'desmarcar «solo autorizados» suma a quien «no consta» (5), pero NUNCA a quien dijo que no', p1.cuerpo);
+    ok(p1.cuerpo.total === 5 && p1.cuerpo.excluidos.sin_autorizacion_registrada === 0 && p1.cuerpo.excluidos.no_autoriza === 1, 'desmarcada a propósito da lo mismo que por omisión (5), y NUNCA entra quien dijo que no', p1.cuerpo);
     const pb = await prev({ mensaje: M1, filtros: { territorio_id: bA } });
     ok(pb.cuerpo.total === 2, 'filtro por barrio A: Ana y Bruno', pb.cuerpo.total);
     const pp = await prev({ mensaje: M1, filtros: { puesto: 'Colegio Central' } });
@@ -264,11 +273,11 @@ async function votante(v) {
     const pa = await prev({ mensaje: M1, filtros: { apoya_a: 'alcaldia' } });
     ok(pa.cuerpo.total === 2, 'filtro «Apoya a: alcaldía»: Ana y Carla', pa.cuerpo.total);
     const pl2 = await prev({ mensaje: 'Recuerda: votas en {puesto}, mesa {mesa}.', filtros: {} });
-    ok(pl2.cuerpo.total === 3 && pl2.cuerpo.excluidos.sin_lugar === 2, 'si el mensaje pide {puesto} y {mesa}, quien no los tiene (Carla sin mesa, Mario sin puesto) queda fuera y se cuenta', pl2.cuerpo);
+    ok(pl2.cuerpo.total === 3 && pl2.cuerpo.excluidos.sin_lugar === 3, 'si el mensaje pide {puesto} y {mesa}, quien no los tiene (Carla sin mesa, Diego y Mario sin puesto) queda fuera y se cuenta', pl2.cuerpo);
     const pSoloB = await prev({ mensaje: M1, filtros: {} }, lidB);
     ok(pSoloB.cuerpo.total === 1 && pSoloB.cuerpo.en_alcance === 2 && pSoloB.cuerpo.excluidos.dado_de_baja === 1, 'el otro líder: solo Luis (Karla pidió la baja)', pSoloB.cuerpo);
     const pCoord = await prev({ mensaje: M1, filtros: {} }, coord);
-    ok(pCoord.cuerpo.total === 4, 'el coordinador alcanza a la gente de su líder (la misma lista) y no a la del otro', pCoord.cuerpo.total);
+    ok(pCoord.cuerpo.total === 5, 'el coordinador alcanza a la gente de su líder (la misma lista) y no a la del otro', pCoord.cuerpo.total);
     const pSub = await prev({ mensaje: M1, filtros: {} }, subl);
     ok(pSub.cuerpo.total === 1, 'el sublíder alcanza solo lo que él registró', pSub.cuerpo.total);
     const gv = await api('GET', '/api/votantes?puesto=' + encodeURIComponent('Colegio Central') + '&limit=50', null, lidA);
@@ -277,7 +286,7 @@ async function votante(v) {
     const gv2 = await api('GET', '/api/votantes?puesto=&limit=50', null, lidA);
     ok(gv2.status === 200 && Number(gv2.cuerpo.total) === 12, 'y un puesto vacío no filtra (sus 12 fichas, con o sin celular)', { t: gv2.cuerpo && gv2.cuerpo.total });
     const pRaros = await prev({ mensaje: M1, filtros: { territorio_id: '1 OR 1=1', apoya_a: 'cosa_inventada' } });
-    ok(pRaros.status === 200 && pRaros.cuerpo.total === 4, 'un barrio o un «apoya a» inventados no entran al SQL: se ignoran', pRaros.cuerpo);
+    ok(pRaros.status === 200 && pRaros.cuerpo.total === 5, 'un barrio o un «apoya a» inventados no entran al SQL: se ignoran', pRaros.cuerpo);
     const pRaros2 = await prev({ mensaje: M1, filtros: { puesto: "x' OR '1'='1" } });
     ok(pRaros2.status === 200 && pRaros2.cuerpo.total === 0, 'un puesto con comillas se compara como texto (parametrizado): no filtra de más', pRaros2.cuerpo);
 
@@ -307,7 +316,7 @@ async function votante(v) {
 
     /* ======================================================================================================================= 7 */
     console.log('\n[7] Crear la lista de verdad');
-    const c1 = await crearL({ mensaje: M1, filtros: {}, plantilla_id: null });
+    const c1 = await crearL({ mensaje: M1, filtros: MARCADA, plantilla_id: null });
     ok(c1.status === 201 && c1.cuerpo.total === 4 && c1.cuerpo.campana_id > 0, 'se crea con 4 personas', c1.cuerpo);
     const idL = c1.cuerpo.campana_id;
     const [fila] = await q('SELECT * FROM comunicaciones_campanas WHERE id = ?', [idL]);
@@ -317,7 +326,7 @@ async function votante(v) {
     const envios = await q('SELECT * FROM comunicaciones_envios WHERE campana_id = ? ORDER BY id', [idL]);
     ok(envios.length === 4 && envios.every((e) => e.estado === 'pendiente' && e.destinatario_tipo === 'votante' && /^57\d{10}$/.test(e.destinatario_contacto)), 'cuatro filas pendientes, con el celular en formato 57…', envios.map((e) => e.destinatario_contacto));
     ok(envios.map((e) => e.destinatario_id).join() === [v1, v2, v3, vS].join(), 'en el orden barrio → nombre', envios.map((e) => e.destinatario_id));
-    const dup = await crearL({ mensaje: M1, filtros: {} });
+    const dup = await crearL({ mensaje: M1, filtros: MARCADA });
     ok(dup.status === 200 && dup.cuerpo.campana_id === idL && dup.cuerpo.repetida === true, 'repetir lo mismo en un minuto devuelve la misma lista (un doble toque no la duplica)', dup.cuerpo);
     ok((await q(`SELECT COUNT(*) AS n FROM comunicaciones_campanas WHERE canal = 'whatsapp'`))[0].n === 1, 'hay una sola campaña de WhatsApp');
     const aud = await q(`SELECT detalle, usuario_id FROM auditoria WHERE accion = 'crear_lista_whatsapp_celular' AND entidad_id = ?`, [idL]);
@@ -383,14 +392,14 @@ async function votante(v) {
     ok(misB.cuerpo.length === 0, 'el otro líder no ve listas ajenas', misB.cuerpo);
 
     console.log('\n    «Aún no les he escrito con este mensaje»');
-    const pNo = await prev({ mensaje: M1, filtros: { aun_no_escritos: true } });
+    const pNo = await prev({ mensaje: M1, filtros: { aun_no_escritos: true, ...MARCADA } });
     ok(pNo.cuerpo.total === 1 && pNo.cuerpo.excluidos.ya_escrito === 4, 'queda solo Bruno (lo omitiste, no se le escribió) y se cuentan 4 «ya les escribiste»: Ana, Carla, Sofía y Mario, que comparte el celular de Ana', pNo.cuerpo);
-    const pOtro = await prev({ mensaje: M2, filtros: { aun_no_escritos: true } });
+    const pOtro = await prev({ mensaje: M2, filtros: { aun_no_escritos: true, ...MARCADA } });
     ok(pOtro.cuerpo.total === 4, 'con OTRO mensaje vuelven a entrar todos', pOtro.cuerpo.total);
 
     /* ======================================================================================================================= 9 */
     console.log('\n[9] La lista se vuelve a leer al abrirla');
-    const c2 = await crearL({ mensaje: M2, filtros: {} });
+    const c2 = await crearL({ mensaje: M2, filtros: MARCADA });
     const id2 = c2.cuerpo.campana_id;
     await q('UPDATE votantes SET no_contactar = 1 WHERE id = ?', [v2]);
     await q('UPDATE votantes SET consentimiento_whatsapp = 0 WHERE id = ?', [v3]);
@@ -421,7 +430,7 @@ async function votante(v) {
     const cEnc2 = await crearL({ mensaje: plEnc.cuerpo.replace('[día]', 'el jueves').replace('[hora]', '6 p. m.').replace('[lugar]', 'la sede'), filtros: {} });
     ok(cEnc2.status === 201, 'completada, sí', cEnc2.cuerpo);
     const plVota = sembradas.find((p) => /dónde vota/.test(p.nombre));
-    const cVota = await crearL({ mensaje: plVota.cuerpo, filtros: {} });
+    const cVota = await crearL({ mensaje: plVota.cuerpo, filtros: MARCADA });
     ok(cVota.status === 201 && cVota.cuerpo.total === 3 && cVota.cuerpo.excluidos.sin_lugar === 2, 'el recordatorio de dónde vota: 3 personas y 2 fuera por no tener puesto o mesa', cVota.cuerpo);
 
     /* ======================================================================================================================= 11 */
@@ -527,11 +536,20 @@ async function votante(v) {
     await espera(900);
 
     ok(await visible('#paso-2'), 'paso 2 visible');
-    ok((await p.ev(`document.getElementById('total-personas') && document.getElementById('total-personas').textContent`)) === '4', 'el total antes de seguir: 4 personas', await texto('#wa-total'));
+    ok((await p.ev(`document.getElementById('total-personas') && document.getElementById('total-personas').textContent`)) === '5', 'el total antes de seguir: 5 personas (la casilla viene desmarcada: Diego, «Sin respuesta», entra)', await texto('#wa-total'));
     ok(/Quedan fuera/.test((await texto('#wa-fuera')) || '') && /1 sin un celular válido/.test(await texto('#wa-fuera')) && /2 pidieron no recibir mensajes/.test(await texto('#wa-fuera')), 'explica quién queda fuera', await texto('#wa-fuera'));
-    ok(await p.ev(`document.getElementById('f-autorizados').checked === true`), '«solo quienes autorizaron WhatsApp» viene marcada');
+    ok((await texto('#fuera-no-quieren')) === 'No quieren WhatsApp: 1', 'el resumen muestra APARTE «No quieren WhatsApp: 1» (Elena, que tocó «No quiero recibir más»)', await texto('#wa-fuera'));
+    ok(!/no autorizaron/.test((await texto('#wa-fuera')) || '') && !/sin aceptar WhatsApp masivo/.test((await texto('#wa-fuera')) || ''), 'y sin la casilla marcada no cuenta a nadie como «sin aceptar»', await texto('#wa-fuera'));
+    ok((await p.ev(`document.getElementById('f-autorizados').checked`)) === false, '«Solo quienes aceptaron WhatsApp masivo» viene DESMARCADA');
+    ok((await p.ev(`document.getElementById('f-autorizados').parentElement.textContent.replace(/\\s+/g, ' ').trim()`)) === 'Solo quienes aceptaron WhatsApp masivo', 'y se llama «Solo quienes aceptaron WhatsApp masivo»', await p.ev(`document.getElementById('f-autorizados').parentElement.textContent`));
+    ok(!(await p.ev(`/autorizaron WhatsApp|no autorizó WhatsApp/.test(document.body.textContent)`)), 'la pantalla ya no dice «autorizaron WhatsApp» ni «no autorizó WhatsApp» en ninguna parte');
     ok(await sinDesborde(), 'paso 2 · 390 px: sin desborde');
     await foto('390-paso2');
+    await p.ev(`(() => { const c = document.getElementById('f-autorizados'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await espera(900);
+    ok((await texto('#total-personas')) === '4' && /1 sin aceptar WhatsApp masivo \(no respondieron\)/.test((await texto('#wa-fuera')) || '') && (await texto('#fuera-no-quieren')) === 'No quieren WhatsApp: 1',
+      'al MARCARLA quedan 4 (solo los = 1): Diego pasa a «sin aceptar WhatsApp masivo», y «No quieren WhatsApp: 1» sigue aparte', await texto('#wa-fuera'));
+    await foto('390-paso2-solo-aceptaron');
     await p.ev(`(() => { const s = document.getElementById('f-territorio'); s.value = ${JSON.stringify(String(bA))}; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     await espera(900);
     ok((await texto('#total-personas')) === '2', 'filtrar por barrio: 2 personas', await texto('#wa-total'));
@@ -661,6 +679,33 @@ async function votante(v) {
     await ir('/votantes.html', 3200);
     ok(await p.ev(`typeof window.EnvioWhatsApp === 'object' && typeof window.EnvioWhatsApp.abrir === 'function' && window.MarcadoresWhatsapp && window.EnvioWhatsApp.reemplazarMarcadores('Hola {primer_nombre}', { nombre: 'Ana María' }) === 'Hola Ana'`), 'votantes.html: EnvioWhatsApp sigue funcionando y usa el módulo compartido');
     ok((await errores()).length === 0, 'votantes.html sin errores de consola', await errores());
+
+    /* ======================================================================================================================= 13 */
+    console.log('\n[13] Orden 179 (parche 394): quién entra en una lista NUEVA con los filtros por omisión');
+    const idsDe = async (idCamp) => (await q('SELECT destinatario_id FROM comunicaciones_envios WHERE campana_id = ? ORDER BY id', [idCamp])).map((e) => e.destinatario_id);
+    const cDef = await crearL({ mensaje: 'Hola {primer_nombre}, ¿cómo vas con la semana?', filtros: {} });
+    const idsDef = cDef.status === 201 ? await idsDe(cDef.cuerpo.campana_id) : [];
+    ok(cDef.status === 201 && idsDef.join() === [v1, v2, v3, v4, vS].join(), 'sin tocar nada entran los =1 y el NULL: Ana, Bruno, Carla, Diego («Sin respuesta») y Sofía', idsDef);
+    ok(!idsDef.includes(v5) && !idsDef.includes(v6), 'quien tocó «No quiero recibir más» (Elena, =0) y quien pidió la baja (Fabio, no_contactar) NO aparecen');
+    const [filaDef] = await q('SELECT filtros FROM comunicaciones_campanas WHERE id = ?', [cDef.cuerpo.campana_id]);
+    const margenDef = typeof filaDef.filtros === 'string' ? JSON.parse(filaDef.filtros) : filaDef.filtros;
+    ok(margenDef.segmento.solo_autorizados === false, 'la lista guarda «solo_autorizados: false»', margenDef.segmento);
+    const cMar = await crearL({ mensaje: 'Hola {primer_nombre}, un abrazo desde el equipo.', filtros: MARCADA });
+    const idsMar = cMar.status === 201 ? await idsDe(cMar.cuerpo.campana_id) : [];
+    ok(cMar.status === 201 && idsMar.join() === [v1, v2, v3, vS].join(), 'con «Solo quienes aceptaron WhatsApp masivo» marcada: solo los =1 (Ana, Bruno, Carla y Sofía)', idsMar);
+    await q('UPDATE votantes SET consentimiento_whatsapp = 0 WHERE id = ?', [v4]);
+    const abDef = await api('GET', `${W}/campanas/${cDef.cuerpo.campana_id}`, null, lidA);
+    const porDef = Object.fromEntries((abDef.cuerpo.envios || []).map((e) => [e.nombre.split(' ')[0], e]));
+    ok(porDef.Diego && porDef.Diego.estado === 'omitido' && /retiró su autorización de WhatsApp/.test(porDef.Diego.motivo || '') && porDef.Ana.estado === 'pendiente',
+      'si Diego toca «No quiero recibir más» DESPUÉS de armada la lista, al abrirla pasa a «omitido» y se le respeta', porDef.Diego);
+    await q('UPDATE votantes SET consentimiento_whatsapp = NULL WHERE id = ?', [v4]);
+    const ctxFinal = await api('GET', `${W}/contexto`, null, lidA);
+    ok(ctxFinal.cuerpo.ejemplo && ctxFinal.cuerpo.ejemplo.nombre, 'la persona de ejemplo del paso 1 sigue saliendo');
+    await q('UPDATE votantes SET consentimiento_whatsapp = 0 WHERE lider_id = ? AND id <> ?', [lidA, v5]);
+    const ctxNadie = await api('GET', `${W}/contexto`, null, lidA);
+    ok(ctxNadie.cuerpo.ejemplo === null, 'y el ejemplo nunca es alguien que dijo que no (con todos en =0 no hay ejemplo)', ctxNadie.cuerpo.ejemplo);
+    await q('UPDATE votantes SET consentimiento_whatsapp = 1 WHERE id IN (?)', [[v1, v2, v3, v6, v7, v8, v9, v10, v13, vS]]);
+    await q('UPDATE votantes SET consentimiento_whatsapp = NULL WHERE id = ?', [v4]);
 
     console.log(`\n${fallos === 0 ? 'TODO BIEN' : fallos + ' FALLA(S)'} — capturas en ${SALIDA}`);
   } catch (err) {

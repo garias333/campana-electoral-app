@@ -231,7 +231,7 @@ function arrancarOnurixFalso() {
     /* ======================================================================================================================= 1 */
     console.log('[1] Estático, esquema y catálogo');
     const sw = fs.readFileSync(path.join(RAIZ, 'public/service-worker.js'), 'utf8');
-    ok(/CACHE_NAME = 'estrategia-v260'/.test(sw), 'el service worker subió uno: estrategia-v260');
+    ok(/CACHE_NAME = 'estrategia-v261'/.test(sw), 'el service worker subió uno: estrategia-v261');
     ok(C.CLAVES.length === 13 && C.CLAVES.includes('whatsapp_masivo'), 'el catálogo trae trece complementos, uno es whatsapp_masivo');
     const def = C.CATALOGO.find((c) => c.clave === 'whatsapp_masivo');
     ok(def && def.modulos.join() === 'enviar_whatsapp' && def.descripcion.length > 20 && def.descripcion.length < 140 && def.depende === null, 'su módulo es enviar_whatsapp, no depende de otro y la descripción cabe en la tarjeta');
@@ -789,6 +789,27 @@ function arrancarOnurixFalso() {
     ok(ids(acepta).includes(a4) && ids(acepta).includes(a9) && ids(acepta).includes(a2) && !ids(acepta).includes(a1) && acepta.data.every((v) => v.consentimiento_whatsapp === 1), 'filtro «Acepta»: todos con consentimiento_whatsapp = 1', ids(acepta));
     ok(ids(noQuiere).includes(a1) && ids(noQuiere).includes(a6) && ids(noQuiere).includes(a14) && noQuiere.data.every((v) => v.consentimiento_whatsapp === 0), 'filtro «No quiere»: los que tocaron «No quiero recibir más» o dijeron que no', ids(noQuiere));
     ok(ids(sinResp).includes(a8) && !ids(sinResp).includes(a4) && sinResp.data.every((v) => v.consentimiento_whatsapp === null), 'filtro «Sin respuesta»: los NULL');
+    // ORDEN 179 (parche 394): el filtro se llama «WhatsApp masivo» y las cifras cuadran contra la base: Todos = Aceptó + No quiere + Sin respuesta.
+    // Los votantes de prueba se insertaron a mano, sin la fecha ni el origen de la respuesta (solo los que pasaron por el botón o la corrección los tienen): se los damos a los que faltan.
+    await q(`UPDATE votantes SET consentimiento_whatsapp_fecha = NOW(), consentimiento_whatsapp_origen = 'formulario' WHERE lider_id = ? AND consentimiento_whatsapp IS NOT NULL AND consentimiento_whatsapp_fecha IS NULL`, [lidA]);
+    const cuentaBase = async (cond) => Number((await q(`SELECT COUNT(*) AS n FROM votantes WHERE lider_id = ? AND ${cond}`, [lidA]))[0].n);
+    const [nAcepto, nNoQuiere, nSinResp, nTodos] = [await cuentaBase('consentimiento_whatsapp = 1'), await cuentaBase('consentimiento_whatsapp = 0'), await cuentaBase('consentimiento_whatsapp IS NULL'), await cuentaBase('1 = 1')];
+    const todosLista = await lista('');
+    ok(Number(acepta.total) === nAcepto && Number(noQuiere.total) === nNoQuiere && Number(sinResp.total) === nSinResp && Number(todosLista.total) === nTodos && nAcepto + nNoQuiere + nSinResp === nTodos && nAcepto > 0 && nNoQuiere > 0 && nSinResp > 0,
+      `cifras exactas del filtro «WhatsApp masivo»: Todos ${nTodos} = Aceptó ${nAcepto} + No quiere ${nNoQuiere} + Sin respuesta ${nSinResp}`, { acepta: acepta.total, noQuiere: noQuiere.total, sinResp: sinResp.total, todos: todosLista.total });
+    console.log(`    (cifras de esta corrida: Todos ${nTodos} · Aceptó ${nAcepto} · No quiere ${nNoQuiere} · Sin respuesta ${nSinResp})`);
+    const exportar = async (valor) => {
+      const r = await api('GET', `/api/votantes/exportar-excel?lider_id=${lidA}${valor ? '&whatsapp=' + valor : ''}`, null, admin.id);
+      const XL = require('xlsx'); const libro = XL.read(r.buf, { type: 'buffer' });
+      return { status: r.status, columnas: (XL.utils.sheet_to_json(libro.Sheets.Votantes, { header: 1 })[0] || []), filas: XL.utils.sheet_to_json(libro.Sheets.Votantes) };
+    };
+    const xTodos = await exportar(''); const xAc = await exportar('acepta'); const xNo = await exportar('no_quiere'); const xSin = await exportar('sin_respuesta');
+    ok(xTodos.status === 200 && xTodos.columnas.includes('WhatsApp masivo') && xTodos.columnas.includes('Fecha WhatsApp masivo') && xTodos.filas.length === nTodos, `Excel: trae las columnas «WhatsApp masivo» y «Fecha WhatsApp masivo» y ${nTodos} filas sin filtro`, { c: xTodos.columnas.slice(-3), f: xTodos.filas.length });
+    ok(xAc.filas.length === nAcepto && xAc.filas.every((f) => f['WhatsApp masivo'] === 'Aceptó' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(f['Fecha WhatsApp masivo'] || '')), `Excel con el filtro «Aceptó»: ${nAcepto} filas, todas «Aceptó» y con su fecha (antes el servidor ignoraba el filtro y sacaba a todos)`, xAc.filas.slice(0, 2));
+    ok(xNo.filas.length === nNoQuiere && xNo.filas.every((f) => f['WhatsApp masivo'] === 'No quiere' && /^\d{4}-/.test(f['Fecha WhatsApp masivo'] || '')), `Excel con «No quiere»: ${nNoQuiere} filas, todas «No quiere» y con su fecha`);
+    ok(xSin.filas.length === nSinResp && xSin.filas.every((f) => f['WhatsApp masivo'] === 'Sin respuesta' && (f['Fecha WhatsApp masivo'] || '') === ''), `Excel con «Sin respuesta»: ${nSinResp} filas, todas «Sin respuesta» y SIN fecha`);
+    const mezcla = xTodos.filas.reduce((m, f) => { m[f['WhatsApp masivo']] = (m[f['WhatsApp masivo']] || 0) + 1; return m; }, {});
+    ok(mezcla['Aceptó'] === nAcepto && mezcla['No quiere'] === nNoQuiere && mezcla['Sin respuesta'] === nSinResp, 'y el Excel completo reparte igual que la base', mezcla);
     const detalle = await api('GET', `/api/votantes/${a4}`, null, admin.id);
     ok(detalle.cuerpo.consentimiento_whatsapp === 1 && detalle.cuerpo.consentimiento_whatsapp_origen === 'boton_whatsapp' && detalle.cuerpo.consentimiento_whatsapp_fecha, 'la ficha trae el estado, el origen y la fecha', detalle.cuerpo && { o: detalle.cuerpo.consentimiento_whatsapp_origen });
     const sinMotivo = await api('PUT', `/api/votantes/${a8}/consentimiento-whatsapp`, { valor: 1, motivo: '' }, admin.id);
@@ -976,24 +997,53 @@ function arrancarOnurixFalso() {
 
     /* ------------ la ficha del votante */
     await ir('/votantes.html', 3200);
-    ok((await p.ev(`document.querySelectorAll('#filtro-whatsapp option').length`)) === 4, 'Votantes: el filtro «Estado de WhatsApp» trae 4 opciones (todos, acepta, no quiere, sin respuesta)');
+    ok((await p.ev(`document.querySelectorAll('#filtro-whatsapp option').length`)) === 4, 'Votantes: el filtro trae 4 opciones');
+    ok((await p.ev(`Array.from(document.querySelectorAll('#filtro-whatsapp option')).map((o) => o.textContent.trim()).join('|')`)) === 'Todos|Aceptó|No quiere|Sin respuesta', 'con los nombres de la orden 179: Todos · Aceptó · No quiere · Sin respuesta');
+    ok((await texto('label.filtro-rotulado[for="filtro-whatsapp"] > span')) === 'WhatsApp masivo', 'y el filtro se llama «WhatsApp masivo» (con su nombre a la vista, no solo «Todos»)', await texto('label.filtro-rotulado'));
+    const contadorUI = async () => Number(String(await texto('#contador-resultados')).replace(/\D/g, ''));
+    const filasUI = () => p.ev(`document.querySelectorAll('#tbody-votantes tr').length`);
+    await escribir('#filtro-lider', String(lidA)); await espera(1500);
+    ok(await contadorUI() === nTodos, `con el líder elegido y «Todos»: ${nTodos} registros (la cifra de la base)`, await texto('#contador-resultados'));
+    await foto('390-votantes-todos');
     await escribir('#filtro-whatsapp', 'acepta'); await espera(1500);
+    ok(await contadorUI() === nAcepto, `filtro «Aceptó»: ${nAcepto} registros`, await texto('#contador-resultados'));
     ok(await sinDesborde(), 'votantes · 390 px: sin desborde con el filtro puesto');
+    ok((await p.ev(`document.querySelectorAll('#tbody-votantes .insignia-masivo.si').length`)) === await filasUI() && (await p.ev(`document.querySelectorAll('#tbody-votantes .insignia-masivo.no').length`)) === 0, 'cada fila de «Aceptó» lleva su insignia verde «Masivo ✓» y ninguna gris');
+    ok((await p.ev(`(() => { const i = document.querySelector('#tbody-votantes .insignia-masivo.si'); return i.textContent.trim() + '|' + i.title; })()`)).replace(/\d{2}\/\d{2}\/\d{4}/, 'FECHA').match(/^Masivo ✓\|WhatsApp masivo: aceptó el FECHA · (por formulario|por botón|anotado a mano)$/) !== null,
+      'la insignia dice «Masivo ✓» y su title trae la fecha y el origen', await p.ev(`document.querySelector('#tbody-votantes .insignia-masivo.si').title`));
+    ok(await p.ev(`(() => { const td = document.querySelector('#tbody-votantes .insignia-masivo.si').closest('td'); return !!td.querySelector('.enlace-whatsapp'); })()`), 'y va en la celda del teléfono, junto al ícono de WhatsApp');
     await foto('390-votantes-filtro');
-    await p.ev(`(async () => { const v = await api('/votantes/${a4}'); pintarConsentimiento(v); document.getElementById('linea-whatsapp-masivo').scrollIntoView({ block: 'center' }); })()`); await espera(250);
+    await escribir('#filtro-whatsapp', 'no_quiere'); await espera(1500);
+    ok(await contadorUI() === nNoQuiere && (await p.ev(`document.querySelectorAll('#tbody-votantes .insignia-masivo.no').length`)) === await filasUI() && (await p.ev(`document.querySelectorAll('#tbody-votantes .insignia-masivo.si').length`)) === 0,
+      `filtro «No quiere»: ${nNoQuiere} registros, todos con «Masivo ✕» gris`, await texto('#contador-resultados'));
+    ok(/^Masivo ✕$/.test(await p.ev(`document.querySelector('#tbody-votantes .insignia-masivo.no').textContent.trim()`)) && /^WhatsApp masivo: no quiere recibirlo el \d{2}\/\d{2}\/\d{4}/.test(await p.ev(`document.querySelector('#tbody-votantes .insignia-masivo.no').title`)), 'su title dice «no quiere recibirlo», con fecha y origen');
+    await escribir('#filtro-whatsapp', 'sin_respuesta'); await espera(1500);
+    ok(await contadorUI() === nSinResp && (await p.ev(`document.querySelectorAll('#tbody-votantes .insignia-masivo').length`)) === 0 && (await filasUI()) > 0, `filtro «Sin respuesta»: ${nSinResp} registros y NINGUNA insignia (en NULL no se muestra nada)`, await texto('#contador-resultados'));
+    await escribir('#filtro-whatsapp', ''); await espera(1500);
+    ok(await contadorUI() === nTodos, 'volver a «Todos» devuelve las cifras completas');
+    await p.ev(`document.getElementById('btn-quitar-filtros-votantes').click()`); await espera(1200);
+    ok((await p.ev(`document.getElementById('filtro-whatsapp').value`)) === '', '«Quitar filtros» también lo limpia');
+    const fichaUI = (id) => p.ev(`(async () => { const v = await api('/votantes/${id}'); pintarConsentimiento(v); const b = document.getElementById('bloque-whatsapp-masivo'); b.scrollIntoView({ block: 'center' }); return { titulo: b.querySelector('.consent-titulo-wa').textContent.trim(), linea: document.getElementById('linea-whatsapp-masivo').textContent.replace(/\\s+/g, ' ').trim(), ayuda: b.querySelector('.consent-ayuda-wa').textContent.trim() }; })()`);
+    const fa = await fichaUI(a4); await espera(250);
     await foto('390-ficha-whatsapp');
-    const linea = await p.ev(`(async () => { const v = await api('/votantes/${a4}'); pintarConsentimiento(v); return document.getElementById('linea-whatsapp-masivo').textContent.replace(/\\s+/g, ' ').trim(); })()`);
-    ok(/Acepta WhatsApp desde el \d{2}\/\d{2}\/\d{4} por botón/.test(linea), 'la ficha dice «Acepta WhatsApp desde el dd/mm/aaaa por botón»', linea);
-    const lineaNo = await p.ev(`(async () => { const v = await api('/votantes/${a1}'); pintarConsentimiento(v); return document.getElementById('linea-whatsapp-masivo').textContent.replace(/\\s+/g, ' ').trim(); })()`);
-    ok(/No quiere WhatsApp desde el \d{2}\/\d{2}\/\d{4} por botón/.test(lineaNo), 'y la de quien se salió: «No quiere WhatsApp desde… por botón»', lineaNo);
+    ok(fa.titulo === 'WhatsApp masivo (Onurix)', 'la ficha: el bloque se titula «WhatsApp masivo (Onurix)»', fa.titulo);
+    ok(fa.ayuda === 'Es el permiso para mensajes masivos. El líder puede escribir uno a uno desde su celular a quien no haya dicho que no.', 'y lleva la línea de ayuda exacta de la orden', fa.ayuda);
+    ok(/^Estado: Aceptó el \d{2}\/\d{2}\/\d{4} · por botón$/.test(fa.linea.replace(' Corregir', '')), 'la línea dice «Estado: Aceptó el dd/mm/aaaa · por botón»', fa.linea);
+    const fn = await fichaUI(a1);
+    ok(/^Estado: No quiere el \d{2}\/\d{2}\/\d{4} · por botón$/.test(fn.linea.replace(' Corregir', '')), 'y la de quien se salió: «Estado: No quiere el … · por botón»', fn.linea);
+    const fsn = await fichaUI(a5);
+    ok(/^Estado: Sin respuesta/.test(fsn.linea), 'y la de quien nunca respondió: «Estado: Sin respuesta»', fsn.linea);
+    ok(!(await p.ev(`/Estado para WhatsApp masivo|Acepta WhatsApp|No quiere WhatsApp desde/.test(document.getElementById('detalle-consentimiento').textContent)`)), 'ya no queda el texto viejo «Estado para WhatsApp masivo / Acepta WhatsApp»');
     await p.ev(`(async () => { const v = await api('/votantes/${a8}'); pintarConsentimiento(v); })()`); await espera(300);
+    ok((await texto('#bloque-whatsapp-masivo .consent-titulo-wa')) === 'WhatsApp masivo (Onurix)' && /Corregir/.test((await texto('#linea-whatsapp-masivo')) || ''), 'el administrador ve «Corregir» en el bloque');
     await clic('[data-corregir-wa]'); await espera(300);
+    ok((await p.ev(`Array.from(document.querySelectorAll('#wa-corr-valor option')).map((o) => o.textContent).join('|')`)) === 'Aceptó|No quiere|Sin respuesta', 'la corrección ofrece Aceptó · No quiere · Sin respuesta');
     await escribir('#wa-corr-valor', '1');
     await clic('#wa-corr-guardar'); await espera(700);
     ok(/Motivo|motivo/.test((await texto('#wa-corr-error')) || ''), 'corregir sin motivo: la ficha pide el motivo', await texto('#wa-corr-error'));
     await escribir('#wa-corr-motivo', 'lo pidió en la reunión del sábado');
     await clic('#wa-corr-guardar'); await espera(1500);
-    ok(/Acepta WhatsApp desde el \d{2}\/\d{2}\/\d{4} anotado a mano/.test((await texto('#linea-whatsapp-masivo')) || '') && (await ficha(a8)).consentimiento_whatsapp === 1, 'con motivo: queda «Acepta… anotado a mano» y guardado', await texto('#linea-whatsapp-masivo'));
+    ok(/Estado: Aceptó el \d{2}\/\d{2}\/\d{4} · anotado a mano/.test((await texto('#linea-whatsapp-masivo')) || '') && (await ficha(a8)).consentimiento_whatsapp === 1, 'con motivo: queda «Aceptó… anotado a mano» y guardado', await texto('#linea-whatsapp-masivo'));
 
     ok((await errores()).length === 0 && p.avisos.length === 0, 'cero errores de consola en toda la prueba a 390 px', { errs: await errores(), avisos: p.avisos });
 

@@ -93,13 +93,18 @@
             <option value="1">Solo los que pidieron no recibir</option>
             <option value="0">Solo los que sí reciben</option>
           </select>
-          <!-- WhatsApp masivo (parche 393): el envío por Onurix solo escribe a quien aceptó, así que aquí se ve de un vistazo quién aceptó, quién no quiere y de quién no se sabe. -->
-          <select id="filtro-whatsapp" aria-label="Estado de WhatsApp">
-            <option value="">WhatsApp: todos</option>
-            <option value="acepta">Aceptan recibir WhatsApp</option>
-            <option value="no_quiere">No quieren WhatsApp</option>
-            <option value="sin_respuesta">Sin respuesta de WhatsApp</option>
-          </select>
+          <!-- WhatsApp MASIVO (parches 393 y 394): es el permiso para el envío por Onurix (botones «Acepto» / «No quiero recibir más»), NO el del WhatsApp
+               uno a uno que el líder manda desde su celular. Por eso lleva su nombre a la vista y no solo «WhatsApp»: «Todos» a secas no decía de qué estado hablaba.
+               Los valores (acepta | no_quiere | sin_respuesta) son los de siempre: el servidor no cambia. -->
+          <label class="filtro-rotulado" for="filtro-whatsapp">
+            <span>WhatsApp masivo</span>
+            <select id="filtro-whatsapp">
+              <option value="">Todos</option>
+              <option value="acepta">Aceptó</option>
+              <option value="no_quiere">No quiere</option>
+              <option value="sin_respuesta">Sin respuesta</option>
+            </select>
+          </label>
           <!-- EL ORDEN LO MANDA EL CARGO, no el alfabeto: APOYOS_POR_CARGO pone primero
                el cargo propio de la campana y despues los de arriba. Alfabetizar borra
                esa lectura de "el mio primero, luego los superiores". -->
@@ -1276,7 +1281,7 @@ async function cargarVotantes() {
       <td><strong>${escaparHtml(v.nombre)}</strong>${v.cedula ? '<br><span style="color:var(--color-text-muted); font-size:0.78rem;">CC ' + escaparHtml(v.cedula) + '</span>' : ''}<br>${typeof AutorizacionDatos !== 'undefined' ? AutorizacionDatos.pildora(v.autorizacion_estado) : ''}</td>
       <td>${ETIQUETAS_GENERO[v.genero] || '—'}</td>
       <td>${etiquetaCategoriaVotante(v)}</td>
-      <td>${celdaTelefonoWhatsApp(v.telefono)}</td>
+      <td>${celdaTelefonoWhatsApp(v.telefono)}${insigniaWhatsappMasivo(v)}</td>
       <td style="text-align:center;">${v.no_contactar
         ? '<span style="color:#A93226; font-weight:700;" title="Pidió no recibir más mensajes">No</span>'
         : '<span style="color:var(--color-text-muted); font-weight:700;">Sí</span>'}</td>
@@ -2170,23 +2175,43 @@ document.getElementById('chk-transporte-votante').addEventListener('change', asy
   }
 });
 
-/* WHATSAPP MASIVO (parche 393): lo que consta de esta persona frente al WhatsApp por Onurix. 1 = aceptó (formulario o botón «Acepto»), 0 = dijo que no
-   (botón «No quiero recibir más») y NULL = nunca respondió. SOLO el administrador lo puede corregir, con un motivo que queda en la auditoría. */
+/* WHATSAPP MASIVO (parches 393 y 394): lo que consta de esta persona frente al WhatsApp por Onurix. 1 = aceptó (formulario o botón «Acepto»), 0 = dijo que no
+   (botón «No quiero recibir más») y NULL = nunca respondió. Es DISTINTO del WhatsApp uno a uno que el líder manda desde su celular: ese solo deja fuera
+   a quien dijo que no. SOLO el administrador lo puede corregir, con un motivo que queda en la auditoría. */
 function fechaDiaMesAnio(f) {
   const d = new Date(f);
   if (isNaN(d)) return '';
   return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
 }
+const ORIGENES_WHATSAPP_MASIVO = { formulario: 'por formulario', boton_whatsapp: 'por botón', manual: 'anotado a mano' };
+/** «el 02/12/2026 · por botón»: la fecha y el origen de la respuesta, o '' si no hay ninguno de los dos. */
+function cuandoYComoWhatsappMasivo(v) {
+  const fecha = v.consentimiento_whatsapp_fecha ? fechaDiaMesAnio(v.consentimiento_whatsapp_fecha) : '';
+  const origen = ORIGENES_WHATSAPP_MASIVO[v.consentimiento_whatsapp_origen] || '';
+  return [fecha ? `el ${fecha}` : '', origen].filter(Boolean).join(' · ');
+}
+/** La insignia pequeña de la celda de contacto: SOLO si hay respuesta («Masivo ✓» verde, «Masivo ✕» gris). Sin respuesta (NULL), nada. */
+function insigniaWhatsappMasivo(v) {
+  const wa = v.consentimiento_whatsapp;
+  if (wa === null || wa === undefined || wa === '') return '';
+  const acepto = Number(wa) === 1;
+  const cuando = cuandoYComoWhatsappMasivo(v);
+  const titulo = `WhatsApp masivo: ${acepto ? 'aceptó' : 'no quiere recibirlo'}${cuando ? ' ' + cuando : ''}`;
+  return ` <span class="insignia-masivo ${acepto ? 'si' : 'no'}" title="${escaparHtml(titulo)}" aria-label="${escaparHtml(titulo)}">Masivo ${acepto ? '✓' : '✕'}</span>`;
+}
+const AYUDA_WHATSAPP_MASIVO = 'Es el permiso para mensajes masivos. El líder puede escribir uno a uno desde su celular a quien no haya dicho que no.';
 function lineaWhatsappMasivo(v) {
   const wa = v.consentimiento_whatsapp;
-  const origenes = { formulario: 'por formulario', boton_whatsapp: 'por botón', manual: 'anotado a mano' };
-  const desde = v.consentimiento_whatsapp_fecha ? ` desde el ${fechaDiaMesAnio(v.consentimiento_whatsapp_fecha)}` : '';
-  const por = origenes[v.consentimiento_whatsapp_origen] ? ` ${origenes[v.consentimiento_whatsapp_origen]}` : '';
+  const cuando = cuandoYComoWhatsappMasivo(v);
   const texto = wa === null || wa === undefined ? 'Sin respuesta'
-    : (Number(wa) === 1 ? `Acepta WhatsApp${desde}${por}` : `No quiere WhatsApp${desde}${por}`);
+    : (Number(wa) === 1 ? `Aceptó${cuando ? ' ' + cuando : ''}` : `No quiere${cuando ? ' ' + cuando : ''}`);
   const boton = usuarioActual && usuarioActual.rol === 'admin'
     ? ` <button type="button" class="btn-evidencia" data-corregir-wa="${v.id}">Corregir</button>` : '';
-  return `<div class="consent-linea" id="linea-whatsapp-masivo">Estado para WhatsApp masivo: <strong>${escaparHtml(texto)}</strong>${boton}</div>`;
+  return `<div class="consent-bloque-wa" id="bloque-whatsapp-masivo">
+    <div class="consent-titulo-wa">WhatsApp masivo (Onurix)</div>
+    <div class="consent-linea" id="linea-whatsapp-masivo">Estado: <strong>${escaparHtml(texto)}</strong>${boton}</div>
+    <div class="consent-ayuda-wa">${AYUDA_WHATSAPP_MASIVO}</div>
+  </div>`;
 }
 function engancharCorreccionWhatsapp(v) {
   const b = document.querySelector('[data-corregir-wa]');
@@ -2194,8 +2219,8 @@ function engancharCorreccionWhatsapp(v) {
   b.addEventListener('click', () => {
     const linea = document.getElementById('linea-whatsapp-masivo');
     const actual = v.consentimiento_whatsapp === null || v.consentimiento_whatsapp === undefined ? '' : String(Number(v.consentimiento_whatsapp));
-    linea.innerHTML = `Estado para WhatsApp masivo:
-      <select id="wa-corr-valor" aria-label="Estado de WhatsApp"><option value="1"${actual === '1' ? ' selected' : ''}>Acepta</option><option value="0"${actual === '0' ? ' selected' : ''}>No quiere</option><option value=""${actual === '' ? ' selected' : ''}>Sin respuesta</option></select>
+    linea.innerHTML = `Estado:
+      <select id="wa-corr-valor" aria-label="Estado del WhatsApp masivo"><option value="1"${actual === '1' ? ' selected' : ''}>Aceptó</option><option value="0"${actual === '0' ? ' selected' : ''}>No quiere</option><option value=""${actual === '' ? ' selected' : ''}>Sin respuesta</option></select>
       <input id="wa-corr-motivo" placeholder="Motivo (obligatorio)" maxlength="200" style="min-width:200px;">
       <button type="button" class="btn-evidencia" id="wa-corr-guardar">Guardar</button>
       <button type="button" class="btn-evidencia" id="wa-corr-cancelar">Cancelar</button>
@@ -2240,7 +2265,7 @@ function pintarConsentimiento(v) {
     <div class="consent-linea">
       Correo: ${marca(v.consentimiento_email)} ·
       SMS: ${marca(v.consentimiento_sms)} ·
-      WhatsApp: ${marca(v.consentimiento_whatsapp)}
+      WhatsApp masivo: ${marca(v.consentimiento_whatsapp)}
     </div>
     ${lineaWhatsappMasivo(v)}
     <div class="consent-linea consent-version">
