@@ -250,7 +250,10 @@ function visibles() {
 
 function filaLider(m) {
   const ancho = m.sin_meta ? 0 : Math.min(100, m.porcentaje);
-  const cuenta = m.sin_meta
+  /* ORDEN 188: el sublíder no lleva semáforo, meta ni barra: solo sus registros. */
+  const cuenta = m.sin_semaforo
+    ? `<span><strong>${numero(m.registros)}</strong> ${m.registros === 1 ? 'registro' : 'registros'}</span>`
+    : m.sin_meta
     ? `<span><strong>${numero(m.registros)}</strong> ${m.registros === 1 ? 'registro' : 'registros'}</span><span>Sin meta asignada</span>`
     : `<span><strong>${numero(m.verificados)}</strong> verificados de ${numero(m.meta_al_corte)} al corte</span><span><strong>${porcentaje(m.porcentaje)}</strong></span>`;
   return `
@@ -261,9 +264,9 @@ function filaLider(m) {
         <div class="sub"><span class="pildora neutra">${ROTULO_ROL[m.rol]}</span>${m.barrio ? `<span>${esc(m.barrio)}</span>` : ''}</div>
         <div class="cuenta">${cuenta}</div>
         ${(m.sin_meta || !m.sem) ? '' : `<div class="sem-linea">${esc(SemaforoMetas.textoCorte(m.sem))}</div><div class="sem-linea">${esc(SemaforoMetas.textoSinVerificar(m.sem))}${m.semaforo === 'rojo' && m.motivo === SemaforoMetas.MOTIVO_SIN_VERIFICAR ? ' · ' + esc(m.motivo) : ''}</div>`}
-        <div class="barra-fondo" role="progressbar" aria-label="Avance de ${esc(m.nombre)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ancho)}">
+        ${m.sin_semaforo ? '' : `<div class="barra-fondo" role="progressbar" aria-label="Avance de ${esc(m.nombre)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ancho)}">
           <div class="barra-relleno ${m.semaforo}" style="width:${ancho}%"></div>
-        </div>
+        </div>`}
         <div class="ultimo${m.sin_registrar_7 ? ' alerta' : ''}">${textoUltimo(m)}</div>
       </div>
       <span class="flecha" aria-hidden="true">›</span>
@@ -357,7 +360,9 @@ function pintarContacto(m) {
 
 // ------------------------------------------------------------------------------------------------ ficha
 function bloqueAvance(m) {
-  const cifra = m.sin_meta
+  const cifra = m.sin_semaforo
+    ? `<span class="grande">${numero(m.registros)}</span><span class="meta">${m.registros === 1 ? 'registro' : 'registros'}</span>`
+    : m.sin_meta
     ? `<span class="grande">${numero(m.registros)}</span><span class="meta">${m.registros === 1 ? 'registro' : 'registros'} · sin meta</span>`
     : `<span class="grande">${numero(m.verificados)}</span><span class="meta">verificados de ${numero(m.meta_al_corte)} al corte</span><span class="pct">${porcentaje(m.porcentaje)}</span>`;
   const barra = m.sin_meta ? '' : `<div class="barra-fondo"><div class="barra-relleno ${m.semaforo}" style="width:${Math.min(100, m.porcentaje)}%"></div></div>`;

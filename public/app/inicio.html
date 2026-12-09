@@ -234,7 +234,7 @@ async function modulosPermitidosApp() {
 /* EL ORDEN DEL MENÚ (Órdenes menús 2 y 3). Una sola lista ordenada para todos los roles, en grupos separados por una línea (sin títulos):
      0. Panel general · Dashboard de votantes · Mapa territorial
      1. Registro de votantes y sublíderes · Mi enlace de inscripción · Consultar puesto de votación · Estructura territorial · Agregar coordinadores o líderes
-     2. Trabajo de campo y solicitudes (Orden 49): Puerta a puerta · Reportar un problema · Mis problemas reportados · Mis tareas · Tareas · Problemas comunitarios
+     2. Problemas comunitarios (antes «Trabajo de campo y solicitudes»; Orden 49 y 188): Puerta a puerta · Reportar un problema · Mis problemas reportados · Mis tareas · Tareas · Problemas comunitarios
      0. (coordinador) Mis líderes va PRIMERO, antes del panel (orden 59: reemplaza a «Avance de mis líderes», que estaba en el grupo 3)
    3. Eventos y Día D: Eventos · Faltan por votar · Alertas Día D · Transporte Día D · Logística Día D · Ranking Día D
      4. Biografía del candidato · Información para compartir
@@ -309,7 +309,7 @@ function agruparMenuApp(items) {
    separados por una línea): son nombres neutros, ajustables aquí sin tocar nada más. El 45 es el grupo de lo que no
    tiene lugar todavía. */
 const TITULOS_GRUPO_APP = {
-  0: 'Resumen', 1: 'Registro', 2: 'Trabajo de campo y solicitudes', 3: 'Eventos y Día D',
+  0: 'Resumen', 1: 'Registro', 2: 'Problemas comunitarios', 3: 'Eventos y Día D',
   4: 'Material de apoyo', 45: 'Más', 5: 'Mi cuenta y ayuda'
 };
 function tituloGrupoMenuApp(g) { return TITULOS_GRUPO_APP[g] || 'Más'; }

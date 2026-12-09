@@ -123,7 +123,8 @@
       f, categoria, grupo, color: COLOR_ROL[grupo],
       etiqueta: ETIQUETA_CORTA[categoria] || f.cargo,
       area: t.areaValor, zona: t.zonaTexto, hoja: t.hojaTexto, lugar,
-      meta: a.meta, registros: a.registros, sem: f.sem,
+      /* ORDEN 188: sin semáforo (sublíderes, testigos) no hay meta que cumplir: `meta` 0 apaga color, %, barra y «Sin meta asignada». */
+      meta: f.sem ? a.meta : 0, registros: a.registros, sem: f.sem || null,
       // El % es el del semáforo: verificados contra la meta AL CORTE (null sin meta), no registros contra la meta total.
       pctReal: f.sem && f.sem.color !== 'sin_meta' ? f.sem.porcentaje : null,
       pct: f.sem && f.sem.color !== 'sin_meta' ? Math.min(100, f.sem.porcentaje) : 0,
@@ -178,6 +179,7 @@
   // ORDEN 114: «Por rol» dice el avance como Tarjetas y Ranking: barra azul, sin semáforo.
   const barraAzul = (i) => `<div class="ev-barra"><i style="width:${i.pct.toFixed(1)}%;background:#0B5ED7"></i></div>`;
   function barra(i, grosor) {
+    if (!i.sem) return '';
     if (!(i.meta > 0)) return `<div class="ev-sin-meta">Sin meta asignada</div>`;
     return `<div class="ev-barra ${grosor || ''}"><i style="width:${i.pct.toFixed(1)}%;background:${colorSem(i)}"></i></div>`;
   }
@@ -190,7 +192,7 @@
       const p = P(i.f);
       const conMeta = i.meta > 0;
       const grados = conMeta ? (Math.min(100, Math.max(0, i.pct)) * 3.6).toFixed(1) : 0;
-      const pastilla = conMeta ? `${puntoBajo(i)}${Math.round(i.pctReal)}%` : 'sin meta';
+      const pastilla = conMeta ? `${puntoBajo(i)}${Math.round(i.pctReal)}%` : (i.sem ? 'sin meta' : '');
       return `
       <article class="ev-tarjeta" data-uid="${i.f.usuario_id}">
         <div class="ev-anillo-av${conMeta ? '' : ' ev-anillo-av-vacio'}" style="--g:${grados}deg">
@@ -252,7 +254,7 @@
               <div class="ev-bloque-territorio">${p.territorio}${p.avisoVotacion}</div>
               ${p.reportaA}
               ${muestraEquipo(i) ? `<span class="ev-sub ev-equipo-linea">👥 Equipo: <b>${textoPersonas(i.equipo)}</b></span>` : ''}
-              <div class="avance-p">${cifraPct(i, p, 'azul')}${i.meta > 0 ? barraAzul(i) : '<div class="ev-sin-meta">Sin meta asignada</div>'}<div class="ev-z-pie">${p.pie}</div></div>
+              <div class="avance-p">${cifraPct(i, p, 'azul')}${i.meta > 0 ? barraAzul(i) : (i.sem ? '<div class="ev-sin-meta">Sin meta asignada</div>' : '')}<div class="ev-z-pie">${p.pie}</div></div>
               <div class="ev-contacto">${p.whatsapp}${p.autorizacion}</div>
               <div class="ev-estado">${p.estado}${p.excluido}</div>
               <div class="ev-mini-acciones">${p.editar}${p.eliminar}${p.quitar}<button type="button" class="ev-btn-mini" data-accion="equipo" data-uid="${i.f.usuario_id}">Ver equipo</button></div>
@@ -266,7 +268,7 @@
   }
 
   /* ---------- Ranking · «Podio» (ORDEN 107) ---------- */
-  const FICHAS_RANKING = [['todos', 'Todos'], ['coordinador', 'Coordinadores'], ['lider', 'Líderes'], ['sublider', 'Sublíderes']];
+  const FICHAS_RANKING = [['todos', 'Todos'], ['coordinador', 'Coordinadores'], ['lider', 'Líderes']];   /* ORDEN 188: los sublíderes no entran al ranking de metas */
   const quienSub = (i) => textoRolLugar(i);
 
   function htmlPodio(tres) {
@@ -297,7 +299,7 @@
      Línea 2 (más pequeña): correo · sexo · autorización · «Le reporta a» · leyenda · Activo · Editar/Eliminar. */
   function htmlRanking(filas) {
     const todos = filas.map(info);
-    const enFicha = todos.filter((i) => rankingFiltro === 'todos' || i.grupo === rankingFiltro);
+    const enFicha = todos.filter((i) => i.sem && (rankingFiltro === 'todos' || i.grupo === rankingFiltro));   // ORDEN 188: sin semáforo no hay ranking
     const conMeta = enFicha.filter((i) => i.meta > 0)
       .sort((a, b) => (b.pctReal - a.pctReal) || (b.registros - a.registros) || (a.f.nombre || '').localeCompare(b.f.nombre || '', 'es'));
     const sinMeta = enFicha.filter((i) => !(i.meta > 0)).sort(porCategoriaYNombre);

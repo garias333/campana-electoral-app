@@ -144,11 +144,13 @@ function aviso(texto) { const el = $('aviso'); el.textContent = texto || ''; el.
 
 /* ---------- los líderes ---------- */
 function filaLider(l) {
-  const sem = (!l.sin_meta && l.sem && window.SemaforoMetas) ? SemaforoMetas.textoVerificados(l.sem) : 'Sin meta asignada';
+  /* ORDEN 188: el sublíder no lleva semáforo ni meta: sin punto de color y sin «Sin meta asignada». */
+  const sinSem = l.rol === 'sublider' || !l.semaforo;
+  const sem = sinSem ? '' : ((!l.sin_meta && l.sem && window.SemaforoMetas) ? SemaforoMetas.textoVerificados(l.sem) : 'Sin meta asignada');
   const n = l.abiertas;
   return `<button type="button" class="lider-fila" data-lider="${l.id}">
-    <span class="punto ${esc(l.semaforo || 'sin_meta')}" aria-hidden="true"></span>
-    <span class="datos"><span class="nombre">${esc(l.nombre)}</span><span class="sub">${ROTULO_ROL[l.rol] || ''} · ${esc(sem)}</span></span>
+    <span class="punto ${esc(l.semaforo || 'sin_meta')}" aria-hidden="true"${sinSem ? ' style="visibility:hidden"' : ''}></span>
+    <span class="datos"><span class="nombre">${esc(l.nombre)}</span><span class="sub">${ROTULO_ROL[l.rol] || ''}${sem ? ' · ' + esc(sem) : ''}</span></span>
     <span class="abiertas${n ? ' hay' : ''}">${n} ${n === 1 ? 'abierta' : 'abiertas'}</span></button>`;
 }
 function pintarLideres() {

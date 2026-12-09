@@ -1851,25 +1851,9 @@ router.get('/estructura/verificar-identificacion', async (req, res) => {
 });
 
 // Listado de la estructura con datos de usuario y territorio
-router.get('/estructura', async (req, res) => {
-  try {
-    const usuario = req.session.usuario;
-    /* ESTA LÍNEA VA AQUÍ Y NO MÁS ABAJO, Y NO ES UN DETALLE DE ESTILO.
-       Se usa DENTRO de la plantilla `let query = \`…\`` que empieza unas
-       líneas más abajo, y una plantilla se evalúa entera en el momento en que
-       se escribe. Declarada después, cada petición moría con
-       «Cannot access 'conExcl' before initialization» — un 500 en CADA carga
-       de Coordinadores y líderes, que en pantalla se ve como una lista vacía
-       sin ningún mensaje. Así llegó en el parche 192 y así se descubrió. */
-    const conExcl = await hayExclusiones();
-    // Los conteos de "registros" se calculan UNA vez para toda la tabla, no
-    // una vez por fila. Antes cada fila disparaba subconsultas anidadas
-    // (líderes -> sublíderes -> votantes), así que el costo crecía con el
-    // cuadrado del tamaño del equipo y no tenía tope. Estas cinco
-    // agregaciones dan exactamente los mismos números —comprobado fila por
-    // fila contra las dos campañas de prueba, 115 filas, cero diferencias—
-    // pero recorren `votantes` una sola vez.
-    let query = `
+/* ORDEN 188: las agregaciones de «registros» y «registros verificados» de la estructura, en UN solo sitio: las usan GET /estructura y la
+   exportación a Excel (que agrega el semáforo). Se recorre `votantes` una sola vez, sin consultas por fila. */
+const CTES_AVANCE_ESTRUCTURA = `
       WITH
       -- Cada votante, con cada persona por la que cuenta: su líder y su
       -- sublíder son dos filas distintas del mismo votante.
@@ -1935,7 +1919,28 @@ router.get('/estructura', async (req, res) => {
          WHERE el.cargo = 'lider' AND el.activo = 1 AND el.supervisor_id IS NOT NULL
          GROUP BY el.supervisor_id
       )
-      SELECT e.*, u.nombre, u.numero_identificacion,
+`;
+
+router.get('/estructura', async (req, res) => {
+  try {
+    const usuario = req.session.usuario;
+    /* ESTA LÍNEA VA AQUÍ Y NO MÁS ABAJO, Y NO ES UN DETALLE DE ESTILO.
+       Se usa DENTRO de la plantilla `let query = \`…\`` que empieza unas
+       líneas más abajo, y una plantilla se evalúa entera en el momento en que
+       se escribe. Declarada después, cada petición moría con
+       «Cannot access 'conExcl' before initialization» — un 500 en CADA carga
+       de Coordinadores y líderes, que en pantalla se ve como una lista vacía
+       sin ningún mensaje. Así llegó en el parche 192 y así se descubrió. */
+    const conExcl = await hayExclusiones();
+    // Los conteos de "registros" se calculan UNA vez para toda la tabla, no
+    // una vez por fila. Antes cada fila disparaba subconsultas anidadas
+    // (líderes -> sublíderes -> votantes), así que el costo crecía con el
+    // cuadrado del tamaño del equipo y no tenía tope. Estas cinco
+    // agregaciones dan exactamente los mismos números —comprobado fila por
+    // fila contra las dos campañas de prueba, 115 filas, cero diferencias—
+    // pero recorren `votantes` una sola vez.
+    let query = `
+${CTES_AVANCE_ESTRUCTURA}      SELECT e.*, u.nombre, u.numero_identificacion,
              -- COALESCE y no u.* a secas: en la fila de cargo='testigo' el
              -- puesto/mesa es el que VIGILA (guardado en estructura); en
              -- las demás filas de la misma persona (Líder, Coordinador...)
@@ -2049,6 +2054,9 @@ router.get('/estructura', async (req, res) => {
     /* ORDEN 181: el semáforo sale YA CALCULADO; la pantalla no recalcula. */
     const corteHoy = await corteDeHoy(pool);
     for (const f of rows) {
+      /* ORDEN 188: SOLO coordinadores y líderes llevan semáforo; la responsabilidad de las metas es de ellos. Sublíderes y testigos
+         llegan con `sem: null` (sus registros siguen sumando al líder y al coordinador, eso no cambia). */
+      if (!['coordinador', 'coordinador_organizaciones', 'lider'].includes(f.cargo)) { f.sem = null; continue; }
       const meta = CARGOS_CON_META_DERIVADA.includes(f.cargo) ? (Number(f.meta_votos_equipo) || 0) : (Number(f.meta_votos) || 0);
       const reg = Number(f.registros) || 0; const ver = Number(f.registros_verificados) || 0;
       f.sem = SemaforoMetas.calcularSemaforo({ meta, verificados: ver, sin_verificar: Math.max(0, reg - ver), corte: corteHoy });
@@ -3092,6 +3100,40 @@ router.get('/estructura/exportar-excel', requireRole('admin', 'coordinador'), re
       mujer: 'Mujer', hombre: 'Hombre', no_binario: 'No binario', prefiero_no_responder: 'Prefiero no responder'
     };
 
+    /* ORDEN 188 — SEMÁFORO EN EL EXCEL. Las mismas cuentas de la pantalla (CTES_AVANCE_ESTRUCTURA, una sola consulta agrupada). Solo coordinadores
+       y líderes (no aspirantes) llevan semáforo; el resto sale vacío. Con `?semaforo=verde|amarillo|rojo|sin_meta` el archivo trae solo esos. */
+    const [avance] = await pool.query(`${CTES_AVANCE_ESTRUCTURA}
+      SELECT e.id,
+             (CASE WHEN e.cargo = 'coordinador' THEN COALESCE(agc.total, 0)
+                   WHEN e.cargo = 'lider'       THEN COALESCE(agl.total, 0)
+                   ELSE COALESCE(agb.c, 0) END) AS registros,
+             (CASE WHEN e.cargo = 'coordinador' THEN COALESCE(agcv.total, 0)
+                   WHEN e.cargo = 'lider'       THEN COALESCE(aglv.total, 0)
+                   ELSE COALESCE(agbv.c, 0) END) AS registros_verificados
+        FROM estructura e
+        LEFT JOIN total_coord agc ON agc.uid = e.usuario_id
+        LEFT JOIN total_lider agl ON agl.uid = e.usuario_id
+        LEFT JOIN cnt_ambos   agb ON agb.uid = e.usuario_id
+        LEFT JOIN total_coord_v agcv ON agcv.uid = e.usuario_id
+        LEFT JOIN total_lider_v aglv ON aglv.uid = e.usuario_id
+        LEFT JOIN cnt_ambos_v   agbv ON agbv.uid = e.usuario_id`);
+    const avancePorId = new Map(avance.map((r) => [r.id, r]));
+    const corteHoy = await corteDeHoy(pool);
+    for (const f of filas) {
+      const llevaSem = ['coordinador', 'coordinador_organizaciones', 'lider'].includes(f.cargo) && f.tipo_cargo !== 'aspirante_concejo';
+      if (!llevaSem) { f.sem = null; continue; }
+      const av = avancePorId.get(f.estructura_id) || {};
+      const meta = CARGOS_CON_META_DERIVADA.includes(f.cargo) ? (Number(f.meta_votos_equipo) || 0) : (Number(f.meta_votos) || 0);
+      const reg = Number(av.registros) || 0; const ver = Number(av.registros_verificados) || 0;
+      f.sem = SemaforoMetas.calcularSemaforo({ meta, verificados: ver, sin_verificar: Math.max(0, reg - ver), corte: corteHoy });
+    }
+    const filtroSem = String(req.query.semaforo || '');
+    if (['verde', 'amarillo', 'rojo', 'sin_meta'].includes(filtroSem)) {
+      const quedan = filas.filter((f) => f.sem && f.sem.color === filtroSem);
+      filas.length = 0; filas.push(...quedan);
+    }
+    const ETIQUETAS_SEM = { verde: 'Verde', amarillo: 'Amarillo', rojo: 'Rojo', sin_meta: 'Sin meta' };
+
     /* Los territorios que NO son el principal, por persona. Si no se pueden
        leer, la columna sale vacía: la exportación no debe fallar por eso. */
     let listasPorPersona = new Map();
@@ -3107,7 +3149,7 @@ router.get('/estructura/exportar-excel', requireRole('admin', 'coordinador'), re
       'Dirección de residencia', 'Comuna o Corregimiento (residencia)', 'Barrio o Vereda (residencia)',
       'Cargo', 'Tipo', 'Área', 'Comuna', 'Barrio', 'Corregimiento', 'Vereda', 'Otros territorios', 'Organización',
       'Meta votos', 'Meta de votos (total con gremiales)', 'Puede agregar líderes desde el celular', 'Reporta a', 'Activo',
-      'Autorización de datos', 'Fecha de firma'
+      'Autorización de datos', 'Fecha de firma', 'Semáforo', '% al corte'
     ];
 
     const datos = filas.map(f => {
@@ -3167,7 +3209,9 @@ router.get('/estructura/exportar-excel', requireRole('admin', 'coordinador'), re
         'Reporta a': f.reporta_a_email || '',
         'Activo': f.activo ? 'Sí' : 'No',
         'Autorización de datos': sqlAut.ETIQUETAS[f.autorizacion_estado] || '',
-        'Fecha de firma': f.autorizacion_firmada_en ? String(f.autorizacion_firmada_en).slice(0, 16) : ''
+        'Fecha de firma': f.autorizacion_firmada_en ? String(f.autorizacion_firmada_en).slice(0, 16) : '',
+        'Semáforo': f.sem ? ETIQUETAS_SEM[f.sem.color] : '',
+        '% al corte': f.sem && f.sem.color !== 'sin_meta' ? Math.round(f.sem.porcentaje) : ''
       };
     });
 

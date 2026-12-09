@@ -271,7 +271,7 @@ const entrarPorCelular = (c, cedula, clave) => c.POST('/api/auth/login-coordinad
   ok(beto.registros === 5 && beto.porcentaje === 0 && beto.semaforo === 'rojo', 'Beto: 5 registros, ninguno verificado → 0 % y rojo (orden 181; los colores por cortes se prueban en probar-semaforo-metas-pantallas.js)', { r: beto.registros, p: beto.porcentaje });
   ok(diego.registros === 9 && diego.porcentaje === 0 && diego.semaforo === 'rojo', 'Diego: 9 registros sin verificar → rojo (orden 181)');
   ok(carla.sin_meta && carla.semaforo === 'sin_meta' && carla.registros === 0 && carla.dias_sin_registrar === null && carla.sin_registrar_7, 'Carla: sin meta, nunca ha registrado');
-  ok(sara.registros === 2 && sara.meta === 5 && sara.porcentaje === 0 && sara.semaforo === 'rojo', 'Sara (sublíder): lo que ella registró, 2 de meta 5, 0 verificados → rojo (orden 181)');
+  ok(sara.registros === 2 && sara.sin_semaforo === true && sara.semaforo === null && sara.sem === null && sara.porcentaje === null, 'Sara (sublíder): conserva sus 2 registros y NO lleva semáforo ni meta (orden 188)', sara);
   ok(ana.dias_sin_registrar === 0 && !ana.sin_registrar_7, 'Ana registró hoy: no está en alerta');
   ok(beto.dias_sin_registrar === 9 && beto.sin_registrar_7, 'Beto lleva 9 días sin registrar: en alerta');
   ok(diego.dias_sin_registrar === 1, 'Diego: hace 1 día');

@@ -50,6 +50,16 @@
   /* EL COORDINADOR SOLO AGREGA LÍDERES (órdenes 83 y 85). `coord-solo-lideres` la pone el JS a todo coordinador (celular y computador): se esconden las cinco categorías (queda el texto «Categoría: Líder»),
      «Reporta a» (queda «Reporta a: <su nombre>») y «Es también testigo». `coord-celular` solo en modo app (celular): además no se ve la lista de la estructura. El servidor decide lo mismo: esto solo evita ofrecer lo que rechaza. */
   body.coord-celular .main { display: none !important; }
+  /* ORDEN 188: columna de semáforo junto al nombre y fichas del filtro */
+  .sem-p { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; font-size: 13px; font-weight: 700; color: #26324B; white-space: nowrap; vertical-align: middle; }
+  .sem-p .punto-sem { width: 14px; height: 14px; border-radius: 50%; display: inline-block; flex: none; }
+  .sem-p.sem-vacio { color: #8A94A8; font-weight: 400; }
+  .fichas-sem-estructura { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+  .fichas-sem-estructura .rotulo-sem { font-size: 13px; font-weight: 700; color: #26324B; margin-right: 4px; }
+  .fichas-sem-estructura button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; border: 1.5px solid #C5CCD9; background: #fff; border-radius: 999px; padding: 0 14px; font: inherit; font-size: 13.5px; font-weight: 600; color: #26324B; cursor: pointer; }
+  .fichas-sem-estructura button.activa { background: #084298; border-color: #084298; color: #fff; }
+  .fichas-sem-estructura button .punto-sem { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  html.modo-app .fichas-sem-estructura button { min-height: 44px; }
   body.coord-solo-lideres #chips-cargo-persona, body.coord-solo-lideres #select-cargo-persona ~ small, body.coord-solo-lideres #campo-asignar-testigo { display: none !important; }
   body.coord-solo-lideres label[for="select-supervisor"], body.coord-solo-lideres #busqueda-supervisor-persona, body.coord-solo-lideres #select-supervisor, body.coord-solo-lideres #nota-reporta-a-coordinador { display: none !important; }
   .dato-fijo-coord { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 10px 14px; border: 1.5px solid #d9d2c0; border-radius: 12px; background: #f7f3ea; font-size: 1rem; color: #142a3f; }
@@ -324,6 +334,8 @@
           </select>
           <button type="button" class="btn-secundario" id="btn-quitar-filtros-estructura">Quitar filtros</button>
         </div>
+        <!-- ORDEN 188: filtro por semáforo (solo coordinadores y líderes). Los contadores los pinta renderizarEstructura(). -->
+        <div class="fichas-sem-estructura" id="fichas-semaforo-estructura" role="group" aria-label="Filtrar por semáforo"></div>
         <div class="aviso-equipo-estructura" id="aviso-equipo-estructura" style="display:none;"></div>
       </div>
     </div>
@@ -2511,6 +2523,41 @@ function alternarColapsoEstructura(usuarioId) {
   renderizarEstructura();
 }
 
+/* ===== ORDEN 188 — SEMÁFORO EN ESTRUCTURA: solo coordinadores (de territorio y de organizaciones) y líderes. Sublíderes, aspirantes y demás: «—». ===== */
+let filtroSemaforoEstructura = '';
+const COLORES_SEM_ESTRUCTURA = { verde: '#198754', amarillo: '#F2B200', rojo: '#DC3545', sin_meta: '#9AA3B2' };
+const NOMBRES_SEM_ESTRUCTURA = { verde: 'Verde', amarillo: 'Amarillo', rojo: 'Rojo', sin_meta: 'Sin meta' };
+function tieneSemaforoFila(f) {
+  return !!f.sem && ['coordinador', 'coordinador_organizaciones', 'lider'].includes(f.cargo) && !esAspiranteAlConcejo(f);
+}
+function tituloSemaforoFila(f) {
+  const s = f.sem; const S = SemaforoMetas;
+  if (s.color === 'sin_meta') return 'Sin meta asignada';
+  if (s.corte && s.corte.sin_fecha) return `${S.textoCorte(s)} · ${S.textoVerificados(s)} · ${S.textoSinVerificar(s)}`;
+  const base = `Corte de ${s.corte.etiqueta}: ${millaresSem(s.verificados)} de ${millaresSem(s.meta_al_corte)} verificados al corte · Sin verificar ${millaresSem(s.sin_verificar)}`;
+  return base + (s.color === 'rojo' && s.motivo === S.MOTIVO_SIN_VERIFICAR ? ' · ' + s.motivo : '');
+}
+function millaresSem(n) { return formatoMillares(Number(n) || 0); }
+function semaforoFilaHtml(f) {
+  if (!tieneSemaforoFila(f)) return '<span class="sem-p sem-vacio" title="Sin semáforo: la meta es de coordinadores y líderes">—</span>';
+  const c = f.sem.color;
+  const texto = c === 'sin_meta' ? 'Sin meta' : Math.round(f.sem.porcentaje) + ' %';
+  return `<span class="sem-p" data-sem="${c}" title="${escaparHtml(tituloSemaforoFila(f))}"><i class="punto-sem" style="background:${COLORES_SEM_ESTRUCTURA[c]}"></i>${texto}</span>`;
+}
+function pintarFiltroSemaforoEstructura(cuenta) {
+  const caja = document.getElementById('fichas-semaforo-estructura');
+  if (!caja) return;
+  const ops = [['', 'Todos', cuenta.todos], ['verde', 'Verde', cuenta.verde], ['amarillo', 'Amarillo', cuenta.amarillo], ['rojo', 'Rojo', cuenta.rojo], ['sin_meta', 'Sin meta', cuenta.sin_meta]];
+  caja.innerHTML = '<span class="rotulo-sem">Semáforo:</span>' + ops.map(([k, t, n]) =>
+    `<button type="button" data-sem-filtro="${k}" class="${filtroSemaforoEstructura === k ? 'activa' : ''}" aria-pressed="${filtroSemaforoEstructura === k}">${k ? `<i class="punto-sem" style="background:${COLORES_SEM_ESTRUCTURA[k]}"></i>` : ''}${t} (${formatoMillares(n || 0)})</button>`).join('');
+}
+document.getElementById('fichas-semaforo-estructura').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button[data-sem-filtro]');
+  if (!b) return;
+  filtroSemaforoEstructura = b.dataset.semFiltro;
+  renderizarEstructura();
+});
+
 function renderizarEstructura() {
   const busqueda = normalizarTexto(document.getElementById('filtro-estructura-busqueda').value);
   const cargo = document.getElementById('filtro-estructura-cargo').value;
@@ -2597,6 +2644,15 @@ function renderizarEstructura() {
   } else if (cargo) {
     filas = filas.filter(f => f.cargo === cargo);
   }
+
+  /* ORDEN 188 — FILTRO POR SEMÁFORO. Los contadores salen de lo que ya dejaron los demás filtros (así dicen cuántos hay de cada color en lo
+     que se está viendo); al elegir un color, los sublíderes y demás sin semáforo se ocultan. */
+  const cuentaSem = { todos: filas.length, verde: 0, amarillo: 0, rojo: 0, sin_meta: 0 };
+  filas.forEach((f) => { if (tieneSemaforoFila(f)) cuentaSem[f.sem.color] = (cuentaSem[f.sem.color] || 0) + 1; });
+  pintarFiltroSemaforoEstructura(cuentaSem);
+  if (filtroSemaforoEstructura) filas = filas.filter((f) => tieneSemaforoFila(f) && f.sem.color === filtroSemaforoEstructura);
+  const btnExp = document.getElementById('btn-exportar-estructura');
+  if (btnExp) btnExp.href = '/api/territorial/estructura/exportar-excel' + (filtroSemaforoEstructura ? '?semaforo=' + filtroSemaforoEstructura : '');
 
   /* «VER EQUIPO» (orden 105): deja a esa persona y todo lo que cuelga de ella. Va DESPUÉS de los filtros, de modo que se
      combina con ellos, y se quita con la franja de aviso o con «Quitar filtros». */
@@ -2906,6 +2962,7 @@ function partesFichaEstructura(f, numero, cuantosHijos, tieneHijos, puedeEditar)
     categoria, areaValor, etiquetaCargo, inicial: (f.nombre || '?').trim().charAt(0).toUpperCase(),
     numero: `<span class="id-registro">${String(numero).padStart(2, '0')}</span>`,
     nombre: `<span class="nombre-p">${f.nombre}</span>`,
+    semaforo: semaforoFilaHtml(f),
     correo: `<span class="correo-p">${f.email || 'Sin correo'}<span class="sep">·</span>${ETIQUETAS_GENERO[f.genero] || 'Sin género'}</span>`,
     whatsapp: pildoraWhatsApp(f.telefono, f.nombre),
     autorizacion: typeof AutorizacionDatos !== 'undefined' ? AutorizacionDatos.pildora(f.autorizacion_estado) : '',
@@ -2959,7 +3016,7 @@ function fichaEstructuraHtml(f, i, cuantosHijos, puedeEditar) {
           <div style="min-width:0;">
             <div class="linea-nombre">
               ${p.numero}
-              ${p.nombre}
+              ${p.nombre}${p.semaforo}
             </div>
             ${p.correo}
             ${p.whatsapp}
@@ -3042,6 +3099,7 @@ document.getElementById('btn-quitar-filtros-estructura').addEventListener('click
   document.getElementById('filtro-estructura-territorio').value = '';
   document.getElementById('filtro-estructura-municipio').value = '';
   document.getElementById('filtro-estructura-autorizacion').value = '';
+  filtroSemaforoEstructura = '';
   focoEquipoEstructura = null;
   renderizarEstructura();
 });

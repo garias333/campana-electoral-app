@@ -53,7 +53,7 @@ const fechaEn = (meses, dias) => { const h = S.hoyBogota(); const [y, m, d] = h.
   ok(beto.verificados === 3 && beto.sin_verificar === 2 && beto.semaforo === 'rojo' && beto.motivo === S.MOTIVO_SIN_VERIFICAR, 'Beto: 3 verificados; 2 de 5 sin verificar (40 %) → rojo por verificación', beto.sem);
   ok(ana.registros === 7 && ana.verificados === 4 && ana.semaforo === 'rojo', 'Ana: 7 registros (con Sara), 4 verificados → rojo', ana.sem);
   ok(carla.semaforo === 'sin_meta', 'Carla sin meta → gris');
-  ok(sara.rol === 'sublider' && sara.verificados === 2 && sara.meta_al_corte === 5, 'Sara (sublíder): 2 verificados de 5');
+  ok(sara.rol === 'sublider' && sara.sem === null && sara.semaforo === null && sara.sin_semaforo === true && sara.registros === 2, 'Sara (sublíder, orden 188): SIN semáforo ni meta, pero conserva sus 2 registros', sara);
   ok(d.corte.pct === 100 && d.corte.fecha_limite === fechaEn(0, -20), 'corte 100 % y fecha límite = elección − 30 días', d.corte);
   const sc = d.semaforo;
   ok(sc.meta === 70 && sc.verificados === 16, 'coordinador: meta 70 = suma de sus líderes; 16 verificados de la rama', sc);
