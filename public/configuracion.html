@@ -662,6 +662,7 @@
           </div>
           <small id="nota-traer-catalogo" style="display:block; margin-top:8px; color:var(--color-text-muted); font-size:0.78rem;"></small>
         </div>
+        <p id="ayuda-mesas-puestos" style="font-size:0.82rem; color:var(--color-text-muted); margin:0 0 8px;">Para cambiar el número de mesas de un puesto, toque «Mesas» en su fila.</p>
         <div class="tabla-contenedor" id="tabla-puestos-contenedor">
           <table class="tabla-cobertura tabla-alineada">
             <thead><tr>
@@ -2831,6 +2832,7 @@ async function cargarPuestosVotacion() {
   const enVivo = document.getElementById('chk-en-vivo').checked;
   const puestos = await api('/dia-d/config/puestos-votacion?cobertura=1' + (enVivo ? '&vivo=1' : '') +
     (municipioFiltro ? `&municipio_id=${encodeURIComponent(municipioFiltro)}` : ''));
+  ultimaListaPuestos = puestos;
   const leyendaVivo = document.getElementById('leyenda-en-vivo');
   leyendaVivo.style.display = enVivo ? 'flex' : 'none';
   leyendaVivo.innerHTML = enVivo ? leyendaEnVivo() + (esElDiaD ? '<span style="color:var(--color-text-muted);">Se actualiza cada minuto.</span>' : '<span style="color:#8A5A00;">Modo prueba: hoy no es el día de la elección.</span>') : '';
@@ -2846,7 +2848,7 @@ async function cargarPuestosVotacion() {
   document.getElementById('vacio-puestos').style.display = visibles.length ? 'none' : 'block';
   tbody.innerHTML = visibles.map(p => `
     <tr>
-      <td>${escaparHtmlDiaD(p.nombre)}${p.ctc_puesto_id ? '' : ' <span title="Escrito a mano, sin vincular al catálogo oficial. Edítalo y elígelo de la lista para vincularlo." style="font-size:0.72rem; color:#A97226; border:1px solid #E0C089; background:#FCF6E8; border-radius:8px; padding:1px 6px; white-space:nowrap;">sin catalogar</span>'}</td>
+      <td>${escaparHtmlDiaD(p.nombre)}<br><button type="button" class="btn-secundario btn-sm btn-mesas-puesto" style="white-space:nowrap; margin-top:4px;" title="Cambiar el número de mesas de este puesto" onclick='abrirEdicionPuesto(${JSON.stringify(p).replace(/'/g, "&apos;")})'>Mesas: ${p.cantidad_mesas} ✎</button>${p.ctc_puesto_id ? '' : ' <span title="Escrito a mano, sin vincular al catálogo oficial. Edítalo y elígelo de la lista para vincularlo." style="font-size:0.72rem; color:#A97226; border:1px solid #E0C089; background:#FCF6E8; border-radius:8px; padding:1px 6px; white-space:nowrap;">sin catalogar</span>'}</td>
       <td class="col-num">${celdaVotantes(p, mayorVotantes)}</td>
       <td class="mono col-num">${p.cantidad_mesas}</td>
       <td class="mono col-num${p.mesas_con_testigo ? '' : ' nadie'}">${p.mesas_con_testigo}</td>
@@ -2957,6 +2959,7 @@ window.addEventListener('scroll', ocultarGloboMesa, true);
 /* LOS FILTROS NUEVOS Y EL ORDEN. Se filtra y se ordena en el navegador: la lista ya vino entera.
    Por omisión el orden es el de la prioridad: primero los puestos con MÁS votantes propios sin cubrir. */
 let ordenCobertura = 'sin_cubrir';
+let ultimaListaPuestos = [];
 function compararCobertura(a, b) {
   if (ordenCobertura === 'nombre') return String(a.nombre).localeCompare(String(b.nombre), 'es');
   return (b.votantes_sin_cubrir || 0) - (a.votantes_sin_cubrir || 0)
@@ -3220,16 +3223,39 @@ document.getElementById('puesto-form-municipio').addEventListener('change', asyn
     return;
   }
   const puestos = await api(`/catalogo/puestos?municipio_id=${e.target.value}`);
+  /* Orden 192: los que YA están en la campaña salen marcados «✓ ya agregado · N mesas»; los agregados a mano (sin
+     catálogo) también, con «(agregado por la campaña)» en gris. Elegir uno ya agregado abre su edición, no lo duplica. */
   selPuesto.innerHTML = '<option value="">Selecciona...</option>' +
-    puestos.map(p => `<option value="${p.id}" data-mesas="${p.total_mesas}">${escaparHtmlDiaD(p.nombre)}</option>`).join('');
+    puestos.map(p => {
+      const valor = p.id != null ? p.id : `m${p.dia_d_id}`;
+      const marca = p.ya_agregado ? ` — ✓ ya agregado · ${p.total_mesas} mesas` : '';
+      const manual = p.manual ? ' (agregado por la campaña)' : '';
+      return `<option value="${valor}" data-mesas="${p.total_mesas}" data-nombre="${escaparHtmlDiaD(p.nombre)}"` +
+        (p.dia_d_id ? ` data-dia-d-id="${p.dia_d_id}"` : '') + (p.manual ? ' style="color:#777;"' : '') +
+        `>${escaparHtmlDiaD(p.nombre)}${manual}${marca}</option>`;
+    }).join('');
 });
 
 /** Al elegir el puesto se copian su nombre y su cantidad de mesas, y se guarda el enlace al catálogo. */
-document.getElementById('puesto-form-puesto').addEventListener('change', (e) => {
+document.getElementById('puesto-form-puesto').addEventListener('change', async (e) => {
   const opcion = e.target.selectedOptions[0];
-  document.getElementById('puesto-form-ctc-puesto-id').value = e.target.value || '';
+  /* Ya agregado a la campaña: en vez de duplicarlo, el modal pasa a «Editar puesto de votación» (Orden 190). */
+  if (opcion && opcion.dataset.diaDId && !document.getElementById('puesto-form-id').value) {
+    const idDiaD = Number(opcion.dataset.diaDId);
+    let p = (ultimaListaPuestos || []).find(x => Number(x.id) === idDiaD);
+    if (!p) {
+      try { p = (await api('/dia-d/config/puestos-votacion?cobertura=1')).find(x => Number(x.id) === idDiaD); } catch (_) {}
+    }
+    if (p) {
+      document.getElementById('overlay-puesto-form').classList.remove('abierto');
+      await abrirEdicionPuesto(p);
+      mostrarToast('Ese puesto ya estaba en la campaña: aquí puedes cambiar sus mesas.', 'ok');
+      return;
+    }
+  }
+  document.getElementById('puesto-form-ctc-puesto-id').value = (e.target.value && !String(e.target.value).startsWith('m')) ? e.target.value : '';
   if (!e.target.value) return;
-  document.getElementById('puesto-form-nombre').value = opcion.textContent;
+  document.getElementById('puesto-form-nombre').value = opcion.dataset.nombre ? opcion.dataset.nombre.replace(/&amp;/g,'&') : opcion.textContent;
   const mesas = Number(opcion.dataset.mesas) || 0;
   if (mesas > 0) document.getElementById('puesto-form-cantidad-mesas').value = mesas;
 });

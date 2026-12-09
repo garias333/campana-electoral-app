@@ -1,6 +1,7 @@
 const express = require('express');
 const pool = require('../config/db');
 const { duenoDeLaCampana } = require('../lib/ramas');
+const { ambitoDeLaCampana } = require('../lib/ambitoCampana');
 const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
@@ -129,15 +130,51 @@ router.get('/puestos', async (req, res) => {
   try {
     /* LAS MESAS QUE MANDAN SON LAS DE LA CAMPAÑA (orden 190): si el puesto ya está agregado en Día D, su
        `cantidad_mesas` —que el administrador puede subir o bajar— reemplaza al total del catálogo. Así la mesa 12
-       de un puesto ampliado de 10 a 12 aparece en el formulario de votantes. Sin puesto agregado, vale el catálogo. */
+       de un puesto ampliado de 10 a 12 aparece en el formulario de votantes. Sin puesto agregado, vale el catálogo.
+       ORDEN 192: se devuelve además `dia_d_id` (el puesto ya agregado a la campaña, o null) y `ya_agregado`. */
+    const dueno = await duenoDeLaCampana(pool, req);
     const [filas] = await pool.query(
-      `SELECT cp.id, cp.nombre, COALESCE(dp.cantidad_mesas, cp.total_mesas, 0) AS total_mesas, cp.direccion
+      `SELECT cp.id, cp.nombre, COALESCE(dp.cantidad_mesas, cp.total_mesas, 0) AS total_mesas, cp.direccion,
+              dp.id AS dia_d_id, (dp.id IS NOT NULL) AS ya_agregado, 0 AS es_manual
          FROM ${CAT}.ctc_puestos_votacion cp
          LEFT JOIN dia_d_puestos_votacion dp ON dp.ctc_puesto_id = cp.id AND dp.aspirante_id = ?
         WHERE cp.municipio_id = ? AND cp.estado = 'ACTIVO'
         ORDER BY cp.nombre`,
-      [await duenoDeLaCampana(pool, req), municipioId]
+      [dueno, municipioId]
     );
+    filas.forEach((f) => { f.ya_agregado = !!f.ya_agregado; f.manual = false; });
+
+    /* PUESTOS AGREGADOS A MANO (ctc_puesto_id NULL, p. ej. «CENTRO DÍA»): no están en el catálogo de la Registraduría
+       y no llevan municipio, así que se atribuyen al ÁMBITO de la campaña: si el ámbito es un municipio, solo a él; si es
+       un departamento, a cualquiera de sus municipios (es lo mismo que hace Configuración → Día D). Un manual cuyo nombre
+       ya existe en el catálogo del municipio NO se repite: ese del catálogo sale como «ya agregado». */
+    const [[mun]] = await pool.query(
+      `SELECT id, padre_id FROM ${CAT}.ctc_territorios WHERE id = ? AND nivel_id = ?`, [municipioId, NIVEL_MUNICIPIO]);
+    if (mun) {
+      const { departamentoId, municipioId: municipioAmbito } = await ambitoDeLaCampana();
+      const aplica = departamentoId && Number(mun.padre_id) === Number(departamentoId)
+        && (!municipioAmbito || Number(municipioAmbito) === Number(mun.id));
+      if (aplica) {
+        const [manuales] = await pool.query(
+          `SELECT id, nombre, cantidad_mesas FROM dia_d_puestos_votacion
+            WHERE aspirante_id = ? AND ctc_puesto_id IS NULL ORDER BY nombre`, [dueno]);
+        const porNombre = new Map(filas.map(f => [String(f.nombre).trim().toUpperCase(), f]));
+        const duplicados = [];
+        for (const m of manuales) {
+          const igual = porNombre.get(String(m.nombre).trim().toUpperCase());
+          if (igual) {
+            duplicados.push(m.nombre);
+            // El del catálogo queda «ya agregado» apuntando al manual (sus mesas mandan), para que elegirlo EDITE en vez de duplicar.
+            if (!igual.ya_agregado) { igual.ya_agregado = true; igual.dia_d_id = m.id; igual.total_mesas = Number(m.cantidad_mesas) || igual.total_mesas; }
+            continue;
+          }
+          filas.push({ id: null, nombre: m.nombre, total_mesas: Number(m.cantidad_mesas) || 0, direccion: null,
+                       dia_d_id: m.id, ya_agregado: true, manual: true });
+        }
+        if (duplicados.length) console.warn('[catalogo/puestos] manual con el mismo nombre que uno del catálogo (no se repite):', duplicados.join(', '));
+        filas.sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+      }
+    }
     res.json(filas);
   } catch (err) {
     responderError(res, err, 'los puestos de votación');

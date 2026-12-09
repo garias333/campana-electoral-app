@@ -1191,7 +1191,9 @@ document.getElementById('btn-registrar-otro').addEventListener('click', () => {
     poblarListasTerritorio();
     poblarDepartamentos();
     document.getElementById('f-puesto-votacion').innerHTML = '<option value="">Selecciona...</option>' +
-      puestosVotacionApp.map(p => `<option value="${escaparAppHtml(p.nombre)}">${escaparAppHtml(p.nombre)}</option>`).join('');
+      puestosVotacionApp.map(p => p.manual
+        ? `<option value="${escaparAppHtml(p.nombre)}" style="color:#777;">${escaparAppHtml(p.nombre)} (agregado por la campaña)</option>`
+        : `<option value="${escaparAppHtml(p.nombre)}">${escaparAppHtml(p.nombre)}</option>`).join('');
 
     // Auto-llena Departamento/Ciudad de residencia y de Lugar de votación
     // con lo definido en Configuración → Datos de la campaña, igual que en

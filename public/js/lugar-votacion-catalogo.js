@@ -133,7 +133,9 @@
     for (const p of lista) {
       const nombre = typeof p === 'string' ? p : p.nombre;
       if (nombre === valorPrevio) encontrado = true;
-      opciones.push(`<option value="${escapar(nombre)}">${escapar(nombre)}</option>`);
+      // Orden 192: los agregados a mano por la campaña (sin catálogo) van rotulados y en gris.
+      if (p && p.manual) opciones.push(`<option value="${escapar(nombre)}" style="color:#777;">${escapar(nombre)} (agregado por la campaña)</option>`);
+      else opciones.push(`<option value="${escapar(nombre)}">${escapar(nombre)}</option>`);
     }
     if (valorPrevio && !encontrado) {
       opciones.push(`<option value="${escapar(valorPrevio)}">${escapar(valorPrevio)} — guardado antes</option>`);

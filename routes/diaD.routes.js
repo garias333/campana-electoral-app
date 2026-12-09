@@ -434,8 +434,13 @@ router.get('/puestos-con-mesas', async (req, res) => {
     // se enteran del resto — incluidos los que tengan la respuesta vieja
     // guardada en la caché del teléfono.
     const [filas] = await pool.query(
-      `SELECT id, nombre, cantidad_mesas FROM dia_d_puestos_votacion WHERE aspirante_id = ? ORDER BY nombre`,
+      `SELECT id, nombre, cantidad_mesas, ctc_puesto_id FROM dia_d_puestos_votacion WHERE aspirante_id = ? ORDER BY nombre`,
       [await duenoDeLaCampana(req)]);
+    /* Orden 192: `manual` marca los puestos agregados a mano (sin enlace al catálogo) para rotularlos «(agregado por la
+       campaña)». Solo cuenta si la campaña TAMBIÉN tiene puestos del catálogo: en una campaña vieja donde ninguno
+       está enlazado, marcarlos todos sería ruido. Campo nuevo y aditivo: la caché vieja del teléfono lo ignora. */
+    const hayCatalogados = filas.some(f => f.ctc_puesto_id);
+    filas.forEach((f) => { f.manual = hayCatalogados && !f.ctc_puesto_id; delete f.ctc_puesto_id; });
     res.json(filas);
   } catch (err) {
     console.error(err);
