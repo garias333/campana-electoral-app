@@ -53,6 +53,7 @@ const subida = multer({ storage: multer.memoryStorage(), limits: { fileSize: T.T
 const exigir = (nivel) => async (req, res, next) => {
   const p = await T.permisosDe(req.session.usuario);
   req.permisos = p;
+  if (nivel === 'propias') { if (!p.propias) return res.status(403).json({ error: 'Las tareas no están activas en esta campaña.' }); return next(); }   // Orden 182: lo SUYO no depende de la matriz
   if (!p.ver) return res.status(403).json({ error: 'Tu tipo de usuario no tiene acceso a las tareas. Si lo necesitas, pídeselo al administrador de la campaña.' });
   if (nivel === 'agregar' && !p.agregar) return res.status(403).json({ error: 'Tu tipo de usuario puede ver las tareas pero no crearlas.' });
   if (nivel === 'editar' && !p.editar) return res.status(403).json({ error: 'Tu tipo de usuario puede ver las tareas pero no cambiarlas.' });
@@ -112,14 +113,16 @@ router.get('/responsables', exigir('agregar'), async (req, res) => {
     if (!as) return res.json({ responsables: [] });
     const [filas] = await pool.query(
       `SELECT u.id, u.nombre, r.nombre AS rol FROM usuarios u JOIN roles r ON r.id = u.rol_id
-        WHERE u.activo = 1 AND r.nombre IN (?) AND ${as.sql} ORDER BY (u.id = ?) DESC, u.nombre LIMIT 500`, [T.ROLES_ASIGNABLES, ...as.valores, req.session.usuario.id]);
+        WHERE u.activo = 1 AND r.nombre IN (?) AND ${as.sql} ORDER BY (u.id = ?) DESC, u.nombre`, [as.soloRoles || T.ROLES_ASIGNABLES, ...as.valores, req.session.usuario.id]);
     // Solo de SU campaña: quien cuelga de un aspirante es de otra rama y asignarle desde aquí se rechaza (T.crear); no se ofrece.
     const deLaRama = await T.soloMismaRama(req.session.usuario.id, filas);
     // `territorio_id` (Orden 58): solo quienes corresponden a ese barrio o vereda (lib/tareasZona.js), con cuántas personas tienen ahí. Mismo permiso y alcance.
     if (req.query.territorio_id !== undefined && req.query.territorio_id !== '') {
       const zid = Number(req.query.territorio_id);
       if (!Number.isInteger(zid) || zid < 1) return res.status(400).json({ error: 'Esa zona no es válida.' });
-      return res.json({ responsables: await Zona.responsablesDeZona(deLaRama, zid), por_zona: true });
+      // Orden 182: nunca se esconde un líder. `responsables` = «Líderes de este barrio»; `otros` = «Otros líderes» (todos los demás activos de su alcance).
+      const r = await Zona.repartirPorZona(deLaRama, zid);
+      return res.json({ responsables: r.delBarrio, otros: r.otros, por_zona: true });
     }
     res.json({ responsables: deLaRama });
   } catch (e) { responder(res, e); }
@@ -138,7 +141,61 @@ router.get('/eventos', exigir('agregar'), async (req, res) => {
   } catch (e) { responder(res, e); }
 });
 
-router.get('/resumen', exigir('ver'), async (req, res) => {
+/**
+ * «Tareas de mis líderes» (Orden 182, celular del coordinador). Una sola llamada:
+ *   lideres  SUS líderes y sublíderes (lib/coordinadorEquipo.js: la misma rama de «Mis líderes») con el semáforo de la Orden 181, su celular y
+ *            `no_contactar`, y cuántas tareas abiertas tiene cada uno. De rojo a verde (sin meta, al final).
+ *   tareas   las que ÉL asignó (creada_por = él), con `grupo`: pendientes | vencidas | hechas. Más recientes primero, hasta 300.
+ * Solo coordinador (y el administrador, que ve las suyas y su equipo vacío: no tiene líderes a su cargo). Nunca cédulas ni correos.
+ */
+router.get('/coordinador', exigir('ver'), async (req, res) => {
+  try {
+    const u = req.session.usuario;
+    if (!['coordinador', 'admin'].includes(u.rol)) return res.status(403).json({ error: 'Esta pantalla es para coordinadores.' });
+    const { equipoDelCoordinador } = require('../lib/coordinadorEquipo');
+    const { filtroOcultar } = require('../config/superadmin');
+    const equipo = u.rol === 'coordinador' ? await equipoDelCoordinador(pool, u.id, await filtroOcultar(u, 'u')) : { miembros: [] };
+    // Solo cuentas activas: a una inactiva no se le puede asignar (el selector no la ofrece y el servidor la rechaza).
+    if (equipo.miembros.length) {
+      const [act] = await pool.query('SELECT id FROM usuarios WHERE id IN (?) AND activo = 1', [equipo.miembros.map((m) => m.id)]);
+      const vivos = new Set(act.map((x) => Number(x.id)));
+      equipo.miembros = equipo.miembros.filter((m) => vivos.has(Number(m.id)));
+    }
+    const ids = equipo.miembros.map((m) => m.id);
+    const [[{ hoy }]] = await pool.query(`SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS hoy`);
+    const abiertas = new Map();
+    if (ids.length) {
+      const [f] = await pool.query(
+        `SELECT t.asignada_a AS id, COUNT(*) AS n FROM tareas t WHERE t.asignada_a IN (?) AND t.estado IN ('pendiente','en_curso') AND t.rama_aspirante_id IS NULL GROUP BY t.asignada_a`, [ids]);
+      f.forEach((x) => abiertas.set(Number(x.id), Number(x.n)));
+    }
+    const orden = { rojo: 0, amarillo: 1, verde: 2, sin_meta: 3 };
+    const lideres = equipo.miembros.map((m) => ({
+      id: m.id, nombre: m.nombre, rol: m.rol, barrio: m.barrio, telefono: m.telefono, no_contactar: m.no_contactar,
+      semaforo: m.semaforo, sem: m.sem, sin_meta: m.sin_meta, porcentaje: m.porcentaje, abiertas: abiertas.get(Number(m.id)) || 0,
+    })).sort((a, b) => ((orden[a.semaforo] ?? 3) - (orden[b.semaforo] ?? 3)) || ((a.porcentaje ?? 0) - (b.porcentaje ?? 0)) || String(a.nombre).localeCompare(String(b.nombre), 'es'));
+    const [filas] = await pool.query(
+      `SELECT t.id, t.tipo, t.titulo, t.estado, t.asignada_a, au.nombre AS asignado, COALESCE(t.zona_texto, tz.nombre) AS zona,
+              DATE_FORMAT(t.fecha_limite, '%Y-%m-%d') AS fecha_limite, DATE_FORMAT(t.hecha_en, '%Y-%m-%d') AS hecha_el,
+              (t.fecha_limite IS NOT NULL AND t.fecha_limite < CURDATE()) AS vencida
+         FROM tareas t JOIN usuarios au ON au.id = t.asignada_a LEFT JOIN territorios tz ON tz.id = t.territorio_id
+        WHERE t.creada_por = ? AND t.estado IN ('pendiente','en_curso','hecha','verificada') AND t.rama_aspirante_id IS NULL
+        ORDER BY t.id DESC LIMIT 300`, [u.id]);
+    const porId = new Map(lideres.map((l) => [l.id, l]));
+    const tareas = filas.map((t) => {
+      const abierta = ['pendiente', 'en_curso'].includes(t.estado);
+      const l = porId.get(Number(t.asignada_a));
+      return {
+        id: t.id, tipo: t.tipo, titulo: t.titulo, estado: t.estado, zona: t.zona || null, fecha_limite: t.fecha_limite, hecha_el: t.hecha_el,
+        grupo: abierta ? (Number(t.vencida) ? 'vencidas' : 'pendientes') : 'hechas',
+        lider: { id: t.asignada_a, nombre: t.asignado, telefono: l ? l.telefono : null, no_contactar: l ? l.no_contactar : false },
+      };
+    }).sort((a, b) => (a.grupo === 'hechas' ? 1 : 0) - (b.grupo === 'hechas' ? 1 : 0) || String(a.fecha_limite || '9999').localeCompare(String(b.fecha_limite || '9999')) || b.id - a.id);
+    res.json({ hoy, lideres, tareas, leyenda: require('../lib/semaforoMetas').LEYENDA, permisos: req.permisos });
+  } catch (e) { responder(res, e); }
+});
+
+router.get('/resumen', exigir('propias'), async (req, res) => {
   try { res.json(await T.resumenMisTareas(req.session.usuario.id)); } catch (e) { responder(res, e); }
 });
 
@@ -181,7 +238,7 @@ router.get('/', exigir('ver'), async (req, res) => {
   } catch (e) { responder(res, e); }
 });
 
-router.get('/mias', exigir('ver'), async (req, res) => {
+router.get('/mias', exigir('propias'), async (req, res) => {
   try {
     await M.cerrarMetasAlcanzadas({ asignadaA: req.session.usuario.id }).catch(() => 0);     // si ya llegó a la meta, que lo vea hecho sin esperar el reloj
     const [filas] = await pool.query(
@@ -220,7 +277,7 @@ router.post('/', exigir('agregar'), express.json(), async (req, res) => {
 
 /* ------------------------------------------------------------------------------------------- LO QUE HACE EL ASIGNADO */
 
-router.post('/accion', exigir('ver'), (req, res, next) => subida.array('fotos', T.MAX_FOTOS)(req, res, (err) => {
+router.post('/accion', exigir('propias'), (req, res, next) => subida.array('fotos', T.MAX_FOTOS)(req, res, (err) => {
   if (!err) return next();
   if (err.code === 'LIMIT_UNEXPECTED_FILE' || err.code === 'LIMIT_FILE_COUNT') return res.status(400).json({ error: `Máximo ${T.MAX_FOTOS} fotos.` });
   if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'Una foto pesa demasiado.' });

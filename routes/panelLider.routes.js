@@ -45,8 +45,9 @@ router.get('/', async (req, res) => {
     // La tarjeta «mis tareas» (parche 305): solo con «Ver» en tareas. Cuenta lo que tiene ASIGNADO; sin títulos ni nombres. Va en su propio try:
     // una campaña que aplicó el parche sin la migración (sin la tabla `tareas`) no puede perder por eso el resto del panel.
     try {
-      const { permisos } = await permisosDeSesion(req);
-      if (permisos && permisos.tareas && permisos.tareas.ver && !req.sublicencia) tareas = await require('../lib/tareas').resumenMisTareas(req.session.usuario.id);
+      // Orden 182: lo que tiene ASIGNADO no depende de la matriz (basta con el complemento «Tareas» encendido): `propias`.
+      const T = require('../lib/tareas');
+      if (!req.sublicencia && (await T.permisosDe(req.session.usuario)).propias) tareas = await T.resumenMisTareas(req.session.usuario.id);
     } catch (err) {
       console.error('panel-lider (tareas):', err.code || err.message);
     }

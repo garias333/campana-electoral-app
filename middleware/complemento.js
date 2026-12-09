@@ -71,6 +71,7 @@ const PAGINAS = {
   '/app/mis-solicitudes.html': 'solicitudes',
   '/tareas.html': 'tareas',
   '/app/mis-tareas.html': 'tareas',
+  '/app/coordinador-tareas.html': 'tareas',
   '/puerta-listas.html': 'puerta_a_puerta',
   '/app/puerta-a-puerta.html': 'puerta_a_puerta',
   '/puerta-panel.html': 'puerta_panel',

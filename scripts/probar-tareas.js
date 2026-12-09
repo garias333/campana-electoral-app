@@ -133,12 +133,12 @@ const grande = (con) => {
 
   /* ====================================================================================== 1. migración */
   console.log('[1] Migración: tablas, módulo apagado, reglas apagadas, carpeta privada');
-  const tablas = (await q(`SELECT table_name t FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name LIKE 'tarea%' ORDER BY 1`)).map((f) => f.t);
+  const tablas = (await q(`SELECT table_name t FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('tarea_fotos', 'tarea_historial', 'tareas') ORDER BY 1`)).map((f) => f.t);
   ok(JSON.stringify(tablas) === JSON.stringify(['tarea_fotos', 'tarea_historial', 'tareas']), 'las tres tablas existen', tablas);
   const mod = await q(`SELECT rol, permitido FROM permisos_rol WHERE modulo = 'tareas'`);
-  ok(mod.filter((m) => Number(m.permitido) === 1).map((m) => m.rol).join() === 'admin' && mod.length >= 8, 'el módulo «tareas» está en la matriz y de fábrica solo lo ve el administrador', mod);
+  ok(mod.filter((m) => Number(m.permitido) === 1).map((m) => m.rol).sort().join() === 'admin,candidato,coordinador,lider' && mod.length >= 8, 'el módulo «tareas» está en la matriz: lo ven el administrador, el candidato y (Orden 182, una sola vez) el coordinador y el líder', mod);
   const reglas = await q(`SELECT nombre, canal, activo, desfase_min FROM recordatorio_reglas WHERE tipo = 'tarea_vence' ORDER BY desfase_min`);
-  ok(reglas.length === 2 && reglas.every((r) => r.canal === 'push' && Number(r.activo) === 0) && reglas.map((r) => r.desfase_min).join() === '-4320,0', 'dos reglas de recordatorio de fábrica (3 días antes y el día que vence), por la app y APAGADAS', reglas);
+  ok(reglas.length === 3 && reglas.every((r) => r.canal === 'push') && reglas.map((r) => r.desfase_min).join() === '-4320,-1440,0' && reglas.map((r) => Number(r.activo)).join() === '0,1,1', 'tres reglas de recordatorio por la app (Orden 182): «3 días antes» apagada; «1 día antes» y «el día que vence» ENCENDIDAS una sola vez', reglas);
   ok(carpetaPrivadaDe('/tareas/tar_1_aaaaaaaaaaaa.jpg') === 'tareas' && carpetaPrivadaDe('//Tareas/x.jpg') === 'tareas', 'uploads/tareas está en las carpetas privadas (también con rutas torcidas)');
   ok(/carpetaPrivadaDe\(req\.path\) === 'tareas'/.test(leer('app.js')), 'y app.js la cierra en /uploads');
   const { MODULOS } = require('../routes/permisos.routes');
@@ -150,7 +150,8 @@ const grande = (con) => {
   console.log('\n[2] Permisos EXIGIDOS en el servidor');
   const nueva = (o = {}) => ({ tipo: 'libre', titulo: 'Pasar por la junta', descripcion: 'Llevar la lista.', asignada_a: s1.id, ...o });
   ok((await pedir('GET', '/')).status === 401, 'sin sesión: 401');
-  ok((await pedir('GET', '/', { usuario: l1 })).status === 403 && (await pedir('GET', '/mias', { usuario: l1 })).status === 403 && (await pedir('POST', '/', { usuario: l1, json: nueva() })).status === 403, 'un líder, con el módulo apagado (de fábrica): 403');
+  await permisos('lider', 0, 0, 0);      // Orden 182: de fábrica el líder ya tiene «Ver»; aquí se prueba con la matriz en 0
+  ok((await pedir('GET', '/', { usuario: l1 })).status === 403 && (await pedir('POST', '/', { usuario: l1, json: nueva() })).status === 403 && (await pedir('GET', '/mias', { usuario: l1 })).status === 200, 'un líder, con el módulo en 0: la lista y crear dan 403, pero lo SUYO (/mias) sí se ve (Orden 182)');
   ok((await pedir('GET', '/', { usuario: admin })).status === 200, 'el administrador: 200');
   await permisos('lider', 1, 0, 0);
   ok((await pedir('GET', '/', { usuario: l1 })).status === 200, 'con «Ver», el líder ve la lista');
@@ -165,9 +166,9 @@ const grande = (con) => {
   console.log('\n[3] Quién asigna a quién');
   const crear = (u, o = {}) => pedir('POST', '/', { usuario: u, json: nueva(o) });
   ok((await crear(admin, { asignada_a: c1.id })).status === 201 && (await crear(admin, { asignada_a: l3.id })).status === 201 && (await crear(admin, { asignada_a: s3.id })).status === 201, 'ADMINISTRADOR: a un coordinador, a un líder de otra coordinación y a un sublíder');
-  ok((await crear(c1, { asignada_a: l1.id })).status === 201 && (await crear(c1, { asignada_a: s1.id })).status === 201 && (await crear(c1, { asignada_a: c1.id })).status === 201, 'COORDINADORA: a su líder, al sublíder de su líder y a sí misma');
+  ok((await crear(c1, { asignada_a: l1.id })).status === 201 && (await crear(c1, { asignada_a: s1.id })).status === 201 && (await crear(c1, { asignada_a: c1.id })).status === 403, 'COORDINADORA: a su líder y al sublíder de su líder; a sí misma ya no (Orden 182: 403)');
   const aOtra = await crear(c1, { asignada_a: l3.id });
-  ok(aOtra.status === 400 && /No puedes asignarle/.test(aOtra.datos.error) && (await crear(c1, { asignada_a: c2.id })).status === 400 && (await crear(c1, { asignada_a: admin.id })).status === 400, 'COORDINADORA: NO a un líder de otra coordinación, ni a otro coordinador, ni al administrador', aOtra.datos);
+  ok(aOtra.status === 403 && /No puedes asignarle/.test(aOtra.datos.error) && (await crear(c1, { asignada_a: c2.id })).status === 403 && (await crear(c1, { asignada_a: admin.id })).status === 403, 'COORDINADORA: NO a un líder de otra coordinación, ni a otro coordinador, ni al administrador', aOtra.datos);
   ok((await crear(l1, { asignada_a: s1.id })).status === 201 && (await crear(l1, { asignada_a: s2.id })).status === 201 && (await crear(l1, { asignada_a: l1.id })).status === 201, 'LÍDER: a sus sublíderes y a sí mismo');
   ok((await crear(l1, { asignada_a: s3.id })).status === 400 && (await crear(l1, { asignada_a: l2.id })).status === 400 && (await crear(l1, { asignada_a: c1.id })).status === 400, 'LÍDER: NO al sublíder de otro líder, ni a otro líder, ni a su coordinadora');
   const deSub = await crear(s1, { asignada_a: s2.id });
@@ -179,7 +180,7 @@ const grande = (con) => {
   const resp = async (u) => ((await pedir('GET', '/responsables', { usuario: u })).datos || {}).responsables;
   const ids = (l) => (l || []).map((x) => x.id).sort((a, b) => a - b);
   ok(JSON.stringify(ids(await resp(l1))) === JSON.stringify(orden(l1.id, s1.id, s2.id)), '«a quién» del líder: él y sus dos sublíderes', ids(await resp(l1)));
-  ok(JSON.stringify(ids(await resp(c1))) === JSON.stringify(orden(c1.id, l1.id, l2.id, s1.id, s2.id, s3.id)), '«a quién» de la coordinadora: ella, sus líderes y los sublíderes de estos (no el aspirante ni su rama: son otra campaña)', ids(await resp(c1)));
+  ok(JSON.stringify(ids(await resp(c1))) === JSON.stringify(orden(l1.id, l2.id, s1.id, s2.id, s3.id)), '«a quién» de la coordinadora: sus líderes y los sublíderes de estos (ella no, Orden 182) (no el aspirante ni su rama: son otra campaña)', ids(await resp(c1)));
   ok((await pedir('GET', '/responsables', { usuario: s1 })).datos.responsables.length === 0, '«a quién» del sublíder: nadie');
   await q('DELETE FROM tareas');
 
@@ -230,13 +231,14 @@ const grande = (con) => {
   const ok1 = await visitaEn(admin, l1);
   ok(ok1.status === 201, 'una visita en el barrio para quien tiene gente ahí: 201', ok1.datos);
   const no1 = await visitaEn(admin, l2);
-  ok(no1.status === 422 && /Lider Dos/.test(no1.datos.error) && /9002|ese barrio|El Carmen/.test(no1.datos.error) && (await nTareas()) === antes + 1, 'la misma visita, enviada a mano para quien NO corresponde: 422 y no se crea', no1.datos);
-  ok((await visitaEn(admin, l2, { tipo: 'libre' })).status === 422, 'también una tarea libre: lo que manda es el barrio');
-  ok((await visitaEn(admin, admin)).status === 201 && (await visitaEn(c1, c1)).status === 201, 'el administrador y el coordinador no se filtran (la tarea que ellos mismos se quedan)');
+  ok(no1.status === 201 && (await nTareas()) === antes + 2 && (deLaZona.otros || []).some((x) => x.nombre === 'Lider Dos'), 'Orden 182: la visita para quien no es del barrio YA NO se rechaza: Lider Dos sale en «Otros líderes» y se le puede asignar', no1.datos);
+  ok((await visitaEn(admin, l2, { tipo: 'libre' })).status === 201, 'también una tarea libre (Orden 182: sin rechazo por barrio)');
+  ok((await visitaEn(admin, admin)).status === 201 && (await visitaEn(c1, c1)).status === 403, 'el administrador se la puede quedar; el coordinador ya no (Orden 182: solo líderes y sublíderes)');
   ok((await crear(admin, { asignada_a: l2.id, territorio_id: '', zona_texto: 'Escrita a mano' })).status === 201 && (await crear(admin, { asignada_a: l2.id })).status === 201, 'sin barrio, o con la zona solo escrita a mano: a cualquiera (como siempre)');
   // el territorio de la ficha cuenta; uno más amplio, no
   await q('UPDATE estructura SET territorio_id = 9001 WHERE usuario_id = ?', [l3.id]);
-  ok((await visitaEn(admin, l3)).status === 422, 'un territorio MÁS AMPLIO en la ficha (la comuna) no hace a nadie «de» cada barrio', null);
+  const dl3 = (await pedir('GET', '/responsables?territorio_id=9002', { usuario: admin })).datos;
+  ok((dl3.responsables || []).some((x) => x.nombre === 'Lider Tres' && x.por_ficha === true) && (await visitaEn(admin, l3)).status === 201, 'Orden 182: un territorio MÁS AMPLIO en la ficha (la comuna) SÍ hace al líder «de» ese barrio (por ficha)');
   await q('UPDATE estructura SET territorio_id = 9002 WHERE usuario_id = ?', [l2.id]);
   await q('INSERT IGNORE INTO estructura_territorios (estructura_id, territorio_id, es_principal) SELECT id, 9002, 1 FROM estructura WHERE usuario_id = ?', [l2.id]);
   const porFicha = (await pedir('GET', '/responsables?territorio_id=9002', { usuario: admin })).datos.responsables.find((x) => x.nombre === 'Lider Dos');
@@ -247,11 +249,11 @@ const grande = (con) => {
   // reasignar y editar
   const id1 = ok1.datos.id;
   const aOtro = await pedir('PUT', '/' + id1, { usuario: admin, json: { asignada_a: l3.id } });
-  ok(aOtro.status === 422 && (await q('SELECT asignada_a a FROM tareas WHERE id = ?', [id1]))[0].a === l1.id, 'reasignar a quien no corresponde: 422 y no cambia', aOtro.datos);
+  ok(aOtro.status === 200 && (await q('SELECT asignada_a a FROM tareas WHERE id = ?', [id1]))[0].a === l3.id, 'Orden 182: reasignar a otro líder de su alcance: 200 (ya no hay rechazo por barrio)', aOtro.datos);
   ok((await pedir('PUT', '/' + id1, { usuario: admin, json: { asignada_a: l2.id } })).status === 200, 'reasignar a quien sí corresponde: 200');
   ok((await pedir('PUT', '/' + id1, { usuario: admin, json: { titulo: 'Otro título' } })).status === 200, 'editar solo el título no revalida nada');
   const cambiaZona = await pedir('PUT', '/' + id1, { usuario: admin, json: { territorio_id: 9003 } });
-  ok(cambiaZona.status === 422, 'cambiar la tarea a un barrio donde su responsable no corresponde: 422', cambiaZona.datos);
+  ok(cambiaZona.status === 200, 'Orden 182: cambiar la tarea de barrio: 200 (el responsable no se revalida por zona)', cambiaZona.datos);
   // una tarea vieja (de antes de la regla) con alguien que no corresponde: se ve y se edita igual
   const vieja = (await q(`INSERT INTO tareas (tipo, titulo, estado, territorio_id, zona_texto, creada_por, asignada_a, aspirante_id) VALUES ('visita', 'Vieja de otro', 'pendiente', 9002, 'El Carmen', 1, ?, 0)`, [l3.id])).insertId;
   ok((await pedir('GET', '/' + vieja, { usuario: admin })).status === 200 && (await pedir('PUT', '/' + vieja, { usuario: admin, json: { titulo: 'Vieja editada' } })).status === 200, 'una tarea vieja con alguien que no corresponde se sigue viendo y editando (no se revalida)');
@@ -267,7 +269,7 @@ const grande = (con) => {
   const mk = async (u, asignado, o = {}) => (await crear(u, { asignada_a: asignado.id, ...o })).datos.id;
   const t = {};
   t.adm_c1 = await mk(admin, c1); t.adm_l3 = await mk(admin, l3); t.adm_s3 = await mk(admin, s3);
-  t.c1_l1 = await mk(c1, l1); t.c1_s1 = await mk(c1, s1); t.c1_c1 = await mk(c1, c1);
+  t.c1_l1 = await mk(c1, l1); t.c1_s1 = await mk(c1, s1); t.c1_c1 = await mk(admin, c1);   // Orden 182: la coordinadora ya no se asigna a sí misma
   t.l1_s1 = await mk(l1, s1); t.l1_s2 = await mk(l1, s2); t.l1_l1 = await mk(l1, l1);
   t.la_sa = await mk(la, sa);
   const lista = async (u, qs = '') => idsDe(await pedir('GET', '/?limite=100' + qs, { usuario: u }));
@@ -398,10 +400,10 @@ const grande = (con) => {
   ok((await accion(c1, delC1, 'verificar')).status === 200, 'la COORDINADORA verifica lo que creó');
   const hechaAdm = await mk(admin, c1, { titulo: 'Tarea del administrador para la coordinadora' });
   await acc(c1, hechaAdm, 'termine');
-  ok((await accion(c1, hechaAdm, 'verificar')).status === 403 && (await accion(admin, hechaAdm, 'verificar')).status === 200, 'la coordinadora NO verifica lo que le asignaron a ella (403); el administrador sí');
+  ok((await accion(c1, hechaAdm, 'verificar')).status === 404 && (await accion(admin, hechaAdm, 'verificar')).status === 200, 'la coordinadora NO verifica lo que le asignaron a ella (Orden 182: ni lo que creó otro: 404); el administrador sí');
   const hechaL1 = await mk(l1, s2, { titulo: 'Tarea del líder para su sublíder' });
   await acc(s2, hechaL1, 'termine');
-  ok((await accion(l1, hechaL1, 'devolver', 'Faltó algo')).status === 200 && (await accion(c1, hechaL1, 'cancelar', 'ya no hace falta')).status === 200, 'el líder devuelve lo que creó; la coordinadora (su rama) cancela con motivo');
+  ok((await accion(l1, hechaL1, 'devolver', 'Faltó algo')).status === 200 && (await accion(c1, hechaL1, 'cancelar', 'ya no hace falta')).status === 404 && (await accion(admin, hechaL1, 'cancelar', 'ya no hace falta')).status === 200, 'el líder devuelve lo que creó; la coordinadora ya NO gestiona lo que creó otro de su rama (Orden 182: 404) y el administrador sí cancela con motivo');
   ok((await accion(l1, t.c1_s1, 'cancelar', 'No me toca')).status === 404, 'el líder NO gestiona la tarea que la coordinadora le puso a su sublíder (la ve, pero 404 al gestionar)');
   const canc0 = await accion(admin, t.adm_c1, 'cancelar');
   ok(canc0.status === 400 && /motivo/.test(canc0.datos.error), 'cancelar pide el motivo');
@@ -461,7 +463,12 @@ const grande = (con) => {
   await permisos('coordinador', 0, 0, 0);
   avisos.length = 0;
   const cSin2 = await crear(admin, { asignada_a: c2.id });
-  ok(cSin2.status === 201 && avisos.length === 0 && /no tiene acceso/.test(cSin2.datos.aviso || ''), 'a quien no puede ver el módulo NO se le avisa y al administrador se le dice', cSin2.datos);
+  ok(cSin2.status === 201 && avisos.length === 1 && !cSin2.datos.aviso, 'Orden 182: con el módulo en 0 SÍ se le avisa (lo suyo no depende de la matriz) y no hay nada que decirle al administrador', cSin2.datos);
+  await q('UPDATE complementos_campana SET activo = 0 WHERE clave = ?', ['tareas']); require('../lib/complementos').invalidar();
+  avisos.length = 0;
+  const cApag = await crear(admin, { asignada_a: c2.id }).catch(() => ({ status: 0, datos: {} }));
+  ok(cApag.status === 403 && avisos.length === 0, 'con el complemento «Tareas» APAGADO nadie crea ni recibe avisos', cApag.status);
+  await q('UPDATE complementos_campana SET activo = 1 WHERE clave = ?', ['tareas']); require('../lib/complementos').invalidar();
   await permisos('coordinador', 1, 1, 1);
   avisos.length = 0;
   const idHecha = cA.datos.id;
@@ -498,10 +505,10 @@ const grande = (con) => {
   const panelDe = (u) => pedir('GET', '', { usuario: u, prefijo: '/api/panel-lider' });
   const pl = await panelDe(l1);
   ok(pl.status === 200 && pl.datos.tareas && pl.datos.tareas.pendientes === 4 && pl.datos.tareas.vencen_hoy === 1 && pl.datos.tareas.vencidas === 1, '/api/panel-lider trae la tarjeta con «Ver» en tareas', pl.datos && pl.datos.tareas);
-  ok(!JSON.stringify(pl.datos.tareas).match(/Futura|Ya hecha|De otro|Sin fecha|titulo|nombre/i), 'solo cifras: ningún título ni nombre en la tarjeta');
+  ok(!JSON.stringify(pl.datos.tareas).match(/Ya hecha|De otro|nombre/i) && pl.datos.tareas.proximas.length === 2 && pl.datos.tareas.proximas.every((x) => ['Vencida', 'Vence hoy'].includes(x.titulo)), 'Orden 182: la tarjeta trae las cifras y las 2 más próximas (solo SUYAS y abiertas): ni la hecha ni la de otro');
   await permisos('lider', 0, 0, 0);
   const plSin = await panelDe(l1);
-  ok(plSin.status === 200 && plSin.datos.tareas === null && plSin.datos.meta !== undefined, 'sin «Ver» en tareas la tarjeta no viaja (null) y el resto del panel sigue igual');
+  ok(plSin.status === 200 && plSin.datos.tareas && plSin.datos.tareas.pendientes === 4 && plSin.datos.meta !== undefined, 'Orden 182: con el módulo en 0 la tarjeta viaja igual (lo suyo no depende de la matriz) y el resto del panel sigue igual');
   await permisos('lider', 1, 1, 1);
   const plS = await panelDe(s1);
   ok(plS.status === 200 && plS.datos.tareas && plS.datos.tareas.pendientes === 0, 'el sublíder también la tiene (con sus propias cifras)');
@@ -522,7 +529,7 @@ const grande = (con) => {
   const tn = await mk(admin, l1, { titulo: 'Sin fecha' });
   await fijar(tv); await fijar(tc); await fijar(ts); await fijar(tr, { creada: '2026-11-18 09:00:00' });
   await q("UPDATE tareas SET estado = 'cancelada' WHERE id = ?", [tc]);
-  await permisos('coordinador', 0, 0, 0);
+  await q('UPDATE usuarios SET activo = 0 WHERE id = ?', [c2.id]);      // Orden 182: el aviso ya no depende de la matriz; una cuenta INACTIVA sigue sin recibirlo
   const enviados = [];
   R.deps.enviar = async (canal, o) => { enviados.push({ canal, usuario: o.ficha.usuario_id, texto: o.texto, asunto: o.asunto, regla: o.regla.id }); return 'push:1'; };
   let r = await R.vuelta({ ahora: ahora3 });
@@ -530,7 +537,8 @@ const grande = (con) => {
   await q('UPDATE configuracion_campana SET recordatorios_activos = 1 WHERE id = 1');
   r = await R.vuelta({ ahora: ahora3 });
   ok(enviados.length === 0, 'con el general encendido pero las reglas apagadas, tampoco sale nada');
-  const [rAntes, rHoy] = await q(`SELECT id FROM recordatorio_reglas WHERE tipo = 'tarea_vence' ORDER BY desfase_min`);
+  const [rAntes, rUno, rHoy] = await q(`SELECT id FROM recordatorio_reglas WHERE tipo = 'tarea_vence' ORDER BY desfase_min`);   // 3 días, 1 día (Orden 182) y el día que vence
+  await q('UPDATE recordatorio_reglas SET activo = 0 WHERE id = ?', [rUno.id]);      // esta línea de tiempo (3 días y hoy) no la usa
   await R.activarRegla(rAntes.id, 1, { ahora: ahora3 }); await R.activarRegla(rHoy.id, 1, { ahora: ahora3 });
   ok((await q(`SELECT COUNT(*) n FROM recordatorio_reglas WHERE tipo = 'tarea_vence' AND activo = 1`))[0].n === 2, 'las plantillas de fábrica pasan el validador (también en precampaña) y las reglas se encienden');
   r = await R.vuelta({ ahora: COL('2026-11-18T02:00:00Z') });                   // 21:00 en Colombia
@@ -541,7 +549,7 @@ const grande = (con) => {
   ok(enviados.length === 1 && enviados[0].usuario === l1.id && enviados[0].regla === rAntes.id, '3 días antes (17 nov): UN aviso, al responsable de la tarea abierta', enviados.map((e) => [e.usuario, e.texto]));
   ok(/visita/.test(enviados[0].texto) && /El Carmen/.test(enviados[0].texto) && /vence en 3 días/.test(enviados[0].texto) && /^Lider/.test(enviados[0].texto), 'dice el tipo, la zona y «vence en 3 días», con el nombre de pila', enviados[0].texto);
   ok(!/Título|debe salir/.test(JSON.stringify(enviados[0])) && enviados[0].asunto === 'Tarea por vencer', 'y NUNCA el título');
-  ok(!enviados.some((e) => /Cerrada|Recién|Sin acceso|Sin fecha/.test(e.texto)) && enviados.every((e) => e.usuario !== c2.id), 'no avisa de la cancelada, la recién creada (ya lo supo al asignársela), la de quien no ve el módulo ni la que no tiene fecha');
+  ok(!enviados.some((e) => /Cerrada|Recién|Sin acceso|Sin fecha/.test(e.texto)) && enviados.every((e) => e.usuario !== c2.id), 'no avisa de la cancelada, la recién creada (ya lo supo al asignársela), la de una cuenta inactiva ni la que no tiene fecha');
   r = await R.vuelta({ ahora: new Date(ahora3.getTime() + 120000) });
   ok(enviados.length === 1, 'una segunda vuelta no repite el aviso');
   r = await R.vuelta({ ahora: ahoraHoy });
@@ -573,12 +581,14 @@ const grande = (con) => {
   const prueba = await R.enviarPrueba({ reglaId: rAntes.id, usuarioId: admin.id, ahora: ahora3 });
   ok(prueba.canal === 'push' && /vence en 3 días/.test(prueba.texto) && /visita/.test(prueba.texto), '«Enviarme una prueba» funciona con datos de muestra', prueba);
   const listadas = await R.listarReglas();
-  ok(listadas.filter((x) => x.tipo === 'tarea_vence').length === 2 && listadas.findIndex((x) => x.tipo === 'tarea_vence') > listadas.findIndex((x) => x.tipo === 'solicitud_sin_movimiento'), 'la pantalla de reglas las lista al final, con su etiqueta');
+  ok(listadas.filter((x) => x.tipo === 'tarea_vence').length === 3 && listadas.findIndex((x) => x.tipo === 'tarea_vence') > listadas.findIndex((x) => x.tipo === 'solicitud_sin_movimiento'), 'la pantalla de reglas las lista al final, con su etiqueta');
   const val = R.validarProgramacion({ tipo: 'tarea_vence', gracia_min: 60, desfase_min: 5 });
   ok(val.length === 1 && R.validarProgramacion({ tipo: 'tarea_vence', gracia_min: 60, desfase_min: -4320 }).length === 0 && R.validarProgramacion({ tipo: 'tarea_vence', gracia_min: 60, desfase_min: 0 }).length === 0, 'el validador acepta de -7 días a 0 y rechaza el futuro');
   await q('UPDATE configuracion_campana SET recordatorios_activos = 0 WHERE id = 1');
   await q("UPDATE recordatorio_reglas SET activo = 0 WHERE tipo = 'tarea_vence'");
   await permisos('coordinador', 1, 1, 1);
+
+  await q('UPDATE usuarios SET activo = 1 WHERE id = ?', [c2.id]);
 
   /* ====================================================================================== 13. textos */
   console.log('\n[13] Los textos: nada de votos, elección ni cargos');

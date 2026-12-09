@@ -334,7 +334,7 @@ async function votante(o) {
   const bandeja = async (u) => ((await pedir('GET', '/por-reasignar', { usuario: u })).datos || {}).tareas;
   const idsB = async (u) => ((await bandeja(u)) || []).map((x) => x.id).sort((a, b) => a - b);
   ok(JSON.stringify(await idsB(l1)) === JSON.stringify([tHu, tHu2]), 'BANDEJA del líder que las asignó: sus 2', await idsB(l1));
-  ok(JSON.stringify(await idsB(c1)) === JSON.stringify([tHu, tHu2]) && JSON.stringify(await idsB(admin)) === JSON.stringify([tHu, tHu2]), 'la coordinadora (su rama) y el administrador las ven igual');
+  ok((await idsB(c1)).length === 0 && JSON.stringify(await idsB(admin)) === JSON.stringify([tHu, tHu2]), 'el administrador las ve; la coordinadora NO (Orden 182: solo gestiona lo que creó ella)');
   ok((await idsB(l2)).length === 0 && (await idsB(c2)).length === 0 && (await idsB(s2)).length === 0, 'otro líder, otra coordinación y un sublíder: nada');
   const bj = (await bandeja(l1))[0];
   ok(bj.por_reasignar_motivo === 'cuenta_inactiva' && /inactiva/.test(bj.motivo_texto) && bj.asignado === 'Sublider Uno', 'cada fila dice por qué quedó ahí', bj);
@@ -352,7 +352,7 @@ async function votante(o) {
   ok(rv.nuevas === 1 && hf.huerfana_motivo === 'fuera_de_rama' && hf.asignada_a === s2.id, 'al cambiar a s2 de supervisor, la tarea que l1 le dio queda por reasignar (fuera_de_rama) sin cambiar de responsable', hf);
   ok(avisos.length === 1 && avisos[0].id === l1.id && /1 tarea /.test(avisos[0].cuerpo), 'y a l1 le llega el aviso (1 tarea)');
   ok((await idsB(l3)).length === 0, 'el nuevo líder de s2 no la ve en su bandeja (no la asignó él)');
-  ok(JSON.stringify(await idsB(c1)) === JSON.stringify([tOk]), 'la coordinadora de la rama donde la asignaron la ve', await idsB(c1));
+  ok((await idsB(c1)).length === 0, 'la coordinadora no la ve (Orden 182: solo lo que creó ella)', await idsB(c1));
   // Reasignar la saca de la bandeja.
   const re = await pedir('PUT', `/${tOk}`, { usuario: l1, json: { asignada_a: s1.id } });
   ok(re.status === 200 && (await q('SELECT asignada_a, huerfana_desde, estado FROM tareas WHERE id = ?', [tOk]))[0].huerfana_desde === null, 'reasignarla (una persona) la saca de la bandeja', re.datos);
@@ -368,7 +368,7 @@ async function votante(o) {
   await q('UPDATE usuarios SET activo = 0 WHERE id = ?', [l2.id]);
   rv = await H.revisar();
   ok((await q('SELECT huerfana_motivo FROM tareas WHERE id = ?', [tPropia]))[0].huerfana_motivo === 'cuenta_inactiva' && !avisos.some((a) => a.id === l2.id), 'una tarea que alguien se puso a sí mismo y quedó inactivo: por reasignar, sin avisarle a una cuenta inactiva');
-  ok((await idsB(c1)).includes(tPropia), 'y la coordinadora la ve en su bandeja');
+  ok(!(await idsB(c1)).includes(tPropia), 'y la coordinadora no la ve (Orden 182: solo lo que creó ella)');
   await q('UPDATE usuarios SET activo = 1 WHERE id = ?', [l2.id]);
   // Solo abiertas; las cerradas no.
   const tCer = (await crear(admin, { asignada_a: s2.id })).datos.id;

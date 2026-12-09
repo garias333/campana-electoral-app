@@ -113,3 +113,17 @@ body.inicio-coordinador .franja-cerrar { font-size: 22px; color: #8a6d00; paddin
 /* Orden 181: punto del semáforo por cortes */
 .pl-sem { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #9aa3b2; vertical-align: baseline; }
 .pl-sem.rojo { background: #d63a3a; } .pl-sem.amarillo { background: #FFC300; } .pl-sem.verde { background: #2e9e5b; }
+
+/* ORDEN 182 — «Mis tareas» destacada en el Inicio del líder: amarillo #FFC300, borde izquierdo azul #084298, título de 19 px. Sin pendientes: tarjeta pequeña gris. */
+.pl-tarjeta.pl-tareas { background: #FFC300; border-left: 6px solid #084298; color: #142a3f; }
+.pl-tareas-titulo { font-size: 19px; font-weight: 800; color: #084298; margin: 0 0 6px; }
+.pl-tareas-frase { margin: 0 0 6px; font-size: 16px; font-weight: 600; line-height: 1.35; }
+.pl-tareas-roja { color: #d63a3a; font-weight: 800; background: #fff; border-radius: 6px; padding: 0 6px; }
+.pl-tareas-lista { list-style: none; margin: 8px 0 0; padding: 0; }
+.pl-tareas-lista li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(8, 66, 152, 0.25); font-size: 15px; }
+.pl-tareas-t { font-weight: 700; overflow-wrap: anywhere; }
+.pl-tareas-f { white-space: nowrap; font-weight: 600; }
+.pl-tareas-f.vencida { color: #d63a3a; font-weight: 800; }
+.pl-tareas-boton { min-height: 52px; font-size: 17px; font-weight: 800; background: #084298; color: #fff; border-radius: 14px; display: flex; align-items: center; justify-content: center; }
+.pl-tarjeta.pl-tareas-vacia { background: #EEF0F3; box-shadow: none; padding: 10px 16px; }
+.pl-tarjeta.pl-tareas-vacia .pl-detalle { margin: 0; color: #5b6572; }

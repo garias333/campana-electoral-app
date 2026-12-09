@@ -183,7 +183,7 @@ const ROLES = ['admin', 'coordinador', 'lider', 'sublider'];
     await q("UPDATE complementos_campana SET activo = 1 WHERE clave IN ('tareas', 'finanzas')"); C.invalidar();
     {
       await escritorio();
-      const esperado = { administrador: ['Tareas', 'FINANZAS'], superadministrador: ['Tareas', 'FINANZAS'], coordinador: ['FINANZAS'], líder: [], sublíder: [] };
+      const esperado = { administrador: ['Tareas', 'FINANZAS'], superadministrador: ['Tareas', 'FINANZAS'], coordinador: ['Tareas', 'FINANZAS'], líder: ['Tareas'], sublíder: [] };  // Orden 182: con el complemento encendido, coordinador y líder ven lo suyo
       for (const [quien, lista] of Object.entries(esperado)) {
         await entrarComo(gente[quien]); await ir('/votantes.html');
         const pc = await menuPC();
@@ -195,7 +195,7 @@ const ROLES = ['admin', 'coordinador', 'lider', 'sublider'];
         await entrarComo(gente[quien]); await ir('/app/inicio.html', 3500);
         const cel = await menuCel();
         const vistas = CEL.filter((t) => cel.includes(t));
-        ok(JSON.stringify(vistas) === JSON.stringify(quien === 'administrador' ? ['Tareas'] : []), `${quien} · celular ve ${quien === 'administrador' ? '[Tareas]' : '[]'}`, vistas);
+        ok(JSON.stringify(vistas) === JSON.stringify(quien === 'administrador' ? ['Tareas'] : ['Mis tareas']), `${quien} · celular ve ${quien === 'administrador' ? '[Tareas]' : '[Mis tareas]'}`, vistas);
       }
     }
 

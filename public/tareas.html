@@ -373,16 +373,29 @@ const cacheZona = new Map();      // territorio_id -> quienes corresponden a ese
 /** «Carmen Olano — líder · 34 personas»: solo conteos. Con 0 personas, quien está ahí por el territorio de su ficha. */
 const textoDeResponsable = (u) => `${u.nombre}${u.id === usuarioActual.id ? ' (yo)' : ''} — ${ROL_TEXTO[u.rol] || u.rol}${u.personas === undefined ? '' : (u.personas > 0 ? ` · ${u.personas} ${u.personas === 1 ? 'persona' : 'personas'}` : ' · zona asignada')}`;
 /** Quienes corresponden a una zona del catálogo (la misma regla que aplica el servidor al crear y reasignar). */
-async function responsablesDeLaZona(zonaId) {
+/** Orden 182: `{ delBarrio, otros }`. Nunca se esconde un líder: «Líderes de este barrio» primero y debajo «Otros líderes» (todos los demás de su alcance). */
+async function responsablesDeLaZonaAgrupados(zonaId) {
   const k = String(zonaId);
-  if (!cacheZona.has(k)) cacheZona.set(k, (await api('/tareas/responsables?territorio_id=' + encodeURIComponent(zonaId))).responsables || []);
+  if (!cacheZona.has(k)) { const r = await api('/tareas/responsables?territorio_id=' + encodeURIComponent(zonaId)); cacheZona.set(k, { delBarrio: r.responsables || [], otros: r.otros || [] }); }
   return cacheZona.get(k);
+}
+/** Plana (los del barrio y luego los otros), para el cambio de responsable y la bandeja «Por reasignar». */
+async function responsablesDeLaZona(zonaId) { const g = await responsablesDeLaZonaAgrupados(zonaId); return [...g.delBarrio, ...g.otros]; }
+/** Las opciones del selector «Se la asigno a», en dos grupos y filtradas por el buscador de nombre. La persona ya elegida nunca se esconde. */
+function opcionesAsignables(g, q, elegido) {
+  const ok = (u) => !q || sinTildes(u.nombre).includes(q) || String(u.id) === String(elegido);
+  const op = (u) => `<option value="${esc(u.id)}"${String(u.id) === String(elegido) ? ' selected' : ''}>${esc(textoDeResponsable(u))}</option>`;
+  const a = g.delBarrio.filter(ok), b = g.otros.filter(ok);
+  return `<option value=""${elegido ? '' : ' selected'} disabled>Elija a quién se la asigna…</option>` +
+    (a.length ? `<optgroup label="Líderes de este barrio">${a.map(op).join('')}</optgroup>` : '') +
+    (b.length ? `<optgroup label="Otros líderes">${b.map(op).join('')}</optgroup>` : '');
 }
 
 /* ----- crear y asignar ----- */
 let zonasNueva = { base: null, meta: null };     // las zonas del catálogo (la de la meta de registros trae también los municipios); null = aún no se piden
 let modoZona = 'catalogo';                       // 'catalogo' | 'texto' (la campaña no tiene barrios: se escribe a mano, como siempre)
 let pidiendoQuien = 0;
+let listaAsignables = { delBarrio: [], otros: [] };   // la última lista de «Se la asigno a» con barrio elegido (Orden 182)
 function formularioNueva() {
   $('tar-nueva').innerHTML = `<div class="tar-nueva"><h3>Nueva tarea</h3>
     <div class="tar-form">
@@ -390,7 +403,7 @@ function formularioNueva() {
       <div id="n-celda-zona"><label for="n-zona">Barrio o vereda <span id="n-zona-pista" style="font-weight:400"></span></label>
         <select id="n-zona" data-sin-ordenar><option value="__" disabled selected>Cargando…</option></select>
         <input type="search" id="n-zona-buscar" class="tar-buscar-zona" placeholder="Buscar un barrio o vereda…" autocomplete="off" style="display:none;"></div>
-      <div><label for="n-asignada">Se la asigno a</label><select id="n-asignada" data-sin-ordenar disabled><option value="">Elija primero el barrio o vereda</option></select><span class="tar-sin-lideres" id="n-asig-msg" style="display:none;"></span></div>
+      <div><label for="n-asignada">Se la asigno a</label><select id="n-asignada" data-sin-ordenar disabled><option value="">Elija primero el barrio o vereda</option></select><input type="search" id="n-asig-buscar" class="tar-buscar-zona" placeholder="Buscar un líder por nombre…" autocomplete="off" style="display:none;"><span class="tar-sin-lideres" id="n-asig-msg" style="display:none;"></span></div>
       <div class="ancho"><label for="n-titulo">Título</label><input type="text" id="n-titulo" maxlength="150" placeholder="Qué hay que hacer, en pocas palabras"></div>
       <div class="ancho"><label for="n-descripcion">Detalle (opcional)</label><textarea id="n-descripcion" rows="3" maxlength="2000"></textarea></div>
       <div><label for="n-fecha">Fecha límite (opcional)</label><input type="date" id="n-fecha"></div>
@@ -438,16 +451,19 @@ function formularioNueva() {
     if (z === '') {         // sin barrio: a todos, como hoy
       sel.disabled = false; sel.innerHTML = responsables.map((u) => `<option value="${esc(u.id)}">${esc(textoDeResponsable(u))}</option>`).join(''); return;
     }
-    sel.disabled = true; sel.innerHTML = '<option value="">Buscando quién es de ese barrio…</option>';
-    let lista;
-    try { lista = await responsablesDeLaZona(z); }
+    sel.disabled = true; sel.innerHTML = '<option value="">Buscando quién es de ese barrio…</option>'; $('n-asig-buscar').style.display = 'none';
+    let g;
+    try { g = await responsablesDeLaZonaAgrupados(z); }
     catch (e) { if (yo === pidiendoQuien) { sel.innerHTML = '<option value="">No se pudo cargar</option>'; aviso.textContent = e.message || 'No se pudo cargar la lista.'; aviso.style.display = ''; } return; }
     if (yo !== pidiendoQuien) return;        // se cambió de barrio mientras llegaba la respuesta: no pisa a la nueva
-    if (!lista.length) {
-      sel.innerHTML = '<option value="">—</option>'; aviso.textContent = 'Ningún líder tiene gente en este barrio o vereda.'; aviso.style.display = ''; $('n-guardar').disabled = true; return;
+    listaAsignables = g;
+    if (!g.delBarrio.length && !g.otros.length) {
+      sel.innerHTML = '<option value="">—</option>'; aviso.textContent = 'No hay líderes activos a quienes asignarle esta tarea.'; aviso.style.display = ''; $('n-guardar').disabled = true; return;
     }
+    if (!g.delBarrio.length) { aviso.textContent = 'Ningún líder tiene gente ni territorio en este barrio o vereda: abajo están los otros líderes.'; aviso.style.display = ''; }
     sel.disabled = false;
-    sel.innerHTML = '<option value="" disabled selected>Elija a quién se la asigna…</option>' + lista.map((u) => `<option value="${esc(u.id)}">${esc(textoDeResponsable(u))}</option>`).join('');
+    $('n-asig-buscar').value = ''; $('n-asig-buscar').style.display = (g.delBarrio.length + g.otros.length) > 8 ? '' : 'none';
+    sel.innerHTML = opcionesAsignables(g, '', '');
   }
 
   async function pedirZonas(meta) {
@@ -478,6 +494,7 @@ function formularioNueva() {
   });
   $('n-celda-zona').addEventListener('change', (ev) => { if (ev.target.id === 'n-zona' && modoZona === 'catalogo') alElegirZona(); });
   $('n-zona-buscar').addEventListener('input', pintarZonas);
+  $('n-asig-buscar').addEventListener('input', () => { const sel = $('n-asignada'); sel.innerHTML = opcionesAsignables(listaAsignables, sinTildes($('n-asig-buscar').value.trim()), sel.value); });
   $('n-zona-pista').textContent = pistaDeZona();
   pedirZonas(false).then(() => { if (modoZona === 'texto') pasarAModoTexto(); else pintarZonas(); });
 
@@ -611,8 +628,8 @@ async function cargarReasignar() {
     cacheZona.clear();
     const r = await api('/tareas/por-reasignar');
     // Orden 58: las tareas con barrio solo se pueden pasar a quien es de ese barrio (el mismo filtro que «Nueva tarea»).
-    for (const z of new Set(r.tareas.filter((t) => t.territorio_id).map((t) => t.territorio_id))) { try { await responsablesDeLaZona(z); } catch (_) { cacheZona.set(String(z), []); } }
-    const paraTarea = (t) => (t.territorio_id ? (cacheZona.get(String(t.territorio_id)) || []) : responsables).filter((u) => u.id !== t.asignada_a);
+    for (const z of new Set(r.tareas.filter((t) => t.territorio_id).map((t) => t.territorio_id))) { try { await responsablesDeLaZona(z); } catch (_) { cacheZona.set(String(z), { delBarrio: [], otros: [] }); } }
+    const paraTarea = (t) => (t.territorio_id ? (((g) => (g ? [...g.delBarrio, ...g.otros] : []))(cacheZona.get(String(t.territorio_id)))) : responsables).filter((u) => u.id !== t.asignada_a);
     $('tar-reasignar').innerHTML = r.tareas.length
       ? `<thead><tr><th>N.º</th><th>Tipo</th><th>Título</th><th>Zona</th><th>Responsable actual</th><th>Por qué</th><th>Pasarla a</th></tr></thead><tbody>`
         + r.tareas.map((t) => `<tr data-id="${t.id}" style="cursor:default"><td>${esc(t.id)}</td><td>${esc(t.tipo_etiqueta)}</td><td>${esc(t.titulo)}<div class="tar-avance">${marcas(t)}</div></td><td>${esc(t.zona || '—')}</td>

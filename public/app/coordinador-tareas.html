@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0B5ED7">
+<title>Tareas de mis líderes · Estrategia</title>
+<link rel="manifest" href="/app/manifest.json">
+<link rel="apple-touch-icon" href="/app/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Estrategia">
+<link rel="stylesheet" href="/app/estilos-app.css">
+<style>
+  /* TAREAS DE MIS LÍDERES (Orden 182). Arriba, SUS líderes con el semáforo de la Orden 181 (de rojo a verde); luego «Nueva tarea» y el seguimiento de las que él
+     asignó, en tres pestañas. Mismo lenguaje que «Mis líderes» (la lista, los botones de contacto) y que «Mis tareas». */
+  .grupo-titulo { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--marca-azul); margin: 18px 0 8px; }
+  .lider-fila { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; border: 0; border-radius: 16px; box-shadow: var(--sombra); padding: 12px; margin-bottom: 8px; font-family: inherit; color: inherit; cursor: pointer; min-height: 56px; }
+  .lider-fila:active { transform: scale(0.99); }
+  .punto { flex: none; width: 16px; height: 16px; border-radius: 50%; background: #C9D1E0; }
+  .punto.rojo { background: var(--error); } .punto.amarillo { background: var(--marca-amarillo); } .punto.verde { background: var(--ok); }
+  .lider-fila .datos { flex: 1; min-width: 0; }
+  .lider-fila .nombre { display: block; font-size: 15px; font-weight: 700; color: var(--texto); overflow-wrap: anywhere; }
+  .lider-fila .sub { display: block; font-size: 13px; color: var(--texto-2); margin-top: 2px; }
+  .lider-fila .abiertas { flex: none; font-size: 12.5px; font-weight: 700; color: var(--navy); background: var(--campo); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+  .lider-fila .abiertas.hay { background: var(--aviso-fondo); color: var(--aviso); }
+  .leyenda-sem { font-size: 12px; color: var(--texto-2); margin: 6px 2px 0; }
+  .btn-nueva { margin: 14px 0 4px; min-height: 52px; font-size: 17px; }
+  .caja-tar { background: #fff; border-radius: var(--radio); box-shadow: var(--sombra); padding: 14px; margin-bottom: 12px; }
+  .caja-tar .nombre { font-weight: 700; color: var(--navy); overflow-wrap: anywhere; }
+  .caja-tar .meta { font-size: 0.82rem; color: var(--muted); margin-top: 4px; }
+  .etiqueta { display: inline-block; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--campo); color: var(--texto-2); white-space: nowrap; }
+  .etiqueta.roja { background: var(--error-fondo); color: var(--error); } .etiqueta.ambar { background: var(--aviso-fondo); color: var(--aviso); } .etiqueta.verde { background: var(--ok-fondo); color: var(--ok); }
+  .contacto { display: flex; gap: 8px; margin-top: 10px; }
+  .contacto .btn-app { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 8px 6px; font-size: 14px; text-align: center; display: flex; align-items: center; justify-content: center; }
+  .btn-llamar { background: var(--navy); color: #fff; text-decoration: none; }
+  .btn-whatsapp { background: #1e7a3d; color: #fff; text-decoration: none; }
+  .btn-sms { background: #fff; color: var(--marca-azul-osc); border: 1.5px solid var(--marca-azul-osc); text-decoration: none; }
+  .btn-app.deshabilitado { background: #E9ECF1; color: #7b8499; border: 0; box-shadow: none; cursor: not-allowed; pointer-events: none; }
+  .nota-contacto { font-size: 0.8rem; color: var(--muted); margin: 6px 0 0; }
+  .vacio-app { text-align: center; color: var(--texto-2); padding: 24px 16px; font-size: 14px; }
+  .sin-senal { background: #FFF3CD; color: var(--aviso); border: 1px solid var(--marca-amarillo); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 0.82rem; font-weight: 600; }
+  .pestanas { display: flex; gap: 6px; margin: 4px 0 12px; }
+  .pestanas button { flex: 1 1 0; min-height: 44px; border: 0; border-radius: 12px; background: #fff; box-shadow: var(--sombra); font: inherit; font-size: 14px; font-weight: 700; color: var(--texto-2); }
+  .pestanas button.activa { background: var(--marca-azul); color: #fff; }
+  /* El formulario sube desde abajo, con Guardar / Cancelar fijos. Todos los campos de 16 px: el celular no hace zoom al tocarlos. */
+  #form-overlay { display: none; position: fixed; inset: 0; z-index: 900; background: rgba(20,42,63,0.45); align-items: flex-end; }
+  #form-overlay.abierto { display: flex; }
+  .hoja { background: var(--cream); width: 100%; border-radius: 18px 18px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom, 0px)); max-height: 92vh; max-height: 92dvh; overflow-y: auto; box-sizing: border-box; }
+  .hoja h2 { margin: 0 0 12px; font-size: 1.2rem; color: var(--marca-azul); }
+  .hoja .campo-app input, .hoja .campo-app select, .hoja .campo-app textarea { font-size: 16px; }
+  .sugerencia { background: var(--aviso-fondo); border: 1px solid var(--marca-amarillo); border-radius: 14px; padding: 10px 12px; margin: 0 0 14px; font-size: 14px; line-height: 1.4; }
+  .sugerencia button { margin-top: 8px; }
+  .error-form { background: var(--error-fondo); color: var(--error); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
+  .hoja .acciones { display: flex; gap: 8px; margin-top: 6px; }
+  .hoja .acciones .btn-app { flex: 1 1 0; min-width: 0; }
+</style>
+</head>
+<body>
+
+<div class="app-barra" id="app-barra"></div>
+
+<main class="app-cuerpo">
+  <div id="aviso" class="aviso-app"></div>
+  <div id="sin-senal" class="sin-senal" style="display:none;"></div>
+  <div id="cargando" class="vacio-app">Cargando su equipo…</div>
+
+  <div id="contenido" style="display:none;">
+    <p class="grupo-titulo" style="margin-top:4px;">Mis líderes, de rojo a verde</p>
+    <div id="lista-lideres"></div>
+    <p class="leyenda-sem" id="leyenda-sem"></p>
+
+    <button type="button" class="btn-app btn-app-primario btn-nueva" id="btn-nueva" style="width:100%;">Nueva tarea</button>
+
+    <p class="grupo-titulo">Seguimiento de lo que asigné</p>
+    <div class="pestanas" role="tablist" id="pestanas">
+      <button type="button" role="tab" data-grupo="pendientes" class="activa">Pendientes</button>
+      <button type="button" role="tab" data-grupo="vencidas">Vencidas</button>
+      <button type="button" role="tab" data-grupo="hechas">Hechas</button>
+    </div>
+    <div id="lista-tareas"></div>
+  </div>
+</main>
+
+<div id="form-overlay">
+  <div class="hoja" role="dialog" aria-modal="true" aria-labelledby="form-titulo">
+    <h2 id="form-titulo">Nueva tarea</h2>
+    <div id="form-error" class="error-form" style="display:none;"></div>
+    <div class="campo-app"><label for="f-lider">Líder</label><select id="f-lider" data-sin-ordenar></select></div>
+    <div id="f-sugerencia" class="sugerencia" style="display:none;"></div>
+    <div class="campo-app"><label for="f-tipo">Tipo</label>
+      <select id="f-tipo" data-sin-ordenar>
+        <option value="libre">Tarea libre</option>
+        <option value="visita">Visita a un barrio o vereda</option>
+        <option value="entrega">Entrega de material</option>
+      </select></div>
+    <div class="campo-app" id="celda-barrio"><label for="f-barrio">Barrio <span class="opc" id="f-barrio-pista">(opcional)</span></label>
+      <select id="f-barrio" data-sin-ordenar></select></div>
+    <div class="campo-app"><label for="f-titulo">Qué hacer</label><input type="text" id="f-titulo" maxlength="150" autocomplete="off" placeholder="Por ejemplo: Registrar 20 votantes"></div>
+    <div class="campo-app"><label for="f-fecha">Fecha límite <span class="opc">(opcional)</span></label><input type="date" id="f-fecha"></div>
+    <div class="acciones">
+      <button type="button" class="btn-app btn-app-secundario" id="f-cancelar">Cancelar</button>
+      <button type="button" class="btn-app btn-app-primario" id="f-guardar">Asignar tarea</button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/api-core.js"></script>
+<script src="/js/form-utils.js"></script>
+<script src="/js/offline-utils.js"></script>
+<script src="/js/cuentas-dispositivo.js"></script>
+<script src="/js/cerrar-sesion.js"></script>
+<script src="/js/es-celular.js"></script>
+<script src="/js/segmentos-sms.js"></script>
+<script src="/js/semaforo-metas.js"></script>
+<script src="/app/app-comun.js"></script>
+<script>
+const STORE = 'panel_lider_cache';          // la misma copia sin señal del panel del líder (se borra al cerrar sesión o cambiar de cuenta)
+const CLAVE_COPIA = 'coordinador_tareas';
+const $ = (id) => document.getElementById(id);
+const esc = (t) => escaparAppHtml(t);
+const numero = (n) => Number(n || 0).toLocaleString('es-CO');
+const primerNombre = (n) => String(n || '').trim().split(/\s+/)[0] || '';
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const diaCorto = (iso) => { if (!iso) return 'sin fecha límite'; const [, m, d] = iso.split('-').map(Number); return `${d} ${MESES[m - 1]}`; };
+const ROTULO_ROL = { lider: 'Líder', sublider: 'Sublíder' };
+const VACIO = { pendientes: 'No tiene tareas pendientes asignadas por usted.', vencidas: 'No tiene tareas vencidas.', hechas: 'Todavía no hay tareas hechas.' };
+
+let datos = null;
+let sinSenal = false;
+let grupo = 'pendientes';
+let zonas = null;              // null = aún no se piden; { hay, zonas }
+
+function aviso(texto) { const el = $('aviso'); el.textContent = texto || ''; el.style.display = texto ? 'block' : 'none'; }
+
+/* ---------- los líderes ---------- */
+function filaLider(l) {
+  const sem = (!l.sin_meta && l.sem && window.SemaforoMetas) ? SemaforoMetas.textoVerificados(l.sem) : 'Sin meta asignada';
+  const n = l.abiertas;
+  return `<button type="button" class="lider-fila" data-lider="${l.id}">
+    <span class="punto ${esc(l.semaforo || 'sin_meta')}" aria-hidden="true"></span>
+    <span class="datos"><span class="nombre">${esc(l.nombre)}</span><span class="sub">${ROTULO_ROL[l.rol] || ''} · ${esc(sem)}</span></span>
+    <span class="abiertas${n ? ' hay' : ''}">${n} ${n === 1 ? 'abierta' : 'abiertas'}</span></button>`;
+}
+function pintarLideres() {
+  const l = datos.lideres;
+  $('lista-lideres').innerHTML = l.length ? l.map(filaLider).join('') : '<p class="vacio-app">Todavía no tiene líderes a su cargo.</p>';
+  $('leyenda-sem').textContent = datos.leyenda || '';
+  $('btn-nueva').disabled = !l.length;
+}
+
+/* ---------- el seguimiento ---------- */
+function contacto(lider) {
+  if (!lider || !lider.telefono) return `<div class="contacto"><span class="btn-app deshabilitado">Llamar</span><span class="btn-app deshabilitado">WhatsApp</span><span class="btn-app deshabilitado">SMS</span></div><p class="nota-contacto">Sin celular registrado.</p>`;
+  const inter = '57' + lider.telefono;
+  const texto = `Hola ${primerNombre(lider.nombre)}, ¿cómo vas con la tarea que te asigné?`;
+  const esIphone = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const sms = (typeof window.transliterarSms === 'function') ? window.transliterarSms(texto) : texto;
+  const llamar = `<a class="btn-app btn-llamar" href="tel:+${inter}">Llamar</a>`;
+  // La baja (no_contactar): sin mensajes, solo la llamada (igual que en «Mis líderes»).
+  if (lider.no_contactar) return `<div class="contacto">${llamar}<span class="btn-app deshabilitado">WhatsApp</span><span class="btn-app deshabilitado">SMS</span></div><p class="nota-contacto">Pidió no recibir mensajes: solo se puede llamar.</p>`;
+  return `<div class="contacto">${llamar}<a class="btn-app btn-whatsapp" href="https://wa.me/${inter}?text=${encodeURIComponent(texto)}" target="_blank" rel="noopener">WhatsApp</a>` +
+    `<a class="btn-app btn-sms" href="sms:+${inter}${esIphone ? '&' : '?'}body=${encodeURIComponent(sms)}">SMS</a></div>`;
+}
+function etiquetaDe(t) {
+  if (t.grupo === 'vencidas') return '<span class="etiqueta roja">Vencida</span>';
+  if (t.estado === 'verificada') return '<span class="etiqueta verde">Verificada</span>';
+  if (t.estado === 'hecha') return '<span class="etiqueta ambar">Hecha: por verificar</span>';
+  return `<span class="etiqueta">${t.estado === 'en_curso' ? 'En curso' : 'Pendiente'}</span>`;
+}
+function pintarTareas() {
+  const cuenta = { pendientes: 0, vencidas: 0, hechas: 0 };
+  datos.tareas.forEach((t) => { cuenta[t.grupo]++; });
+  document.querySelectorAll('#pestanas button').forEach((b) => {
+    const g = b.dataset.grupo;
+    b.classList.toggle('activa', g === grupo);
+    b.textContent = `${{ pendientes: 'Pendientes', vencidas: 'Vencidas', hechas: 'Hechas' }[g]} (${cuenta[g]})`;
+    b.setAttribute('aria-selected', g === grupo ? 'true' : 'false');
+  });
+  const lista = datos.tareas.filter((t) => t.grupo === grupo);
+  $('lista-tareas').innerHTML = lista.length ? lista.map((t) => `<div class="caja-tar" data-tarea="${t.id}">
+      <div class="nombre">${esc(t.titulo)}</div>
+      <div class="meta">${esc(t.lider.nombre)}${t.zona ? ' · ' + esc(t.zona) : ''}</div>
+      <div class="meta">${t.grupo === 'hechas' ? 'Hecha el ' + esc(diaCorto(t.hecha_el)) : 'Fecha límite: ' + esc(diaCorto(t.fecha_limite))} ${etiquetaDe(t)}</div>
+      ${t.grupo === 'hechas' ? '' : contacto(t.lider)}</div>`).join('') : `<p class="vacio-app">${VACIO[grupo]}</p>`;
+}
+function pintarTodo() {
+  $('cargando').style.display = 'none';
+  $('contenido').style.display = 'block';
+  pintarLideres();
+  pintarTareas();
+  const b = $('sin-senal');
+  if (sinSenal) { b.textContent = `Sin señal: se muestra lo último guardado (${new Date(datos.guardadoEn).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}). Para asignar una tarea necesita señal.`; b.style.display = 'block'; }
+  else b.style.display = 'none';
+}
+
+/* ---------- el formulario ---------- */
+function abrirFormulario(liderId) {
+  if (sinSenal) { aviso('Para asignar una tarea necesita señal.'); return; }
+  $('f-lider').innerHTML = datos.lideres.map((l) => `<option value="${l.id}">${esc(l.nombre)} — ${ROTULO_ROL[l.rol] || ''}</option>`).join('');
+  if (liderId) $('f-lider').value = String(liderId);
+  $('f-tipo').value = 'libre'; $('f-titulo').value = ''; $('f-fecha').value = '';
+  $('form-error').style.display = 'none';
+  $('form-overlay').classList.add('abierto');
+  alCambiarLider(); alCambiarTipo();
+  pedirZonas();
+}
+function cerrarFormulario() { $('form-overlay').classList.remove('abierto'); }
+function alCambiarLider() {
+  const l = datos.lideres.find((x) => String(x.id) === $('f-lider').value);
+  const s = $('f-sugerencia');
+  if (l && l.semaforo === 'rojo') {
+    s.innerHTML = 'Este líder está en rojo: puede asignarle registrar votantes.<br><button type="button" class="btn-app btn-app-secundario" id="f-usar-sug">Usar esta sugerencia</button>';
+    s.style.display = 'block';
+  } else s.style.display = 'none';
+}
+function alCambiarTipo() {
+  const visita = $('f-tipo').value === 'visita';
+  $('f-barrio-pista').textContent = visita ? '(obligatorio en una visita)' : '(opcional)';
+  pintarBarrios();
+}
+async function pedirZonas() {
+  if (zonas !== null) return;
+  zonas = { hay: false, zonas: [], pidiendo: true };
+  try { const r = await api('/tareas/zonas?lista=1'); zonas = { hay: !!r.hay, zonas: r.zonas || [] }; } catch (_) { zonas = { hay: false, zonas: [] }; }
+  pintarBarrios();
+}
+function pintarBarrios() {
+  const cel = $('celda-barrio'), visita = $('f-tipo').value === 'visita';
+  if (zonas && !zonas.pidiendo && !zonas.hay) {       // sin catálogo de barrios: se escribe a mano, como en el escritorio
+    if ($('f-barrio').tagName !== 'INPUT') cel.innerHTML = `<label for="f-barrio">Barrio <span class="opc" id="f-barrio-pista">${visita ? '(obligatorio en una visita)' : '(opcional)'}</span></label><input type="text" id="f-barrio" maxlength="120" autocomplete="off" placeholder="Barrio o vereda">`;
+    return;
+  }
+  const sel = $('f-barrio'); if (sel.tagName !== 'SELECT') return;
+  const actual = sel.value, todas = (zonas && zonas.zonas) || [];
+  const cuenta = {}; todas.forEach((z) => { const k = z.tipo + '|' + z.nombre.toLowerCase(); cuenta[k] = (cuenta[k] || 0) + 1; });
+  sel.innerHTML = (visita ? '<option value="" disabled selected>Elija el barrio…</option>' : '<option value="">Sin barrio</option>') +
+    todas.map((z) => `<option value="${esc(z.id)}">${esc(cuenta[z.tipo + '|' + z.nombre.toLowerCase()] > 1 && z.padre ? `${z.nombre} · ${z.padre}` : z.nombre)}</option>`).join('');
+  if (actual) sel.value = actual;
+}
+async function guardar() {
+  const err = (t) => { const e = $('form-error'); e.textContent = t; e.style.display = 'block'; };
+  const lider = Number($('f-lider').value), tipo = $('f-tipo').value, titulo = $('f-titulo').value.trim();
+  const b = $('f-barrio'), esTexto = b.tagName === 'INPUT';
+  if (!lider) return err('Elija el líder.');
+  if (titulo.length < 3) return err('Escriba qué hay que hacer (mínimo 3 letras).');
+  if (tipo === 'visita' && !b.value) return err('Una visita necesita el barrio.');
+  const cuerpo = { tipo, titulo, asignada_a: lider, fecha_limite: $('f-fecha').value || null, territorio_id: esTexto ? '' : (b.value === '' ? '' : Number(b.value)), zona_texto: esTexto ? b.value.trim() : '' };
+  const boton = $('f-guardar'); boton.disabled = true; boton.textContent = 'Asignando…';
+  try {
+    await api('/tareas', { method: 'POST', body: cuerpo });
+    cerrarFormulario();
+    aviso('Tarea asignada.'); setTimeout(() => aviso(''), 3500);
+    grupo = 'pendientes';
+    await cargar();
+  } catch (e) {
+    err(e && e.esErrorDeRed ? 'Sin señal: no se pudo asignar. Intente de nuevo cuando tenga conexión.' : ((e && e.message) || 'No se pudo asignar la tarea.'));
+  } finally { boton.disabled = false; boton.textContent = 'Asignar tarea'; }
+}
+
+/* ---------- carga ---------- */
+async function cargar() {
+  try {
+    datos = await api('/tareas/coordinador');
+    datos.guardadoEn = Date.now(); sinSenal = false;
+    try { await guardarCopiaOffline(STORE, CLAVE_COPIA, datos); } catch (_) { /* sin copia */ }
+  } catch (err) {
+    if (err && err.esErrorDeRed) {
+      let copia = null;
+      try { copia = await leerCopiaOffline(STORE, CLAVE_COPIA); } catch (_) { copia = null; }
+      if (copia) { datos = copia.datos; datos.guardadoEn = copia.guardadoEn; sinSenal = true; }
+    }
+    if (!datos) {
+      $('cargando').style.display = 'none';
+      aviso(err && err.esErrorDeRed ? 'Sin conexión y sin una copia guardada. Intente de nuevo cuando tenga señal.' : ((err && err.message) || 'No se pudo cargar.'));
+      return;
+    }
+  }
+  pintarTodo();
+}
+
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest ? ev.target.closest('[data-lider],[data-grupo],#btn-nueva,#f-cancelar,#f-guardar,#f-usar-sug') : null;
+  if (!t) return;
+  if (t.id === 'btn-nueva') abrirFormulario(null);
+  else if (t.dataset.lider) abrirFormulario(t.dataset.lider);
+  else if (t.dataset.grupo) { grupo = t.dataset.grupo; pintarTareas(); }
+  else if (t.id === 'f-cancelar') cerrarFormulario();
+  else if (t.id === 'f-guardar') guardar();
+  else if (t.id === 'f-usar-sug') { $('f-tipo').value = 'libre'; $('f-titulo').value = 'Registrar votantes'; alCambiarTipo(); $('f-titulo').focus(); }
+});
+document.addEventListener('change', (ev) => { if (ev.target.id === 'f-lider') alCambiarLider(); else if (ev.target.id === 'f-tipo') alCambiarTipo(); });
+
+(async () => {
+  const usuario = await requerirSesionApp();
+  if (!usuario) return;
+  pintarBarraApp('Tareas de mis líderes', 'Asignar y seguir', '/app/inicio.html');
+  // El servidor es quien lo exige (rol coordinador y «Ver» en Tareas); esto solo evita dejarle a otro rol una pantalla que responderá 403.
+  if (usuario.rol !== 'coordinador') { $('cargando').style.display = 'none'; aviso('Esta pantalla es para coordinadores.'); return; }
+  await cargar();
+  window.addEventListener('online', async () => { if (sinSenal) await cargar(); });
+})();
+</script>
+</body>
+</html>

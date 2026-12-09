@@ -251,8 +251,8 @@ async function tarea(o) {
     // El panel se arma con una llamada a la API: se espera hasta 12 s a que aparezca (con la máquina ocupada tarda más).
     for (let i = 0; i < 24 && !(await texto('#pl-tareas')); i++) await espera(500);
     const tarjeta = await texto('#pl-tareas');
-    ok(tarjeta && /Mis tareas/.test(tarjeta) && /2\s*pendientes/i.test(tarjeta) && /1\s*vencidas/i.test(tarjeta), 'el panel muestra cuántas tiene pendientes y vencidas', tarjeta);
-    ok(!/Llevar la lista|Confirmar la reuni|Visitar el barrio/.test(tarjeta || ''), 'solo cifras: ningún título');
+    ok(tarjeta && /Mis tareas/.test(tarjeta) && /2\s*tareas pendientes/i.test(tarjeta) && /1\s*vencida/i.test(tarjeta), 'el panel muestra cuántas tiene pendientes y vencidas', tarjeta);
+    ok(/Llevar la lista|Confirmar la reuni|Visitar el barrio/.test(tarjeta || ''), 'Orden 182: la tarjeta trae el título de las tareas más próximas');
     ok(!!(await p.ev(`[...document.querySelectorAll('a')].some((a) => /mis-tareas\\.html/.test(a.getAttribute('href') || ''))`)), 'y hay una entrada «Mis tareas» en el menú / un enlace a la pantalla');
 
     /* =============================================================================================== 9. el escritorio */

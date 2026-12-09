@@ -107,7 +107,8 @@ const MENU_LIDER = [
   { href: '/app/solicitud-nueva.html', icono: '📣', titulo: 'Registrar una solicitud', subtitulo: 'Una necesidad del barrio o la vereda, también sin señal', modulo: 'solicitudes', complemento: 'solicitudes' },
   { href: '/app/mis-solicitudes.html', icono: '📋', titulo: 'Mis solicitudes', subtitulo: 'Las que registraste y las que te asignaron', modulo: 'solicitudes', complemento: 'solicitudes' },
   // Tareas (parche 305): lo que te asignaron para hacer en una zona. Apagado de fábrica: solo con «Ver» en el módulo `tareas`.
-  { href: '/app/mis-tareas.html', icono: '✅', titulo: 'Mis tareas', subtitulo: 'Lo que tienes por hacer, también sin señal', modulo: 'tareas', complemento: 'tareas' },
+  // ORDEN 182: sin `modulo` — lo que le asignaron se ve aunque el módulo esté en 0 para su rol (solo manda el complemento «Tareas»). Sube al primer grupo y lleva el globo rojo de pendientes + vencidas.
+  { href: '/app/mis-tareas.html', icono: '✅', titulo: 'Mis tareas', subtitulo: 'Lo que tienes por hacer, también sin señal', complemento: 'tareas', globoMisTareas: true },
   // Eventos (parche 313): tus eventos y marcar quién asistió, también sin señal. Se ve con «Ver» en cualquiera de los módulos de eventos (`eventos`, `agenda` o `asistentes_reuniones`).
   { href: '/app/eventos.html', icono: '📅', titulo: 'Eventos', subtitulo: 'Tus eventos y la asistencia, también sin señal', modulos: ['eventos', 'agenda', 'asistentes_reuniones'] },
   // Puerta a puerta (parche 309): tu lista de visitas, ordenada por cercanía y también sin señal. Apagado de fábrica: solo con «Ver» en el módulo `puerta_visitas`.
@@ -151,6 +152,8 @@ const HREF_AGREGAR_LIDER = '/territorial.html?app=1&volver=/app/mis-lideres.html
 const MENU_COORDINADOR = [
   { href: HREF_AGREGAR_LIDER, icono: '➕', titulo: 'Agregar líder', subtitulo: 'Sumar un líder nuevo a tu equipo' },
   { href: '/app/mis-lideres.html', icono: '📊', titulo: 'Mis líderes', subtitulo: 'Su avance, y llamarlos o escribirles' },
+  // ORDEN 182: asignar y seguir tareas a sus líderes desde el celular. Con «Ver» en `tareas` y el complemento «Tareas» encendido.
+  { href: '/app/coordinador-tareas.html', icono: '📝', titulo: 'Tareas de mis líderes', subtitulo: 'Asignarles tareas y seguirlas', modulo: 'tareas', complemento: 'tareas' },
   { href: '/app/alertas-dia-d.html', icono: '🚨', titulo: 'Alertas Día D', subtitulo: 'Mesas sin testigo, llegadas, E-14 y baja votación', modulo: 'alertas_dia_d', complemento: 'alertas_dia_d' },
   { href: '/app/ranking-dia-d.html', icono: '🏁', titulo: 'Ranking Día D', subtitulo: 'Cómo va cada líder el día de la elección', modulo: 'rescate_votos' },
   { href: '/dia-d.html#transporte', icono: '🚐', titulo: 'Transporte Día D', subtitulo: 'Vehículos, conductores y recogidas', modulo: 'transporte_dia_d', complemento: 'transporte_dia_d' },
@@ -255,7 +258,8 @@ const ORDEN_MENU_APP = {
   '/app/puerta-a-puerta.html': [2, 1], '/puerta-listas.html': [2, 1],
   '/app/solicitud-nueva.html': [2, 2],
   '/app/mis-solicitudes.html': [2, 3],
-  '/app/mis-tareas.html': [2, 4],
+  '/app/mis-tareas.html': [0, 0.2],     // ORDEN 182: primer grupo, arriba de Registrar una solicitud / Mis solicitudes
+  '/app/coordinador-tareas.html': [0, 0.1],
   '/tareas.html': [2, 5],
   '/solicitudes.html': [2, 6],
   '/app/eventos.html': [3, 1],
@@ -314,6 +318,7 @@ function tarjetaMenuApp(it) {
       <div class="texto"><strong>${it.titulo}</strong><span>${it.subtitulo}</span></div>
       ${it.insigniaAvisos ? '<span id="insignia-avisos" class="insignia-menu" hidden></span>' : ''}
       ${it.globoTareas ? '<span id="globo-tareas" class="globo-tareas" hidden></span>' : ''}
+      ${it.globoMisTareas ? '<span id="globo-mis-tareas" class="globo-tareas" hidden></span>' : ''}
       <div class="flecha" aria-hidden="true">›</div>
     </a>`;
 }
@@ -335,6 +340,7 @@ function pintarMenu(rol, modulosPermitidos, esAspirante, complementos) {
     .join('');
   pintarInsigniaAvisos();
   if (window.__tareasDireccion === true) pintarGloboTareas();
+  pintarGloboMisTareas();
 }
 
 /* ORDEN 120: el globo rojo de «Tareas de dirección» con las vencidas. Sin señal o con error no hay globo: la tarjeta se ve igual. */
@@ -345,6 +351,18 @@ async function pintarGloboTareas() {
     const r = await api('/tareas-direccion/resumen');
     const v = Number(r && r.vencidas) || 0;
     if (v > 0) { el.textContent = v > 99 ? '99+' : String(v); el.setAttribute('aria-label', v + ' vencidas'); el.hidden = false; }
+  } catch (_) { /* sin señal: sin globo */ }
+}
+
+/* ORDEN 182: el globo rojo de «Mis tareas» con pendientes + vencidas (las que tiene asignadas). Sin señal o con error no hay globo: la tarjeta se ve igual. */
+async function pintarGloboMisTareas() {
+  const el = document.getElementById('globo-mis-tareas');
+  if (!el) return;
+  try {
+    const r = await api('/tareas/resumen');
+    // `pendientes` ya incluye las vencidas y las devueltas (todo lo abierto): sumarlas aparte las contaría dos veces.
+    const n = Number(r && r.pendientes) || 0;
+    if (n > 0) { el.textContent = n > 99 ? '99+' : String(n); el.setAttribute('aria-label', n + ' tareas por atender'); el.hidden = false; }
   } catch (_) { /* sin señal: sin globo */ }
 }
 

@@ -173,7 +173,7 @@ async function encender(...claves) { for (const c of claves) await C.guardar(c, 
       ok(s.status === 200, `${clave} encendido · el superadministrador entra (200)`, s.status);
     }
     const cT = await pedir('GET', RUTAS.tareas[1], { quien: coord });
-    ok(cT.status === 403 && !cerrada(cT), 'tareas encendido · el coordinador sigue SIN acceso: la matriz de fábrica solo abre el administrador (403 de permisos, no del complemento)', { status: cT.status, json: cT.json });
+    ok(cT.status === 200 && !cerrada(cT), 'tareas encendido · el coordinador lee lo SUYO (Orden 182: «propias» depende del complemento, no de la matriz)', { status: cT.status, json: cT.json });
     const cF = await pedir('GET', RUTAS.finanzas[1], { quien: coord });
     ok(cF.status === 200, 'finanzas encendido · el coordinador entra (su rol ya lo dejaba)', cF.status);
     const lF = await pedir('GET', RUTAS.finanzas[1], { quien: lider });

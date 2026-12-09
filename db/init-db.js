@@ -3602,6 +3602,7 @@ async function main() {
      administrador editó no se pisa (se busca por nombre). */
   for (const [nombre, plantilla, asunto, desfase] of [
     ['Tarea · 3 días antes · aviso en la app', '{nombre}, tu tarea ({tipo}) en {zona} vence en 3 días.', 'Tarea por vencer', -4320],
+    ['Tarea · 1 día antes · aviso en la app', '{nombre}, tu tarea ({tipo}) en {zona} vence mañana.', 'Tarea por vencer', -1440],   // Orden 182
     ['Tarea · el día que vence · aviso en la app', '{nombre}, tu tarea ({tipo}) en {zona} vence hoy.', 'Tarea que vence hoy', 0],
   ]) {
     await connection.query(
@@ -3809,6 +3810,43 @@ async function main() {
     const [c] = await connection.query(
       `UPDATE permisos_rol SET permitido = 1, agregar = 1, editar = 0, importar_exportar = 0 WHERE rol = 'coordinador' AND modulo = 'territorial'`);
     console.log(`Coordinador: Estructura territorial con «Ver» y «Agregar», sin «Editar» ni «Importar/Exportar» (${c.affectedRows} fila(s)); una sola vez.`);
+  }
+
+  /* ORDEN 182 — TAREAS DE CAMPO PARA EL COORDINADOR Y EL LÍDER. UNA SOLA VEZ, con su marca (`configuracion_campana.tareas_orden182_sembrado`:
+     `agregarColumnaSiFalta` devuelve true solo en la corrida que la crea, así que lo que el administrador cambie después NO se pisa).
+       · Permisos del módulo `tareas`: coordinador Ver 1 · Agregar 1 · Editar 1 (el servidor limita «Editar» a lo que él creó) · Eliminar no existe (0);
+         líder Ver 1 (Agregar 0, Editar 0). El complemento «Tareas» sigue siendo el interruptor general por campaña: apagado, nada de esto se ve.
+       · Recordatorios del tipo `tarea_vence` ENCENDIDOS: «1 día antes» y «el día que vence», a las 8:00 a. m. de Colombia; la de «3 días antes»
+         queda apagada (con el aviso al asignar son 3 en total). El interruptor general `recordatorios_activos` se enciende SOLO si ninguna otra regla estaba activa:
+         si lo hubiera, encenderlo pondría a enviar reglas que el administrador dejó esperando. Se escribe en el log cómo estaba cada cosa antes. */
+  const tareas182RecienSembrado = await agregarColumnaSiFalta(
+    connection, 'configuracion_campana',
+    "tareas_orden182_sembrado TINYINT(1) NOT NULL DEFAULT 1 COMMENT 'Marca (orden 182): ya se abrió Tareas al coordinador y al líder y se encendieron los avisos de tarea por vencer. No es una opción.'",
+    'tareas_orden182_sembrado'
+  );
+  if (tareas182RecienSembrado) {
+    const [antes] = await connection.query(`SELECT rol, permitido, agregar, editar FROM permisos_rol WHERE modulo = 'tareas' AND rol IN ('coordinador','lider')`);
+    for (const [rol, ver, agregar, editar] of [['coordinador', 1, 1, 1], ['lider', 1, 0, 0]]) {
+      await connection.query(
+        `INSERT INTO permisos_rol (rol, modulo, permitido, editar, agregar, importar_exportar) VALUES (?, 'tareas', ?, ?, ?, 0)
+         ON DUPLICATE KEY UPDATE permitido = VALUES(permitido), editar = VALUES(editar), agregar = VALUES(agregar)`, [rol, ver, editar, agregar]);
+    }
+    console.log('Tareas (orden 182): permisos ANTES ' + JSON.stringify(antes) + '; ahora coordinador Ver 1/Agregar 1/Editar 1 y líder Ver 1.');
+    const [reglasAntes] = await connection.query(`SELECT nombre, activo FROM recordatorio_reglas WHERE tipo = 'tarea_vence'`);
+    await connection.query(
+      `INSERT INTO recordatorio_reglas (tipo, nombre, canal, activo, plantilla, asunto, desfase_min, hora_dia, gracia_min)
+       SELECT 'tarea_vence', 'Tarea · 1 día antes · aviso en la app', 'push', 0, '{nombre}, tu tarea ({tipo}) en {zona} vence mañana.', 'Tarea por vencer', -1440, NULL, 1440 FROM DUAL
+        WHERE NOT EXISTS (SELECT 1 FROM recordatorio_reglas WHERE nombre = 'Tarea · 1 día antes · aviso en la app')`);
+    await connection.query(`UPDATE recordatorio_reglas SET activo = 1 WHERE tipo = 'tarea_vence' AND nombre IN ('Tarea · 1 día antes · aviso en la app', 'Tarea · el día que vence · aviso en la app')`);
+    await connection.query(`UPDATE recordatorio_reglas SET activo = 0 WHERE tipo = 'tarea_vence' AND nombre = 'Tarea · 3 días antes · aviso en la app'`);
+    const [[otras]] = await connection.query(`SELECT COUNT(*) AS n FROM recordatorio_reglas WHERE activo = 1 AND tipo <> 'tarea_vence'`);
+    const [[gen]] = await connection.query('SELECT recordatorios_activos AS g FROM configuracion_campana LIMIT 1');
+    let generalTexto = 'sin cambios';
+    if (gen && !Number(gen.g)) {
+      if (Number(otras.n) === 0) { await connection.query('UPDATE configuracion_campana SET recordatorios_activos = 1'); generalTexto = 'encendido (estaba apagado)'; }
+      else generalTexto = `SE QUEDA APAGADO: hay ${otras.n} regla(s) de otros tipos activas que empezarían a enviar; el administrador lo enciende en Configuración → Recordatorios`;
+    }
+    console.log('Tareas (orden 182): reglas de recordatorio ANTES ' + JSON.stringify(reglasAntes) + '; ahora «1 día antes» y «el día que vence» encendidas, «3 días antes» apagada; interruptor general: ' + generalTexto + '.');
   }
 
   /* CERRAR SESIÓN SIN SEÑAL (parche 329, orden 43). Al iniciar sesión el servidor entrega un `tokenCierre` aleatorio ligado a ESA sesión; aquí se

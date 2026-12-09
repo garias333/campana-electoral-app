@@ -93,17 +93,33 @@
       '<div class="pl-detalle">«Sin verificar» es solo para que lo sepas: lo marca la administración.</div></div>';
   }
 
-  // «Mis tareas» (parche 305): solo cifras de lo que tiene ASIGNADO; ningún título. Llega solo si tiene «Ver» en el módulo `tareas`.
+  // «Mis tareas» (Orden 182): sube a la PRIMERA posición cuando hay algo por atender (pendientes, vencen hoy, vencidas o devueltas): fondo #FFC300, borde izquierdo #084298,
+  // título de 19 px, una frase, las 2 más próximas y el botón grande. Sin nada pendiente, una tarjeta pequeña gris en su lugar normal. Llega aunque el módulo esté en 0 para su rol.
+  function hayTareasPorAtender(d) {
+    var t = d && d.tareas;
+    return !!t && (t.pendientes > 0 || t.vencen_hoy > 0 || t.vencidas > 0 || t.devueltas > 0);
+  }
+  function fechaCorta(iso) {
+    if (!iso) return 'sin fecha límite';
+    var p = iso.split('-').map(Number);
+    return p[2] + ' ' + ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][p[1] - 1];
+  }
   function tarjetaTareas(d) {
     var t = d.tareas;
     if (!t) return '';
-    var ficha = function (n, texto, alerta) {
-      return '<div class="pl-pend pl-pend-info' + (n === 0 ? ' cero' : '') + '"' + (alerta && n > 0 ? ' style="border-color:#C0392B;color:#C0392B;"' : '') + '><span class="pl-pend-n">' + numero(n) + '</span><span class="pl-pend-t">' + texto + '</span></div>';
-    };
-    return '<div class="pl-tarjeta" id="pl-tareas"><div class="pl-titulo">Mis tareas</div><div class="pl-pends">' +
-      ficha(t.pendientes, 'pendientes', false) + ficha(t.vencen_hoy, 'vencen hoy', false) + ficha(t.vencidas, 'vencidas', true) + '</div>' +
-      (t.devueltas > 0 ? '<div class="pl-detalle">' + numero(t.devueltas) + (t.devueltas === 1 ? ' te la devolvieron' : ' te las devolvieron') + ' para completar.</div>' : '') +
-      (estado.sinSenal ? '' : '<div class="pl-detalle"><a href="/app/mis-tareas.html">Abrir mis tareas ›</a></div>') + '</div>';
+    if (!hayTareasPorAtender(d)) {
+      return '<div class="pl-tarjeta pl-tareas-vacia" id="pl-tareas"><div class="pl-detalle">No tiene tareas pendientes</div></div>';
+    }
+    var frase = 'Tiene ' + numero(t.pendientes) + (t.pendientes === 1 ? ' tarea pendiente' : ' tareas pendientes') + ' · ' + numero(t.vencen_hoy) + (t.vencen_hoy === 1 ? ' vence hoy' : ' vencen hoy');
+    var vencidas = t.vencidas > 0 ? ' · <span class="pl-tareas-roja">' + numero(t.vencidas) + (t.vencidas === 1 ? ' vencida' : ' vencidas') + '</span>' : '';
+    var prox = (t.proximas || []).map(function (x) {
+      return '<li><span class="pl-tareas-t">' + esc(x.titulo) + '</span><span class="pl-tareas-f' + (x.vencida ? ' vencida' : '') + '">' + esc(fechaCorta(x.fecha_limite)) + '</span></li>';
+    }).join('');
+    return '<div class="pl-tarjeta pl-tareas" id="pl-tareas"><div class="pl-tareas-titulo">Mis tareas</div>' +
+      '<p class="pl-tareas-frase">' + esc(frase) + vencidas + '</p>' +
+      (t.devueltas > 0 ? '<p class="pl-tareas-frase">' + numero(t.devueltas) + (t.devueltas === 1 ? ' te la devolvieron' : ' te las devolvieron') + ' para completar.</p>' : '') +
+      (prox ? '<ul class="pl-tareas-lista">' + prox + '</ul>' : '') +
+      (estado.sinSenal ? '' : '<a class="btn-app btn-app-primario pl-boton pl-tareas-boton" href="/app/mis-tareas.html">Ver mis tareas</a>') + '</div>';
   }
 
   function tarjetaEquipo(d) {
@@ -134,7 +150,8 @@
     var pie = estado.sinSenal
       ? '<div class="pl-sin-senal">Sin señal: esta es la copia de las ' + hora(estado.guardadoEn) + '. Solo puedes mirarla.</div>'
       : '<div class="pl-pie">Actualizado a las ' + hora(estado.guardadoEn) + '</div>';
-    cont.innerHTML = pie + tarjetaDiaD(d) + tarjetaTareas(d) + tarjetaMeta(d) + tarjetaPosicion(d) + tarjetaSieteDias(d) + tarjetaPendientes(d) + tarjetaEquipo(d);
+    var arriba = hayTareasPorAtender(d);
+    cont.innerHTML = pie + (arriba ? tarjetaTareas(d) : '') + tarjetaDiaD(d) + (arriba ? '' : tarjetaTareas(d)) + tarjetaMeta(d) + tarjetaPosicion(d) + tarjetaSieteDias(d) + tarjetaPendientes(d) + tarjetaEquipo(d);
     cont.hidden = false;
   }
 
