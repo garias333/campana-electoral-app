@@ -9,12 +9,12 @@
  *   · VERDE ≥ 90 % de la meta al corte · AMARILLO 60–89 % · ROJO < 60 %, o lista que no pasa la verificación.
  *   · La fecha límite es la de elecciones − 30 días (= 100 %). Antes, la meta sube por cortes mensuales de 10 %:
  *       10 meses antes 10 %, 9→20, 8→30, 7→40, 6→50, 5→60, 4→70, 3→80, 2→90, 1 mes antes (fecha límite) 100 %.
- *   · «Meses antes» = meses calendario COMPLETOS entre hoy (Bogotá) y la elección. Con más de 10 se mide contra el primer corte
- *     (10 %); con 1 mes o menos —o ya pasada la elección—, contra el 100 %.
+ *   · «Meses antes» se cuenta redondeando HACIA ARRIBA los meses que faltan (último hito alcanzado). Con más de 10 se mide contra el
+ *     primer corte (10 %); desde elección − 1 mes —o ya pasada la elección—, contra el 100 %.
  *   · Sin fecha de elecciones: contra el 100 % de la meta y un aviso.
  *
- * NOTA SOBRE LA TABLA DE LA ORDEN: «meses completos» (7 meses y 24 días = 7 → 40 %, el ejemplo de la regla 3) y «9,5 meses → 10 %»
- * (la prueba) no son compatibles; manda la regla con su ejemplo. 9 meses y medio son 9 completos → 20 %.
+ * CORTE VIGENTE (orden 186): el último hito ya alcanzado; el hito «N meses antes» llega el día elección − N meses. Elección 2027-10-25:
+ * el 2027-03-01 (faltan 7 m 24 d) ya pasó el hito de 8 meses (02-25) y no el de 7 (03-25) → 30 %; el 03-24 → 30 %, el 03-25 → 40 %.
  */
 'use strict';
 (function (raiz, fabrica) {
@@ -93,13 +93,13 @@
     if (!fe) return { sin_fecha: true, fecha_limite: null, fecha_corte: null, meses_antes: null, pct: 100, etiqueta: 'meta total' };
     const fechaLimite = sumarDias(fe, -DIAS_FECHA_LIMITE);
     const m = mesesCompletos(hoy, fe);
-    let pct; let fechaCorte;
-    if (m <= 1) { pct = 100; fechaCorte = fechaLimite; }
-    else {
-      const hito = Math.min(m, MESES_PRIMER_CORTE);          // más de 10 meses: se mide contra el primer corte
-      pct = (MESES_PRIMER_CORTE + 1 - hito) * PASO_CORTE;
-      fechaCorte = restarMeses(fe, hito);
-    }
+    /* ORDEN 186: el corte vigente es el ÚLTIMO HITO YA ALCANZADO. El hito «N meses antes» llega el día elección − N meses; vigente es el
+       menor N cuyo día ya llegó (hoy ≥ elección − N meses), o sea, los meses que faltan REDONDEADOS HACIA ARRIBA. Si aún no llega el de 10
+       meses, se mide contra el primero (10 %); desde elección − 1 mes y después de la elección, 100 %. */
+    let hito = MESES_PRIMER_CORTE;
+    for (let n = 1; n <= MESES_PRIMER_CORTE; n++) { if (hoy >= restarMeses(fe, n)) { hito = n; break; } }
+    const pct = (MESES_PRIMER_CORTE + 1 - hito) * PASO_CORTE;
+    const fechaCorte = restarMeses(fe, hito);
     return { sin_fecha: false, fecha_limite: fechaLimite, fecha_corte: fechaCorte, meses_antes: m, pct, etiqueta: etiquetaMes(fechaCorte) };
   }
 

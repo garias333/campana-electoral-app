@@ -79,6 +79,12 @@
   /* ORDEN 181: el color de CADA PERSONA lo calcula el servidor (lib/semaforoMetas.js) y llega en `f.sem`; aquí no hay umbrales. */
   const COLOR_SEM = { rojo: ROJO, amarillo: AMBAR, verde: VERDE, sin_meta: GRIS };
   const colorSem = (i) => COLOR_SEM[(i.sem && i.sem.color) || 'sin_meta'] || GRIS;
+  /** El mismo texto del semáforo en una sola línea, para el `title` de la tarjeta (su diseño es de alturas fijas y no admite más líneas). */
+  function tituloSemaforo(i) {
+    const s = i.sem; const S = global.SemaforoMetas;
+    if (!s || s.color === 'sin_meta') return '';
+    return [S.textoCorte(s), S.textoVerificados(s), S.textoSinVerificar(s), s.color === 'rojo' && s.motivo === S.MOTIVO_SIN_VERIFICAR ? s.motivo : '', s.aviso || ''].filter(Boolean).join(' · ');
+  }
   /** Las tres líneas del semáforo: corte, verificados y sin verificar (más el motivo en rojo y el aviso de fecha). */
   function textoSemaforo(i) {
     const s = i.sem;
@@ -189,7 +195,7 @@
       <article class="ev-tarjeta" data-uid="${i.f.usuario_id}">
         <div class="ev-anillo-av${conMeta ? '' : ' ev-anillo-av-vacio'}" style="--g:${grados}deg">
           ${avatarNuevo(i)}
-          <span class="ev-pastilla">${pastilla}</span>
+          <span class="ev-pastilla"${conMeta ? ` title="${esc(tituloSemaforo(i))}"` : ''}>${pastilla}</span>
         </div>
         ${lineaNombre(i.f, p, 'ev-nombre')}
         ${p.correo}
@@ -313,7 +319,7 @@
           <span class="ev-pct-grande">${puntoBajo(i)}${Math.round(i.pctReal)}%</span>
           <div class="ev-rk-wa">${p.whatsapp}</div>
           <div class="ev-rk-acc">${p.acciones}</div>
-          <div class="ev-rk-2">${p.correo}${p.autorizacion}${p.reportaA}${p.pie}${p.estado}${p.excluido}</div>
+          <div class="ev-rk-2">${conMeta ? textoSemaforo(i) : ''}${p.correo}${p.autorizacion}${p.reportaA}${p.pie}${p.estado}${p.excluido}</div>
         </li>`;
       }).join('')}</ol>` : ''}
       ${!conMeta.length && !sinMeta.length ? '<div class="ev-vacio">Nadie en esta selección.</div>' : ''}

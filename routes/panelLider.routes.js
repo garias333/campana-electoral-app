@@ -58,6 +58,7 @@ router.get('/', async (req, res) => {
         tieneMeta, meta: tieneMeta ? meta : 0, inscritos: progreso.enviados,
         porcentaje: tieneMeta ? Math.min(100, Math.round((progreso.enviados / meta) * 100)) : 0,
         por_enlace: progreso.porEnlace, por_enlace_sin_confirmar: progreso.porEnlaceSinConfirmar,
+        sem: tieneMeta ? (progreso.sem || null) : null,   // orden 181: semáforo por cortes, ya calculado
       },
       ultimos_7_dias: dias,
       pendientes: pend,

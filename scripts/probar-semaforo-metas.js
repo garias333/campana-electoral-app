@@ -10,21 +10,28 @@ console.log('Copia del navegador idéntica');
 const md5 = (f) => crypto.createHash('md5').update(fs.readFileSync(path.join(__dirname, '..', f))).digest('hex');
 eq(md5('lib/semaforoMetas.js'), md5('public/js/semaforo-metas.js'), 'public/js/semaforo-metas.js es copia exacta');
 
-console.log('Tabla de cortes (elección 2027-10-25)');
+console.log('Tabla de cortes (elección 2027-10-25; corte vigente = último hito alcanzado, orden 186)');
 const E = '2027-10-25';
 const pct = (hoy) => S.corteVigente(hoy, E).pct;
 eq(pct('2026-11-25'), 10, '11 meses antes → 10 %');
-eq(pct('2026-12-25'), 10, '10 meses antes → 10 %');
-eq(pct('2027-01-10'), 20, '9 meses y 15 días (≈9,5) → 20 % (9 completos)');
-eq(pct('2027-03-25'), 40, '7 meses → 40 %');
-eq(pct('2027-03-01'), 40, 'ejemplo de la orden: 7 m 24 d → 40 %');
-eq(S.corteVigente('2027-03-01', E).etiqueta, 'marzo 2027', 'etiqueta «marzo 2027»');
-eq(S.corteVigente('2027-03-01', E).fecha_limite, '2027-09-25', 'fecha límite = elección − 30 días');
+eq(pct('2026-12-24'), 10, 'un día antes del hito de 10 meses → 10 % (primer corte)');
+eq(pct('2026-12-25'), 10, '10 meses justos → 10 %');
+eq(pct('2027-01-10'), 10, '9,5 meses antes → 10 %');
+eq(pct('2027-01-25'), 20, 'día exacto del hito de 9 meses → 20 %');
+eq(pct('2027-02-24'), 20, 'día anterior al hito de 8 meses → 20 %');
+eq(pct('2027-02-25'), 30, 'día exacto del hito de 8 meses → 30 %');
+eq(pct('2027-03-01'), 30, 'ejemplo: 7 m 24 d (ya pasó el hito de 8, no el de 7) → 30 %');
+eq(S.corteVigente('2027-03-01', E).etiqueta, 'febrero 2027', 'etiqueta «febrero 2027» (mes del hito alcanzado)');
+eq(pct('2027-03-24'), 30, '2027-03-24 → 30 %');
+eq(pct('2027-03-25'), 40, '2027-03-25 (hito de 7 meses) → 40 %');
 eq(pct('2027-07-25'), 80, '3 meses → 80 %');
+eq(pct('2027-08-24'), 80, 'día anterior al hito de 2 meses → 80 %');
 eq(pct('2027-08-25'), 90, '2 meses → 90 %');
-eq(pct('2027-09-25'), 100, '1 mes (fecha límite) → 100 %');
+eq(pct('2027-09-24'), 90, 'día anterior a la fecha límite → 90 %');
+eq(pct('2027-09-25'), 100, '2027-09-25 (1 mes, fecha límite) → 100 %');
 eq(pct('2027-10-25'), 100, 'el día de la elección → 100 %');
 eq(pct('2027-11-30'), 100, 'después de la elección → 100 %');
+eq(S.corteVigente('2027-03-01', E).fecha_limite, '2027-09-25', 'fecha límite = elección − 30 días');
 const sf = S.corteVigente('2027-03-01', null);
 ok(sf.sin_fecha && sf.pct === 100, 'sin fecha → 100 %');
 
@@ -35,7 +42,7 @@ eq(col(59), 'rojo', '59 % rojo'); eq(col(60), 'amarillo', '60 % amarillo'); eq(c
 eq(col(150), 'verde', '150 % verde');
 
 console.log('Meta al corte y avance');
-const s40 = S.calcularSemaforo({ meta: 300, verificados: 108, sin_verificar: 0, corte: S.corteVigente('2027-03-01', E) });
+const s40 = S.calcularSemaforo({ meta: 300, verificados: 108, sin_verificar: 0, corte: S.corteVigente('2027-03-25', E) });
 eq(s40.meta_al_corte, 120, 'meta al corte 120 de 300 (40 %)'); eq(s40.color, 'verde', '108/120 = 90 % verde');
 eq(S.textoCorte(s40), 'Corte de marzo 2027: 40 % · meta al corte 120 de 300', 'texto de corte');
 eq(S.calcularSemaforo({ meta: 7, verificados: 0, sin_verificar: 0, corte: S.corteVigente('2026-12-25', E) }).meta_al_corte, 1, 'ceil: 10 % de 7 = 1');

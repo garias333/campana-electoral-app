@@ -60,11 +60,11 @@ const fechaEn = (meses, dias) => { const h = S.hoyBogota(); const [y, m, d] = h.
   ok(sc.color === 'rojo' && d.resumen.compromiso_total === 70, 'coordinador en rojo (16/70)');
   ok(JSON.stringify(d.reglas).includes('Verde ≥ 90 %'), 'las reglas llevan la leyenda');
 
-  console.log('\n[2] Elección a 7 meses y 24 días (corte 40 %)');
+  console.log('\n[2] Elección a 7 meses y 24 días (corte 30 %)');
   await q('UPDATE configuracion_campana SET fecha_eleccion = ? WHERE id = 1', [fechaEn(7, 24)]);
   r = await marta('GET', '/api/coordinador/mis-lideres');
   const d2 = r.datos; const di2 = d2.miembros.find((m) => m.nombre.startsWith('Diego'));
-  ok(d2.corte.pct === 40 && di2.meta_al_corte === 4 && di2.semaforo === 'verde' && di2.porcentaje === 225, 'corte 40 %: Diego meta al corte 4 → 9/4 verde (225 %)', di2.sem);
+  ok(d2.corte.pct === 30 && di2.meta_al_corte === 3 && di2.semaforo === 'verde' && di2.porcentaje === 300, 'corte 30 % (orden 186): Diego meta al corte 3 → 9/3 verde (300 %)', di2.sem);
 
   console.log('\n[3] Sin fecha de elecciones');
   await q('UPDATE configuracion_campana SET fecha_eleccion = NULL WHERE id = 1');
