@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0B5ED7">
+<title>Mis tareas de dirección · Estrategia</title>
+<link rel="manifest" href="/app/manifest.json">
+<link rel="apple-touch-icon" href="/app/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Estrategia">
+<link rel="stylesheet" href="/app/estilos-app.css">
+<link rel="stylesheet" href="/app/tareas-aviso.css">
+<style>
+  /* MIS TAREAS DE DIRECCIÓN, «Ver todas» (Orden 183). SOLO LECTURA: las pendientes y las hechas del coordinador. Marcar una realizada se hace desde la tarjeta del Inicio. */
+  .grupo-titulo { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--marca-azul); margin: 18px 0 8px; }
+</style>
+</head>
+<body>
+
+<div class="app-barra" id="app-barra"></div>
+
+<main class="app-cuerpo">
+  <div id="aviso" class="aviso-app"></div>
+  <div id="cargando" class="vacio-app">Cargando sus tareas…</div>
+  <div id="contenido" style="display:none;">
+    <p class="grupo-titulo" style="margin-top:4px;" id="tit-pendientes">Pendientes</p>
+    <div id="lista-pendientes"></div>
+    <p class="grupo-titulo" id="tit-hechas">Hechas</p>
+    <div id="lista-hechas"></div>
+  </div>
+</main>
+
+<script src="/js/api-core.js"></script>
+<script src="/js/offline-utils.js"></script>
+<script src="/js/cuentas-dispositivo.js"></script>
+<script src="/js/cerrar-sesion.js"></script>
+<script src="/app/app-comun.js"></script>
+<script src="/app/tareas-mias.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+function aviso(texto) { const el = $('aviso'); el.textContent = texto || ''; el.style.display = texto ? 'block' : 'none'; }
+
+async function cargar() {
+  try {
+    const d = await api('/tareas-direccion/mias');
+    if (!d) return;
+    $('cargando').style.display = 'none';
+    $('tit-pendientes').textContent = 'Pendientes (' + d.pendientes.length + ')';
+    $('lista-pendientes').innerHTML = d.pendientes.length ? d.pendientes.map((t) => TareasMias.fila(t, d.hoy, { boton: false })).join('') : '<p class="tm-vacio">No tiene tareas pendientes.</p>';
+    $('tit-hechas').textContent = 'Hechas (' + d.hechas.length + ')';
+    $('lista-hechas').innerHTML = d.hechas.length ? d.hechas.map((t) => TareasMias.fila(t, d.hoy, { boton: false })).join('') : '<p class="tm-vacio">Todavía no hay tareas hechas.</p>';
+    $('contenido').style.display = 'block'; aviso('');
+  } catch (err) {
+    $('cargando').style.display = 'none';
+    aviso(err && err.esErrorDeRed ? 'Sin señal: esta lista necesita conexión.' : 'No se pudieron cargar sus tareas.');
+  }
+}
+
+(async () => {
+  const usuario = await requerirSesionApp();
+  if (!usuario) return;
+  pintarBarraApp('Mis tareas de dirección', 'Solo lectura', '/app/inicio.html');
+  if (usuario.rol !== 'coordinador') { $('cargando').style.display = 'none'; aviso('Esta pantalla es para coordinadores.'); return; }
+  await cargar();
+  window.addEventListener('online', cargar);
+})();
+</script>
+</body>
+</html>

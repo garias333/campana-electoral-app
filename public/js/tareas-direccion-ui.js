@@ -166,8 +166,11 @@
     ];
     function etiqueta(p) {
       if (p.tipo === 'candidato') return p.ref_id === o.yoId ? 'Yo (candidato)' : 'Candidato · ' + p.nombre;
-      if (p.tipo === 'coordinador') return 'Coordinador · ' + p.nombre + (p.territorio ? ' · ' + p.territorio : '');
-      return (p.cargo ? p.cargo + ' · ' : '') + p.nombre;
+      if (p.tipo === 'coordinador') {
+        var marca = p.tambien_organigrama ? ' (también en Organigrama)' : '';
+        return (p.cargo === 'Coord. organizaciones' ? 'Coord. organizaciones · ' + p.nombre : 'Coordinador · ' + p.nombre + (p.territorio ? ' · ' + p.territorio : '')) + marca;
+      }
+      return (p.cargo ? p.cargo + ' · ' : '') + p.nombre + (p.tambien_coordinador ? ' (también Coordinador)' : '');
     }
     var todas = [];
     grupos.forEach(function (g) { g.lista.forEach(function (p) { todas.push({ k: p.tipo + ':' + p.ref_id, p: p, texto: etiqueta(p), busca: clave(p.nombre + ' ' + (p.cargo || '') + ' ' + (p.territorio || '') + ' ' + (p.tipo === 'candidato' ? 'yo candidato' : '')) }); }); });

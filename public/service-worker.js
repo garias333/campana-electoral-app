@@ -22,7 +22,7 @@
 // servidor (y de paso se refresca la copia guardada); la copia guardada
 // solo entra en juego cuando el intento de red falla por falta de señal
 // — que es exactamente para lo que existe este Service Worker.
-const CACHE_NAME = 'estrategia-v264';
+const CACHE_NAME = 'estrategia-v265';
 const ARCHIVOS_CASCARON = [
   // Compartido / login (para poder cambiar de cuenta guardada sin conexión)
   '/login.html',
@@ -114,6 +114,7 @@ const ARCHIVOS_CASCARON = [
   '/app/candidato-tareas.html',
   '/app/tareas-aviso.js',    // orden 122: el aviso «Tareas programadas» del Inicio del candidato y del Panel del superadministrador
   '/app/tareas-aviso.css',
+  '/app/tareas-mias.js',    // orden 183: filas y «Marcar realizada» de «Mis tareas de dirección» del coordinador
   '/js/tareas-direccion-reglas.js',
   '/js/tareas-direccion-ui.js',
   '/css/tareas-direccion.css',
@@ -180,6 +181,7 @@ const PANTALLAS_DE_COMPLEMENTOS = [
   '/app/mis-solicitudes.html',
   // Tareas (parche 305): se consultan y se trabajan sin señal (la cola vive en IndexedDB).
   '/app/mis-tareas.html',
+  '/app/mis-tareas-direccion.html',    // orden 183: «Ver todas» las tareas de dirección del coordinador (solo lectura)
   '/app/coordinador-tareas.html',    // Orden 182: «Tareas de mis líderes» del coordinador (la lista se guarda en IndexedDB para mirarla sin señal)
   // Puerta a puerta (parche 309): la lista se trabaja sin señal (la copia —con caducidad de 48 horas— y la cola viven en IndexedDB).
   '/app/puerta-a-puerta.html',

@@ -118,8 +118,10 @@ function cliente(base, usuarioId, extraCookie) {
     ok(org.find((x) => x.ref_id === N.prensa).celular === null, 'sin celular en el organigrama: celular null (el formulario lo dice)');
     ok(org.find((x) => x.ref_id === N.porCorreo).celular === '3105550002', 'si el nodo no trae celular pero es también coordinador (mismo correo), sirve el de su ficha');
     const nombresCoord = rp.coordinadores.map((x) => x.nombre);
-    ok(JSON.stringify(nombresCoord.filter((n) => /^Coordinad|JOSEFA|Inactivo/.test(n))) === JSON.stringify(['Coordinadora Uno']), '«Coordinadores»: solo los activos que NO están ya en el organigrama (Dos por correo, Tres por celular y Josefa por nombre salen solo en «Organigrama»; el inactivo no sale)', nombresCoord);
-    ok(rp.coordinadores.every((x) => x.cargo === 'Coordinador' && x.tipo === 'coordinador'), 'su cargo es «Coordinador»');
+    // ORDEN 183: «Coordinadores» trae a TODOS los activos (el cruce con el organigrama es solo por correo o celular exactos; Josefa, que solo comparte el nombre, ni se fusiona ni se esconde).
+    ok(JSON.stringify(nombresCoord.filter((n) => /^Coordinad|JOSEFA|Inactivo/.test(n)).sort()) === JSON.stringify(['Coordinador Dos', 'Coordinadora Tres', 'Coordinadora Uno', 'JOSEFA MUNOZ']), '«Coordinadores»: TODOS los activos (también los que están en el organigrama por correo o celular); el inactivo no sale', nombresCoord);
+    ok(rp.coordinadores.find((x) => x.nombre === 'Coordinador Dos').tambien_organigrama && rp.coordinadores.find((x) => x.nombre === 'Coordinadora Tres').tambien_organigrama && !rp.coordinadores.find((x) => x.nombre === 'JOSEFA MUNOZ').tambien_organigrama, 'la marca «también en Organigrama» solo por correo (Dos) o celular (Tres); Josefa, solo por nombre, no');
+    ok(rp.coordinadores.every((x) => ['Coordinador', 'Coord. organizaciones'].includes(x.cargo) && x.tipo === 'coordinador'), 'su cargo es «Coordinador»');
     const todos = [].concat(rp.candidato, rp.organigrama, rp.coordinadores);
     ok(!todos.some((x) => [ids.super, ids.lider, ids.sub, ids.admSin, ids.cInactivo].includes(x.usuario_id) || /Líder Ejemplo|Sublíder|Super/.test(x.nombre)), 'no salen el superadministrador, líderes, sublíderes ni administradores sin la casilla');
     const dup = todos.map((x) => x.tipo + ':' + x.ref_id); ok(new Set(dup).size === dup.length, 'ninguna opción repetida');
@@ -264,14 +266,14 @@ function cliente(base, usuarioId, extraCookie) {
     const l0 = await opciones();
     const iOrg = l0.indexOf('[Organigrama]'); const iCoord = l0.indexOf('[Coordinadores]');
     ok(l0[0] === 'Candidato · Juan Pérez Candidato' && iOrg === 1 && iCoord > iOrg && l0.length > 3, 'selector abierto: el candidato arriba (sin título), luego «Organigrama» y luego «Coordinadores»', l0);
-    ok(l0[iOrg + 1] === 'Secretario general · Pedro Pérez' && l0.includes('Tesorera · María Gómez') && l0.slice(iCoord + 1).join('|') === 'Coordinador · Coordinadora Uno' && !l0.some((o) => /Escribir otra|Inactivo|Líder|Sublíder|Vacante/i.test(o)),
-      'el organigrama por nivel con «Cargo · Nombre»; «Coordinadores» sin los que ya están en el organigrama; nada de «Escribir otra persona»', l0);
+    ok(l0[iOrg + 1] === 'Secretario general · Pedro Pérez' && l0.includes('Tesorera · María Gómez') && ['Coordinador · Coordinadora Uno', 'Coordinador · JOSEFA MUNOZ', 'Coordinador · Coordinador Dos (también en Organigrama)'].every((x) => l0.slice(iCoord + 1).includes(x)) && !l0.some((o) => /Escribir otra|Inactivo|Líder|Sublíder|Vacante/i.test(o)),
+      'el organigrama por nivel con «Cargo · Nombre»; «Coordinadores» con todos (los que coinciden por correo o celular, con su marca); nada de «Escribir otra persona»', l0);
     ok(await sinDesborde('#form-cuerpo'), 'sin desbordes con la lista abierta (escritorio)');
     await foto('1-selector-escritorio');
     await buscar('tesor');
     ok(JSON.stringify(await opciones()) === JSON.stringify(['[Organigrama]', 'Tesorera · María Gómez']), 'el buscador filtra por CARGO («tesor»)');
     await buscar('muñoz');
-    ok(JSON.stringify(await opciones()) === JSON.stringify(['[Organigrama]', 'Jefe de eventos · Josefa Muñoz']), 'y por NOMBRE, sin importar tildes ni mayúsculas («muñoz» encuentra a Josefa Muñoz)');
+    ok(JSON.stringify(await opciones()) === JSON.stringify(['[Organigrama]', 'Jefe de eventos · Josefa Muñoz', '[Coordinadores]', 'Coordinador · JOSEFA MUNOZ']), 'y por NOMBRE, sin importar tildes ni mayúsculas («muñoz» encuentra a Josefa Muñoz en los dos grupos: ya no se esconde)');
     await buscar('zzzz');
     ok(/Nadie coincide con «zzzz»/.test(await texto('#tdf-lista')), 'sin coincidencias lo dice');
     await buscar('prensa');

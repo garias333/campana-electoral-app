@@ -194,13 +194,14 @@ if (document.readyState === 'loading') {
    menú siga cayendo a los roles de cada ítem (ver `itemVisible`). */
 const NAV_ITEMS = [
   { href: '/dashboard.html', icono: '📊', texto: 'Panel general', modulo: 'panel_general', roles: null },
-  /* TAREAS DE DIRECCIÓN (orden 116), justo debajo de «Panel general». SOLO el candidato y el superadministrador (`soloDireccion`): no pasa por la matriz de permisos y no se le puede dar a otros
-     roles. Ocultarla aquí es comodidad: lo que decide es el servidor (/api/tareas-direccion responde 403 a todos los demás). Candado amarillo. */
-  { href: '/tareas-direccion.html', icono: '🔒', texto: 'Tareas de dirección', soloDireccion: true },
   {
     grupo: 'Electoral', iconoGrupo: '🗳️',
     items: [
       { href: '/organigrama.html', texto: 'Organigrama', modulo: 'organigrama', roles: ['admin', 'coordinador', 'lider', 'testigo', 'invitado'] },
+      /* TAREAS DE DIRECCIÓN (orden 116; orden 183: dentro de «Electoral», justo después de «Organigrama»; antes era un ítem suelto bajo «Panel general»). SOLO el candidato y el
+         superadministrador (`soloDireccion`): no pasa por la matriz de permisos y no se le puede dar a otros roles. Ocultarla aquí es comodidad: lo que decide es el servidor
+         (/api/tareas-direccion responde 403 a todos los demás). El grupo «Electoral» se pinta con que sea visible UN solo hijo, así que se ve aunque esta sea su única entrada. */
+      { href: '/tareas-direccion.html', texto: 'Tareas de dirección', soloDireccion: true },
       { href: '/territorial.html', texto: 'Estructura territorial', modulo: 'territorial', roles: ['admin', 'coordinador', 'lider', 'testigo', 'invitado'] },
       { href: '/votantes.html', texto: 'Votantes y sublíderes', modulo: 'votantes', roles: null },
       { href: '/votantes-dashboard.html', texto: 'Dashboard de votantes', modulo: 'votantes_dashboard', roles: ['admin', 'coordinador'] },

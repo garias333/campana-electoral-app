@@ -2,7 +2,7 @@
 // scripts/probar-tareas-direccion-pantallas.js — orden 116: «TAREAS DE DIRECCIÓN» EN CHROMIUM REAL.
 //
 // Escritorio (1280 y 1440 px, superadministrador) y celular del candidato (390×844). Comprueba:
-//   · el menú: «Tareas de dirección» justo debajo de «Panel general» para el superadministrador y el administrador «Es el candidato»; NO para un administrador
+//   · el menú: «Tareas de dirección» en ELECTORAL, tras «Organigrama» (orden 183), para el superadministrador y el administrador «Es el candidato»; NO para un administrador
 //     sin la casilla ni para un coordinador (y la página, abierta a mano, dice que no es suya);
 //   · la ALINEACIÓN (requisito): todas las tarjetas miden lo mismo (±1 px), el título, el responsable, el aviso y el pie quedan a la misma altura en todas,
 //     las tres columnas miden lo mismo y no hay desbordes con títulos, nombres y cargos larguísimos;
@@ -122,7 +122,7 @@ const dispersion = (xs) => (xs.length ? Math.max(...xs) - Math.min(...xs) : 0);
     for (const [nombre, id, debe] of [['superadministrador', ids.super, true], ['administrador «Es el candidato»', ids.admCand, true], ['administrador SIN la casilla', ids.admSin, false], ['coordinador', ids.coord, false]]) {
       await entrarComo(id); await ir('/dashboard.html', 2200);
       const m = await menu();
-      if (debe) ok(m.esta && /PANEL GENERAL/i.test(m.antes) && /TAREAS DE DIRECCI/i.test(m.texto) && m.texto.includes('🔒'), `${nombre}: «Tareas de dirección» con su candado, justo debajo de «Panel general»`, m);
+      if (debe) ok(m.esta && /Organigrama/i.test(m.antes) && /TAREAS DE DIRECCI/i.test(m.texto), `${nombre}: «Tareas de dirección» en ELECTORAL, justo después de «Organigrama» (orden 183; sin candado: los hijos de un grupo no llevan icono)`, m);
       else ok(!m.esta, `${nombre}: el ítem NO aparece en el menú`, m);
     }
     await entrarComo(ids.admSin); await ir('/tareas-direccion.html', 2200);

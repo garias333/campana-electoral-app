@@ -4,7 +4,7 @@
 // Comprueba, en un Chromium REAL y con el service worker ENCENDIDO (la prueba de la orden 116 lo apagaba con setBypassServiceWorker):
 //   · /api/auth/me dice `tareas_direccion` con la MISMA función que da el 403 de /api/tareas-direccion (superadministrador, candidato, administrador «Es el candidato»,
 //     sesión «solo candidato» → true; administrador sin la casilla, coordinador, líder → false);
-//   · el ítem sale debajo de «Panel general» exactamente para esos, y la API responde 200 a ellos y 403 a los demás;
+//   · el ítem sale en ELECTORAL (tras Organigrama; el candidato no ve Organigrama) exactamente para esos, y la API responde 200 a ellos y 403 a los demás;
 //   · si el servidor es de la versión anterior (/me SIN `tareas_direccion`) el menú cae a la regla del navegador y el superadministrador lo sigue viendo;
 //   · un navegador con el service worker estrategia-v233 (y su caché) que recibe el despliegue nuevo ve el ítem en la primera recarga, y queda en la versión nueva del service worker.
 //
@@ -98,7 +98,7 @@ const SEMILLA = '5ff7ca6';   // el árbol de ANTES de «Tareas de dirección» (
       const me = await ev(`fetch('/api/auth/me').then((r) => r.json()).then((j) => j.usuario.tareas_direccion)`);
       const m = await menu();
       const api = await llamar('/api/tareas-direccion/resumen');
-      if (debe) ok(me === true && m.esta && /PANEL GENERAL/i.test(m.antes) && /TAREAS DE DIRECCI/i.test(m.texto) && api === 200, `${nombre}: /me dice true, el ítem sale debajo de «Panel general» y la API responde 200`, { me, m, api });
+      if (debe) ok(me === true && m.esta && (/Organigrama/i.test(m.antes) || (/candidato/.test(nombre) && /PANEL GENERAL/i.test(m.antes))) && /TAREAS DE DIRECCI/i.test(m.texto) && api === 200, `${nombre}: /me dice true, el ítem sale en ELECTORAL (tras Organigrama; el candidato no ve Organigrama) y la API responde 200`, { me, m, api });
       else ok(me === false && !m.esta && api === 403, `${nombre}: /me dice false, el ítem NO sale y la API responde 403`, { me, m, api });
     }
     // La página abre para el superadministrador.

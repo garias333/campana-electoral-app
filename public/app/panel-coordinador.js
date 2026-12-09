@@ -46,7 +46,20 @@
     return '<div class="pc-estado ' + nombreColor + '"><div class="pc-luz" role="img" aria-label="Semáforo: ' + (color || 'sin compromiso') + '">' + luces + '</div><p>' + frase + '</p></div>';
   }
 
-  function dibujar(d, sinSenal, guardadoEn) {
+  /**
+   * «Mis tareas de dirección» (orden 183): hasta 3 pendientes, las de fecha más próxima, con «Marcar realizada». Va ANTES del cuadro del semáforo. Sin tareas pendientes
+   * no se muestra la tarjeta (ni siquiera el título). El servidor ya las trae ordenadas: las vencidas y las próximas primero.
+   */
+  function tarjetaTareas(t) {
+    var M = window.TareasMias;
+    if (!M || !t || !t.pendientes || !t.pendientes.length) return '';
+    var lista = t.pendientes.slice(0, 3);
+    return '<div class="tm-card" id="tm-card"><div class="tm-cab"><h2 class="tm-tit"><span aria-hidden="true">📌</span> Mis tareas de dirección</h2>' +
+      '<a class="tm-todas" href="/app/mis-tareas-direccion.html">Ver todas (' + numero(t.total_pendientes) + ')</a></div>' +
+      lista.map(function (x) { return M.fila(x, t.hoy); }).join('') + '</div>';
+  }
+
+  function dibujar(d, sinSenal, guardadoEn, tareas) {
     var cont = $('panel-coordinador');
     if (!cont || !d) return;
     var r = d.resumen;
@@ -62,7 +75,7 @@
           '<span class="pc-n">' + numero(r.lideres_sin_registrar_7) + '</span><span>' + (r.lideres_sin_registrar_7 === 1 ? 'líder lleva' : 'líderes llevan') +
           ' 7 días o más sin registrar</span><span class="pc-ir" aria-hidden="true">›</span></a>';
       }
-      cuerpo = cuadroDeEstado(d) +
+      cuerpo = tarjetaTareas(tareas) + cuadroDeEstado(d) +
         '<div class="pc-kpis">' +
           tarjeta(numero(r.lideres_activos), (r.lideres_activos === 1 ? 'Líder activo' : 'Líderes activos') + sub) +
           tarjeta(numero(r.personas_registradas), r.personas_registradas === 1 ? 'Persona registrada' : 'Personas registradas', 'azo') +
@@ -71,7 +84,7 @@
         '</div>' + atencion +
         '<a class="pc-boton" href="/app/mis-lideres.html">Ver mis líderes</a>';
     } else {
-      cuerpo = '<div class="pl-vacio">Todavía no tiene líderes a su cargo.</div>';
+      cuerpo = tarjetaTareas(tareas) + '<div class="pl-vacio">Todavía no tiene líderes a su cargo.</div>';
     }
     var pie = sinSenal
       ? '<div class="pl-sin-senal">Sin señal: esta es la copia de las ' + hora(guardadoEn) + '. Solo puede mirarla.</div>'
@@ -96,11 +109,14 @@
       if (!copia) return;
       datos = copia.datos; sinSenal = true; guardadoEn = copia.guardadoEn;
     }
-    dibujar(datos, sinSenal, guardadoEn);
+    // Sus tareas de dirección: si fallan (sin señal o sin la ruta), la tarjeta simplemente no sale; el resto del Inicio no se entera.
+    var tareas = null;
+    if (!sinSenal) { try { tareas = await window.api('/tareas-direccion/mias'); } catch (_) { tareas = null; } }
+    dibujar(datos, sinSenal, guardadoEn, tareas);
   }
 
   window.PanelCoordinador = {
-    iniciar: function () { cargar(); window.addEventListener('online', cargar); },
+    iniciar: function () { var c = $('panel-coordinador'); if (c && window.TareasMias) window.TareasMias.conectar(c, function () { cargar(); }); cargar(); window.addEventListener('online', cargar); },
     recargar: cargar,
   };
 })();

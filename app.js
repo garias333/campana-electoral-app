@@ -322,6 +322,8 @@ app.use('/api/puerta-a-puerta', require('./routes/puertaAPuerta.routes'));
 // Recordatorios automáticos: la pestaña «Recordatorios» de Configuración (solo con el módulo `recordatorios`).
 app.use('/api/recordatorios', require('./routes/recordatorios.routes'));
 // Tareas de dirección (orden 116): SOLO el candidato y el superadministrador (403 para todos los demás, sin pasar por la matriz de permisos). Distinta de «Tareas» (las de campo).
+// Orden 183: «Mis tareas de dirección» del coordinador (solo las suyas). Va ANTES, porque el prefijo de abajo responde 403 a todo el que no sea candidato o superadministrador.
+app.use('/api/tareas-direccion/mias', require('./routes/tareasDireccionMias.routes'));
 app.use('/api/tareas-direccion', require('./routes/tareasDireccion.routes'));
 // WhatsApp desde el celular (orden 177): el líder arma su lista y abre el chat de cada persona desde su propio WhatsApp. Complemento apagado de fábrica: sin él, 403 para todos.
 app.use('/api/whatsapp-celular', require('./routes/whatsappCelular.routes'));
