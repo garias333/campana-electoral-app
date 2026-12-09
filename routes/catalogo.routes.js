@@ -127,12 +127,16 @@ router.get('/puestos', async (req, res) => {
     return res.status(400).json({ error: 'Falta municipio_id.' });
   }
   try {
+    /* LAS MESAS QUE MANDAN SON LAS DE LA CAMPAÑA (orden 190): si el puesto ya está agregado en Día D, su
+       `cantidad_mesas` —que el administrador puede subir o bajar— reemplaza al total del catálogo. Así la mesa 12
+       de un puesto ampliado de 10 a 12 aparece en el formulario de votantes. Sin puesto agregado, vale el catálogo. */
     const [filas] = await pool.query(
-      `SELECT id, nombre, COALESCE(total_mesas, 0) AS total_mesas, direccion
-         FROM ${CAT}.ctc_puestos_votacion
-        WHERE municipio_id = ? AND estado = 'ACTIVO'
-        ORDER BY nombre`,
-      [municipioId]
+      `SELECT cp.id, cp.nombre, COALESCE(dp.cantidad_mesas, cp.total_mesas, 0) AS total_mesas, cp.direccion
+         FROM ${CAT}.ctc_puestos_votacion cp
+         LEFT JOIN dia_d_puestos_votacion dp ON dp.ctc_puesto_id = cp.id AND dp.aspirante_id = ?
+        WHERE cp.municipio_id = ? AND cp.estado = 'ACTIVO'
+        ORDER BY cp.nombre`,
+      [await duenoDeLaCampana(pool, req), municipioId]
     );
     res.json(filas);
   } catch (err) {
@@ -229,7 +233,7 @@ router.get('/ubicacion-de-puesto', async (req, res) => {
     const [filas] = await pool.query(
       `SELECT p.id            AS puesto_id,
               p.nombre        AS puesto_nombre,
-              COALESCE(p.total_mesas, 0) AS total_mesas,
+              COALESCE(c.cantidad_mesas, p.total_mesas, 0) AS total_mesas,
               m.id            AS municipio_id,
               m.nombre        AS municipio_nombre,
               d.id            AS departamento_id,

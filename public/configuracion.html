@@ -926,6 +926,12 @@
   </div>
 </div>
 
+<style>
+.mesas-stepper{display:flex;gap:8px;align-items:stretch}
+.mesas-stepper input{flex:1;text-align:center;font-size:1.2rem;min-width:0}
+.mesas-stepper-btn{width:52px;min-height:48px;font-size:1.6rem;line-height:1;border-radius:8px;border:1px solid var(--color-border,#ccc);background:var(--color-surface,#fff);cursor:pointer}
+.mesas-stepper-btn:active{transform:scale(.96)}
+</style>
 <div class="overlay" id="overlay-puesto-form">
   <div class="modal">
     <div class="modal-header"><h3 id="puesto-form-titulo">Agregar puesto de votación</h3><button class="modal-cerrar" id="cerrar-puesto-form">×</button></div>
@@ -955,9 +961,15 @@
       </div>
       <div class="campo">
         <label for="puesto-form-cantidad-mesas">Cantidad de mesas</label>
-        <input type="number" id="puesto-form-cantidad-mesas" min="1" step="1" required>
-        <small style="color:var(--color-text-muted); font-size:0.78rem;">Viene del catálogo. Cámbiala si en la práctica es otra.</small>
+        <div class="mesas-stepper">
+          <button type="button" class="mesas-stepper-btn" id="puesto-mesas-menos" aria-label="Quitar una mesa">−</button>
+          <input type="number" id="puesto-form-cantidad-mesas" min="1" max="200" step="1" required inputmode="numeric">
+          <button type="button" class="mesas-stepper-btn" id="puesto-mesas-mas" aria-label="Agregar una mesa">+</button>
+        </div>
+        <small id="puesto-form-ayuda-mesas" style="color:var(--color-text-muted); font-size:0.78rem;">Viene del catálogo. Cámbiala si en la práctica es otra.</small>
+        <small id="puesto-form-catalogo-mesas" style="display:none; color:var(--color-text-muted); font-size:0.82rem; margin-top:2px;"></small>
       </div>
+      <div id="puesto-form-aviso-mesas" class="mensaje-error" style="display:none;"></div>
       <button type="submit" class="btn-primario">Guardar</button>
     </form>
   </div>
@@ -3248,6 +3260,8 @@ async function abrirCreacionPuesto() {
   document.getElementById('puesto-form-id').value = '';
   document.getElementById('form-puesto').reset();
   document.getElementById('puesto-form-ctc-puesto-id').value = '';
+  puestoMesasOriginal = null;
+  prepararModalMesas(false);
   document.getElementById('puesto-form-error').classList.remove('visible');
   document.getElementById('overlay-puesto-form').classList.add('abierto');
   try {
@@ -3269,13 +3283,41 @@ async function abrirEdicionPuesto(p) {
   document.getElementById('puesto-form-ctc-puesto-id').value = p.ctc_puesto_id || '';
   document.getElementById('puesto-form-nombre').value = p.nombre;
   document.getElementById('puesto-form-cantidad-mesas').value = p.cantidad_mesas;
+  puestoMesasOriginal = Number(p.cantidad_mesas);
+  prepararModalMesas(true, p.mesas_catalogo);
   document.getElementById('puesto-form-error').classList.remove('visible');
   document.getElementById('overlay-puesto-form').classList.add('abierto');
+  /* Al editar, departamento, municipio y puesto del catálogo quedan fijos (solo se cambia nombre y mesas):
+     un puesto sin catalogar sí conserva la lista para poder vincularlo. */
+  if (p.ctc_puesto_id) {
+    ['puesto-form-departamento', 'puesto-form-municipio', 'puesto-form-puesto'].forEach(i => { document.getElementById(i).closest('.campo').style.display = 'none'; });
+    return;
+  }
   try {
     await cargarDeptosCatalogo();
     await preseleccionarAmbitoEnModal();
   } catch (err) { /* Sin catálogo se edita el nombre a mano, como antes. */ }
 }
+
+let puestoMesasOriginal = null;
+function prepararModalMesas(edicion, mesasCatalogo) {
+  document.getElementById('puesto-form-aviso-mesas').style.display = 'none';
+  const ref = document.getElementById('puesto-form-catalogo-mesas');
+  const ayudaNombre = document.getElementById('puesto-form-nombre').parentElement.querySelector('small');
+  if (ayudaNombre) ayudaNombre.textContent = edicion ? 'Se puede corregir a mano. Departamento, municipio y puesto del catálogo no cambian.' : 'Se llena solo al elegirlo arriba. Se puede corregir a mano.';
+  if (edicion && mesasCatalogo != null) { ref.textContent = `Según el catálogo: ${mesasCatalogo} mesas`; ref.style.display = 'block'; }
+  else ref.style.display = 'none';
+  if (!edicion) {
+    ['puesto-form-departamento', 'puesto-form-municipio', 'puesto-form-puesto'].forEach(i => { document.getElementById(i).closest('.campo').style.display = ''; });
+  }
+}
+function moverMesas(delta) {
+  const inp = document.getElementById('puesto-form-cantidad-mesas');
+  const v = Math.min(200, Math.max(1, (parseInt(inp.value, 10) || 0) + delta));
+  inp.value = v;
+}
+document.getElementById('puesto-mesas-menos').addEventListener('click', () => moverMesas(-1));
+document.getElementById('puesto-mesas-mas').addEventListener('click', () => moverMesas(1));
 
 document.getElementById('btn-nuevo-puesto').addEventListener('click', abrirCreacionPuesto);
 document.getElementById('cerrar-puesto-form').addEventListener('click', () =>
@@ -3316,10 +3358,39 @@ document.getElementById('form-puesto').addEventListener('submit', async (e) => {
     document.getElementById('overlay-puesto-form').classList.remove('abierto');
     await cargarPuestosVotacion();
   } catch (err) {
+    if (err.status === 409 && err.datos && err.datos.requiere_confirmacion) {
+      mostrarAvisoQuitarMesas(err.datos, id, body);
+      return;
+    }
     errorBox.textContent = err.message;
     errorBox.classList.add('visible');
   }
 });
+
+/* Bajar mesas que tienen gente: NADA se borra en silencio. Se muestra qué hay en cada mesa y se pide confirmar. */
+function mostrarAvisoQuitarMesas(datos, id, body) {
+  const aviso = document.getElementById('puesto-form-aviso-mesas');
+  aviso.innerHTML = '<strong>Esto afecta a personas ya asignadas:</strong><ul style="margin:6px 0 6px 18px; padding:0;">'
+    + datos.avisos.map(a => `<li>${escaparHtmlDiaD(a)}</li>`).join('') + '</ul>'
+    + '<small>Los votantes conservan su mesa y quedan como «mesa fuera de rango» para revisarlos; los testigos quedan sin esa mesa; los datos de Día D se conservan.</small>'
+    + '<div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">'
+    + '<button type="button" class="btn-secundario" id="btn-puesto-cancelar-quitar">Cancelar</button>'
+    + '<button type="button" class="btn-peligro" id="btn-puesto-confirmar-quitar">Quitar de todos modos</button></div>';
+  aviso.style.display = 'block';
+  const guardar = document.querySelector('#form-puesto button[type="submit"]');
+  if (guardar && typeof restaurarBotonGuardar === 'function') restaurarBotonGuardar(guardar);
+  document.getElementById('btn-puesto-cancelar-quitar').addEventListener('click', () => {
+    aviso.style.display = 'none';
+    document.getElementById('puesto-form-cantidad-mesas').value = puestoMesasOriginal;
+  });
+  document.getElementById('btn-puesto-confirmar-quitar').addEventListener('click', async () => {
+    try {
+      await api(`/dia-d/config/puestos-votacion/${id}`, { method: 'PUT', body: { ...body, confirmar: true } });
+      document.getElementById('overlay-puesto-form').classList.remove('abierto');
+      await cargarPuestosVotacion();
+    } catch (err) { mostrarToast(err.message, 'error'); }
+  });
+}
 
 async function eliminarPuesto(id) {
   if (!(await confirmarEnModal('¿Eliminar este puesto de votación?',

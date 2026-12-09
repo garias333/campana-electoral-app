@@ -1692,6 +1692,17 @@ router.get('/config/puestos-votacion', requireRole('admin', 'coordinador', 'aspi
     const detallada = req.query.cobertura === '1';
     const limiteMesas = detallada ? await leerLimiteDeMesas(pool) : 3;
     const ubicaciones = detallada ? await cargarUbicaciones(pool, puestos) : new Map();
+    /* «Según el catálogo: N mesas» para el modal de edición: total_mesas oficial de cada puesto enlazado. */
+    const mesasCatalogo = new Map();
+    if (detallada) {
+      const ids = puestos.map(p => Number(p.ctc_puesto_id)).filter(Boolean);
+      if (ids.length) {
+        try {
+          const [cat] = await pool.query(`SELECT id, total_mesas FROM ${CATALOGO}.ctc_puestos_votacion WHERE id IN (?)`, [ids]);
+          cat.forEach(c => mesasCatalogo.set(Number(c.id), Number(c.total_mesas)));
+        } catch (err) { console.warn('Sin total de mesas del catálogo:', err.code || err.message); }
+      }
+    }
     /* `&vivo=1`: el ESTADO EN VIVO de cada mesa (sin testigo, asignada, llegó, E-14, tarde). Lo pide la pantalla el día de la
        elección o cuando alguien enciende «En vivo» para ensayar. La regla es la de lib/mesasEnVivo.js, la misma del cuadro de alertas. */
     let enVivo = null;
@@ -1734,6 +1745,7 @@ router.get('/config/puestos-votacion', requireRole('admin', 'coordinador', 'aspi
         votantes_estimados: totalPorPuesto.get(p.nombre) || 0,
         ...(detallada ? {
           ...conEstadoEnVivo(p, armarDetallePuesto(p, testigosDelPuesto, votantesPorMesa.get(p.nombre), sinMesaPorPuesto.get(p.nombre), limiteMesas), enVivo),
+          mesas_catalogo: mesasCatalogo.has(Number(p.ctc_puesto_id)) ? mesasCatalogo.get(Number(p.ctc_puesto_id)) : null,
           municipio_id: (ubicaciones.get(Number(p.id)) || {}).municipio_id || null,
           municipio: (ubicaciones.get(Number(p.id)) || {}).municipio || null,
           comuna: (ubicaciones.get(Number(p.id)) || {}).comuna || null,
@@ -1772,27 +1784,124 @@ router.post('/config/puestos-votacion', requireRole('admin', 'aspirante'), async
   }
 });
 
+/**
+ * QUÉ CUELGA DE LAS MESAS QUE SE QUITARÍAN (M+1 … N) al bajar un puesto de N a M mesas.
+ * Las mesas son un NÚMERO (`cantidad_mesas`), no filas: «quitar» una mesa es bajar ese número.
+ * Por eso lo que hay que cuidar es lo que apunta a un número que quedaría fuera de rango:
+ *   · votantes (`votantes.mesa_votacion`, cruce por el nombre del puesto, como el resto de la app),
+ *   · testigos (`estructura`: `mesa_votacion` si es de mesa, `mesas_asignadas` si es de puesto),
+ *   · reportes del Día D (`dia_d_reportes`): solo se cuentan, JAMÁS se tocan.
+ * Devuelve { porMesa: [{mesa, votantes, testigos, reportes}], testigosAfectados: [...] }.
+ */
+async function huellaDeMesasQueSeQuitan(ejecutor, puesto, nuevaCantidad) {
+  const porMesa = new Map();
+  const nodo = (m) => { if (!porMesa.has(m)) porMesa.set(m, { mesa: m, votantes: 0, testigos: 0, reportes: 0 }); return porMesa.get(m); };
+  const [vot] = await ejecutor.query(
+    `SELECT mesa_votacion AS mesa, COUNT(*) AS n FROM votantes
+      WHERE puesto_votacion = ? AND mesa_votacion > ? GROUP BY mesa_votacion`, [puesto.nombre, nuevaCantidad]);
+  vot.forEach(r => { nodo(Number(r.mesa)).votantes += Number(r.n); });
+  const [rep] = await ejecutor.query(
+    `SELECT mesa_votacion AS mesa, COUNT(*) AS n FROM dia_d_reportes
+      WHERE puesto_votacion = ? AND mesa_votacion > ? GROUP BY mesa_votacion`, [puesto.nombre, nuevaCantidad]);
+  rep.forEach(r => { nodo(Number(r.mesa)).reportes += Number(r.n); });
+  const [tes] = await ejecutor.query(
+    `SELECT e.id, e.usuario_id, e.tipo_testigo, e.mesas_asignadas, e.mesa_votacion AS mesa_e, u.mesa_votacion AS mesa_u
+       FROM estructura e JOIN usuarios u ON u.id = e.usuario_id
+      WHERE e.cargo = 'testigo' AND COALESCE(e.puesto_id, u.puesto_id) = ?`, [puesto.id]);
+  const testigosAfectados = [];
+  for (const t of tes) {
+    let fuera = [];
+    if (t.tipo_testigo === 'puesto') {
+      let lista = t.mesas_asignadas;
+      if (typeof lista === 'string') { try { lista = JSON.parse(lista); } catch (_) { lista = []; } }
+      fuera = (Array.isArray(lista) ? lista : []).map(Number).filter(m => m > nuevaCantidad);
+    } else {
+      const m = Number(t.mesa_e != null ? t.mesa_e : t.mesa_u);
+      if (m > nuevaCantidad) fuera = [m];
+    }
+    if (fuera.length) {
+      testigosAfectados.push(t);
+      fuera.forEach(m => { nodo(m).testigos += 1; });
+    }
+  }
+  return { porMesa: [...porMesa.values()].sort((a, b) => a.mesa - b.mesa), testigosAfectados };
+}
+
+function textoDeAvisoMesas(porMesa) {
+  return porMesa.map((x) => {
+    const partes = [];
+    if (x.votantes) partes.push(`${x.votantes} ${x.votantes === 1 ? 'votante' : 'votantes'}`);
+    if (x.testigos) partes.push(`${x.testigos} ${x.testigos === 1 ? 'testigo' : 'testigos'}`);
+    if (x.reportes) partes.push(`${x.reportes} ${x.reportes === 1 ? 'reporte' : 'reportes'} de Día D`);
+    return `La mesa ${x.mesa} tiene ${partes.join(' y ')}`;
+  });
+}
+
 router.put('/config/puestos-votacion/:id', requireRole('admin', 'aspirante'), async (req, res) => {
   const nombre = String(req.body.nombre || '').trim();
   const cantidadMesas = Number(req.body.cantidad_mesas);
   if (!nombre) return res.status(400).json({ error: 'El nombre del puesto es obligatorio.' });
-  if (!Number.isInteger(cantidadMesas) || cantidadMesas < 1) {
-    return res.status(400).json({ error: 'La cantidad de mesas debe ser un número entero mayor a 0.' });
+  if (!Number.isInteger(cantidadMesas) || cantidadMesas < 1 || cantidadMesas > 200) {
+    return res.status(400).json({ error: 'La cantidad de mesas debe ser un número entero entre 1 y 200.' });
   }
-  const ctcPuestoId = Number(req.body.ctc_puesto_id) || null;
+  const confirmar = req.body.confirmar === true || req.body.confirmar === 'true';
+  const conexion = await pool.getConnection();
   try {
-    const [result] = await pool.query(
+    await conexion.beginTransaction();
+    const dueno = await duenoDeLaCampana(req);
+    const [[actual]] = await conexion.query(
+      `SELECT id, nombre, cantidad_mesas, ctc_puesto_id FROM dia_d_puestos_votacion WHERE id = ? AND aspirante_id = ? FOR UPDATE`,
+      [req.params.id, dueno]);
+    if (!actual) { await conexion.rollback(); return res.status(404).json({ error: 'No encontrado.' }); }
+    // Un puesto ya enlazado al catálogo conserva su enlace: departamento, municipio y puesto quedan fijos al editar.
+    const ctcPuestoId = actual.ctc_puesto_id || Number(req.body.ctc_puesto_id) || null;
+    const baja = cantidadMesas < actual.cantidad_mesas;
+    let huella = { porMesa: [], testigosAfectados: [] };
+    if (baja) {
+      huella = await huellaDeMesasQueSeQuitan(conexion, actual, cantidadMesas);
+      if (huella.porMesa.length && !confirmar) {
+        await conexion.rollback();
+        return res.status(409).json({
+          error: 'Hay mesas con datos asignados.', requiere_confirmacion: true,
+          mesas_afectadas: huella.porMesa, avisos: textoDeAvisoMesas(huella.porMesa)
+        });
+      }
+    }
+    await conexion.query(
       `UPDATE dia_d_puestos_votacion SET nombre = ?, cantidad_mesas = ?, ctc_puesto_id = ? WHERE id = ? AND aspirante_id = ?`,
-      [nombre, cantidadMesas, ctcPuestoId, req.params.id, await duenoDeLaCampana(req)]
-    );
-    if (result.affectedRows === 0) return res.status(404).json({ error: 'No encontrado.' });
-    res.json({ ok: true });
+      [nombre, cantidadMesas, ctcPuestoId, actual.id, dueno]);
+    // Testigos que vigilaban una mesa que ya no existe: quedan SIN esa mesa (siguen en el puesto).
+    // Votantes y reportes del Día D no se tocan: conservan su número y quedan «fuera de rango».
+    for (const t of huella.testigosAfectados) {
+      if (t.tipo_testigo === 'puesto') {
+        let lista = t.mesas_asignadas;
+        if (typeof lista === 'string') { try { lista = JSON.parse(lista); } catch (_) { lista = []; } }
+        const resto = (Array.isArray(lista) ? lista : []).map(Number).filter(m => m <= cantidadMesas);
+        await conexion.query(`UPDATE estructura SET mesas_asignadas = ? WHERE id = ?`, [JSON.stringify(resto), t.id]);
+      } else {
+        await conexion.query(`UPDATE estructura SET mesa_votacion = NULL WHERE id = ?`, [t.id]);
+        await conexion.query(`UPDATE usuarios SET mesa_votacion = NULL WHERE id = ? AND mesa_votacion > ?`, [t.usuario_id, cantidadMesas]);
+      }
+    }
+    if (cantidadMesas !== actual.cantidad_mesas) {
+      const quien = (req.session.usuario && (req.session.usuario.nombre || req.session.usuario.id)) || '';
+      await registrarAuditoriaEn(
+        conexion, req.session.usuario.id, 'editar_mesas_puesto', 'dia_d_puestos_votacion', actual.id,
+        `Mesas del puesto ${nombre}: de ${actual.cantidad_mesas} a ${cantidadMesas}, por ${quien}.`
+        + (huella.porMesa.length ? ` Se confirmó quitar mesas con datos: ${textoDeAvisoMesas(huella.porMesa).join('; ')}.` : ''),
+        req.ip);
+    }
+    await conexion.commit();
+    res.json({ ok: true, mesas_con_datos: huella.porMesa.length });
   } catch (err) {
+    try { await conexion.rollback(); } catch (_) {}
     if (err.code === 'ER_DUP_ENTRY') {
       return res.status(400).json({ error: 'Ese puesto del catálogo ya está en la lista de la campaña.' });
     }
     console.error(err);
     res.status(500).json({ error: 'Error editando el puesto de votación.' });
+  } finally {
+    conexion.release();
   }
 });
 
