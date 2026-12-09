@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+<style id="app-oculta-hasta-sesion">body{visibility:hidden}</style><script>setTimeout(function(){var e=document.getElementById("app-oculta-hasta-sesion");if(e)e.remove()},15000)</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0B5ED7">
@@ -595,7 +596,7 @@ async function refrescar() {
   } else nota.style.display = 'none';
 }
 
-/* ACTIVAR COMPLEMENTOS (parche 318): el resultado «Dejó una solicitud» lleva a Solicitudes ciudadanas, así que solo se ofrece con ese complemento encendido.
+/* ACTIVAR COMPLEMENTOS (parche 318): el resultado «Dejó una solicitud» lleva a Problemas comunitarios, así que solo se ofrece con ese complemento encendido.
    Sin señal se usa lo último que dijo el servidor en este celular; sin nada guardado, apagado (falla cerrado). */
 let solicitudesActivas = false;
 async function saberSiHaySolicitudes() {

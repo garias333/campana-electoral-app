@@ -313,7 +313,7 @@ app.use('/api/backup', require('./routes/backup.routes'));
 // Push: va con requireAuth y sin restricción de rol — los avisos los
 // reciben sobre todo testigos y sublíderes (ver routes/push.routes.js).
 app.use('/api/push', require('./routes/push.routes'));
-// Solicitudes ciudadanas (parche 303): módulo apagado de fábrica (solo el administrador). Un aspirante con sublicencia no pasa: no está en PERMITIDOS.
+// Problemas comunitarios (parche 303): módulo apagado de fábrica (solo el administrador). Un aspirante con sublicencia no pasa: no está en PERMITIDOS.
 app.use('/api/solicitudes', require('./routes/solicitudes.routes'));
 // Tareas (parche 305): módulo apagado de fábrica (solo el administrador). Un aspirante con sublicencia no pasa: no está en PERMITIDOS.
 app.use('/api/tareas', require('./routes/tareas.routes'));
@@ -361,7 +361,7 @@ require('./lib/reapuntarFusiones').iniciar();
 // si está en 0, sale. Ver lib/recordatorios.js: sin duplicados, con catch-up, silencio de 20:00 a 08:00 y consentimiento estricto.
 require('./lib/recordatorios').iniciar();
 
-// Solicitudes ciudadanas (parche 304): una vez al día, a partir de las 03:30 (Colombia), anonimiza lo que ya cumplió el plazo y lo deja en la
+// Problemas comunitarios (parche 304): una vez al día, a partir de las 03:30 (Colombia), anonimiza lo que ya cumplió el plazo y lo deja en la
 // auditoría. No depende de ningún cron: viaja con la aplicación. Ver lib/solicitudesMantenimiento.js.
 require('./lib/solicitudesMantenimiento').iniciar();
 
@@ -395,10 +395,10 @@ app.use('/uploads/marca', express.static(path.join(__dirname, 'uploads', 'marca'
 const SUBCARPETA_PRIVADA_DIA_D = 'dia-d';
 const { carpetaPrivadaDe } = require('./lib/carpetasPrivadas');
 async function cerrarFotosDelDiaD(req, res, next) {
-  // Las fotos de las solicitudes ciudadanas (parche 303) tampoco se sirven por aquí: salen por /api/solicitudes/:id/fotos/:fotoId.
+  // Las fotos de los problemas comunitarios (parche 303) tampoco se sirven por aquí: salen por /api/solicitudes/:id/fotos/:fotoId.
   // La lista de subcarpetas privadas es la de lib/carpetasPrivadas.js (la misma que prueba scripts/probar-solicitudes.js).
   if (carpetaPrivadaDe(req.path) === 'solicitudes') {
-    return res.status(403).json({ error: 'Esta foto se abre desde la pantalla de Solicitudes ciudadanas.' });
+    return res.status(403).json({ error: 'Esta foto se abre desde la pantalla de Problemas comunitarios.' });
   }
   // Y las de la evidencia de las tareas (parche 305): salen por /api/tareas/:id/fotos/:fotoId.
   if (carpetaPrivadaDe(req.path) === 'tareas') {
@@ -462,6 +462,8 @@ app.get('/service-worker.js', (req, res) => {
 // publicado tarde horas o días en llegarle a alguien.
 // Activar complementos (parche 318): el enlace directo a la pantalla de un complemento apagado muestra «Este complemento no está activo». Va ANTES del
 // express.static, que serviría el archivo sin preguntar (ver middleware/complemento.js).
+// Orden 184: las pantallas de /app/ no se envían sin sesión (302 a /login.html antes del HTML). Ver middleware/paginasApp.js.
+app.use(require('./middleware/paginasApp').paginasDeAppConSesion);
 app.use(require('./middleware/complemento').paginasDeComplementos);
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '10m' }));
 
@@ -482,6 +484,9 @@ app.get('/', (req, res) => {
       return res.redirect('/app/dia-d.html');
     }
     // El candidato principal: el servidor no ve el ancho de la pantalla, así que lo manda al ingreso, que sí lo ve y lo lleva a su app (celular) o al panel (computador).
+    // Orden 184: directo a su pantalla (celular → app del candidato; computador → panel), sin pasar por /login.html.
+    const destinoCand = require('./middleware/paginasApp').destinoCandidato(req.session.usuario, req);
+    if (destinoCand) return res.redirect(destinoCand);
     if (req.session.usuario.rol === 'candidato') return res.redirect('/login.html');
     // Orden 81: igual para el administrador que también es el candidato: el ingreso ve el ancho de la pantalla y lo lleva a su app (celular) o al panel (computador).
     if (req.session.usuario.rol === 'admin' && req.session.usuario.es_candidato) return res.redirect('/login.html');

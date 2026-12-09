@@ -44,8 +44,8 @@ const MODULOS = [
   { clave: 'configurar_crm', etiqueta: 'Configurar CRM' },
   // Recordatorios automáticos: la pestaña «Recordatorios» de Configuración (interruptor, fecha permitida, tope de SMS, silencio, reglas e historial).
   { clave: 'recordatorios', etiqueta: 'Recordatorios automáticos' },
-  // Solicitudes ciudadanas: necesidades del barrio que los líderes registran en campo y la campaña sigue hasta cerrarlas.
-  { clave: 'solicitudes', etiqueta: 'Solicitudes ciudadanas' },
+  // Problemas comunitarios: necesidades del barrio que los líderes registran en campo y la campaña sigue hasta cerrarlas.
+  { clave: 'solicitudes', etiqueta: 'Problemas comunitarios' },
   // Tareas y metas por zona: lo que la coordinación le asigna a su equipo (visita, entrega de material, libre) y el seguimiento hasta verificarlo.
   { clave: 'tareas', etiqueta: 'Tareas' },
   // Puerta a puerta: visitas a votantes ya registrados. Dos módulos, para que quien arma las listas no sea quien las recorre.

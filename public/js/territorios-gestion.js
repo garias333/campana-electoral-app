@@ -1078,7 +1078,7 @@
             : '<span class="tg-r-etq">Esta campaña no la usa</span>')
         : '<span class="tg-r-etq tg-r-etq-uso">No se pudo comprobar el uso</span>';
       var abierta = x.solicitud_abierta
-        ? '<span class="tg-r-etq tg-r-etq-uso">Solicitud #' + esc(x.solicitud_abierta.id) + ' abierta' + (x.solicitud_abierta.es_de_esta_campana === false ? ' (de otra campaña)' : '') + '</span>'
+        ? '<span class="tg-r-etq tg-r-etq-uso">Problema comunitario #' + esc(x.solicitud_abierta.id) + ' abierta' + (x.solicitud_abierta.es_de_esta_campana === false ? ' (de otra campaña)' : '') + '</span>'
         : '';
       var hijos = Number(x.hijos_activos) > 0 ? '<span class="tg-r-etq">' + x.hijos_activos + ' dentro</span>' : '';
       var parecidos = (x.parecido_con || []).length

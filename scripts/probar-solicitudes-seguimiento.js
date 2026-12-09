@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // scripts/probar-solicitudes-seguimiento.js
 //
-// Prueba de las SOLICITUDES CIUDADANAS, Fases 3, 4 y 5 (parche 304), del lado del servidor:
+// Prueba de las PROBLEMAS COMUNITARIOS, Fases 3, 4 y 5 (parche 304), del lado del servidor:
 //   · la anonimización AUTOMÁTICA, una vez al día y dentro del proceso: no toca nada antes del plazo (elección en el futuro, plazo sin
 //     cumplir, plazo más largo, sin fecha de elección), borra solo lo vencido, deja constancia en la auditoría, no repite en el día;
 //   · el aviso push al responsable cuando se le asigna una solicitud (sin datos del ciudadano; sin avisar a quien no puede verla);
@@ -113,7 +113,7 @@ const todoElTexto = (wb) => wb.SheetNames.map((h) => JSON.stringify(filasDe(wb, 
   await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${servidor.address().port}`;
   await q('INSERT IGNORE INTO configuracion_campana (id) VALUES (1)');
-  console.log('SOLICITUDES CIUDADANAS · FASES 3, 4 Y 5 — base «' + nombreBase + '»\n');
+  console.log('PROBLEMAS COMUNITARIOS · FASES 3, 4 Y 5 — base «' + nombreBase + '»\n');
 
   const S = require('../lib/solicitudes');
   const Seg = require('../lib/solicitudesSeguimiento');
@@ -199,7 +199,7 @@ const todoElTexto = (wb) => wb.SheetNames.map((h) => JSON.stringify(filasDe(wb, 
   const conserva = (await q('SELECT descripcion, categoria_id, barrio_texto, estado, anonimizada_en FROM solicitudes WHERE id = ?', [conDatos]))[0];
   ok(/No hay agua/.test(conserva.descripcion) && conserva.categoria_id === cat.vias && conserva.barrio_texto && conserva.estado === 'registrada' && conserva.anonimizada_en, 'y se conserva lo que ya no identifica a nadie: texto, categoría, barrio, estado', conserva);
   const aud = await audAuto();
-  ok(aud.length === 1 && aud[0].usuario_id === null && /1 solicitud\(es\)/.test(aud[0].detalle) && /2 foto\(s\)/.test(aud[0].detalle), 'queda UN apunte en la auditoría, sin usuario (lo hizo el sistema), con cuántas anonimizó', aud.map((a) => a.detalle));
+  ok(aud.length === 1 && aud[0].usuario_id === null && /1 problema\(s\)/.test(aud[0].detalle) && /2 foto\(s\)/.test(aud[0].detalle), 'queda UN apunte en la auditoría, sin usuario (lo hizo el sistema), con cuántas anonimizó', aud.map((a) => a.detalle));
   ok((await q(`SELECT usuario_id FROM solicitud_historial WHERE solicitud_id = ? AND tipo = 'anonimizada'`, [conDatos])).length === 1, 'y en el historial de la solicitud');
   ok((await q('SELECT ciudadano_nombre FROM solicitudes WHERE id = ?', [sinDatos]))[0].ciudadano_nombre === null && !(await q('SELECT anonimizada_en FROM solicitudes WHERE id = ?', [sinDatos]))[0].anonimizada_en, 'la que nunca tuvo datos no se marca como anonimizada');
   v = await vuelta();
@@ -225,9 +225,9 @@ const todoElTexto = (wb) => wb.SheetNames.map((h) => JSON.stringify(filasDe(wb, 
   const a1 = await pedir('PUT', `/${secreta}/responsable`, { usuario: admin, json: { responsable_id: l1.id } });
   ok(a1.status === 200 && a1.datos.aviso_enviado === true && avisos.length === 1 && avisos[0].id === l1.id, 'al asignar a un líder que puede ver el módulo, le llega el aviso', [a1.datos, avisos.length]);
   const cuerpo = avisos[0] && avisos[0].cuerpo || '';
-  ok(avisos[0] && avisos[0].titulo === 'Te asignaron una solicitud' && /Agua/.test(cuerpo) && /El Carmen/.test(cuerpo) && cuerpo.length <= 140, 'el aviso dice la categoría y el barrio, y cabe en 140 caracteres', avisos[0]);
+  ok(avisos[0] && avisos[0].titulo === 'Te asignaron un problema' && /Acueducto/.test(cuerpo) && /El Carmen/.test(cuerpo) && cuerpo.length <= 140, 'el aviso dice la categoría y el barrio, y cabe en 140 caracteres', avisos[0]);
   ok(!/Rosa|Secreta|3109876543|techo|señora/i.test(JSON.stringify(avisos[0])), 'el aviso NO lleva el nombre, el teléfono ni el texto de la solicitud');
-  ok(avisos[0] && avisos[0].url === '/app/mis-solicitudes.html', 'y abre «Mis solicitudes»', avisos[0] && avisos[0].url);
+  ok(avisos[0] && avisos[0].url === '/app/mis-solicitudes.html', 'y abre «Mis problemas reportados»', avisos[0] && avisos[0].url);
   avisos.length = 0;
   const a2 = await pedir('PUT', `/${secreta}/responsable`, { usuario: admin, json: { responsable_id: admin.id } });
   ok(a2.status === 200 && avisos.length === 0 && a2.datos.aviso_enviado === false, 'quien se asigna a sí mismo no se avisa solo');
@@ -281,7 +281,7 @@ const todoElTexto = (wb) => wb.SheetNames.map((h) => JSON.stringify(filasDe(wb, 
   r = await R.vuelta({ ahora });
   ok(enviados.length === 1 && enviados[0].usuario === l1.id && enviados[0].canal === 'push', 'encendida: sale UN aviso, al responsable de la solicitud quieta', enviados.map((e) => [e.usuario, e.texto]));
   ok(enviados[0] && /Vías/.test(enviados[0].texto) && /Barrio Viejo/.test(enviados[0].texto) && /20 días/.test(enviados[0].texto) && /^Lider/.test(enviados[0].texto), 'dice la categoría, el barrio y los días (20), con el nombre de pila de quien lo recibe', enviados[0] && enviados[0].texto);
-  ok(enviados[0] && enviados[0].asunto === 'Solicitud sin movimiento' && !/Pedro|Secreto|3205550000/.test(JSON.stringify(enviados[0])), 'el aviso no lleva datos del ciudadano');
+  ok(enviados[0] && enviados[0].asunto === 'Problema sin movimiento' && !/Pedro|Secreto|3205550000/.test(JSON.stringify(enviados[0])), 'el aviso no lleva datos del ciudadano');
   ok(!enviados.some((e) => /Nuevo|Cerrado|Sin Responsable|Sin Acceso/.test(e.texto)), 'NO avisa de la reciente (3 días), la cerrada, la que no tiene responsable ni la de quien no puede ver el módulo');
   r = await R.vuelta({ ahora: new Date(ahora.getTime() + 60000) });
   ok(enviados.length === 1 && r.candidatos === 0, 'una segunda vuelta no repite el aviso (una vez por ocurrencia)');
@@ -387,7 +387,7 @@ const todoElTexto = (wb) => wb.SheetNames.map((h) => JSON.stringify(filasDe(wb, 
   console.log('\n   Mapa');
   const ma = (await mapa(admin)).datos;
   ok(ma.total === 7 && ma.con_ubicacion === 5 && ma.sin_ubicacion === 2 && ma.zonas.length === 3, 'ADMINISTRADOR: 5 solicitudes con GPS en 3 zonas; 2 sin ubicación no aparecen', [ma.total, ma.con_ubicacion, ma.zonas.length]);
-  ok(ma.zonas[0].n === 3 && ma.zonas[0].categorias.map((c) => `${c.nombre}:${c.n}`).join() === 'Vías:2,Agua:1', 'la zona del Barrio A agrupa las 3 y las reparte por categoría', ma.zonas[0]);
+  ok(ma.zonas[0].n === 3 && ma.zonas[0].categorias.map((c) => `${c.nombre}:${c.n}`).join() === 'Vías:2,Acueducto:1', 'la zona del Barrio A agrupa las 3 y las reparte por categoría', ma.zonas[0]);
   ok(ma.zonas.every((z) => Object.keys(z).sort().join() === 'categorias,lat,lng,n' && z.categorias.every((c) => Object.keys(c).sort().join() === 'n,nombre')), 'cada zona trae SOLO lat, lng, n y categorías');
   const crudo = JSON.stringify(ma);
   ok(!/Rosa|Secreta|3109876543|hueco|Barrio|ciudadano|foto|descripcion|telefono|nombre_usuario|cliente_uuid/i.test(crudo.replace(/"nombre":"(Vías|Agua|Luz|Empleo|Salud|Otras)"/g, '')), 'el mapa NO lleva nombres, teléfonos, textos, barrios, fotos ni identificadores', crudo.slice(0, 300));
@@ -415,7 +415,7 @@ const todoElTexto = (wb) => wb.SheetNames.map((h) => JSON.stringify(filasDe(wb, 
   ok(filasDiag.slice(1).reduce((a, f) => a + Number(f[6]), 0) === 7, 'y las filas suman las 7 solicitudes');
   const textoDiag = todoElTexto(wb1);
   ok(!/Rosa|Secreta|3109876543|hueco|doña|ciudadano_|Pedro|Marta/i.test(textoDiag), 'el diagnóstico NO lleva datos personales ni el texto de ninguna solicitud');
-  ok(/3 *\b|3,/.test(JSON.stringify(filasDe(wb1, 'Cómo leerlo'))) && /Solicitudes contadas/.test(textoDiag), 'y su hoja «Cómo leerlo» dice los filtros, el conteo y los tiempos');
+  ok(/3 *\b|3,/.test(JSON.stringify(filasDe(wb1, 'Cómo leerlo'))) && /Problemas contados/.test(textoDiag), 'y su hoja «Cómo leerlo» dice los filtros, el conteo y los tiempos');
   ok((await q(`SELECT detalle FROM auditoria WHERE accion = 'exportar_excel' AND entidad = 'solicitudes'`)).some((a) => /sin datos personales/.test(a.detalle)), 'queda en la auditoría');
   // Quien tenga Exportar: solo lo suyo.
   await permisos('lider', 1, 0, 1, 0);
@@ -429,7 +429,7 @@ const todoElTexto = (wb) => wb.SheetNames.map((h) => JSON.stringify(filasDe(wb, 
   // Detalle: solo administrador.
   const dt = await pedir('GET', '/exportar/detalle', { usuario: admin });
   ok(dt.status === 200 && /detalle-solicitudes-\d{4}-\d{2}-\d{2}\.xlsx/.test(dt.disposicion), 'ADMINISTRADOR: descarga el detalle', [dt.status, dt.disposicion]);
-  const wbD = libro(dt), filasD = filasDe(wbD, 'Solicitudes');
+  const wbD = libro(dt), filasD = filasDe(wbD, 'Problemas comunitarios');
   ok(filasD.length === 8 && filasD[0][14] === 'Teléfono (enmascarado)', '7 solicitudes más la cabecera', [filasD.length, filasD[0]]);
   const filaRosa = filasD.find((f) => f[0] === sol.a1);
   ok(filaRosa && filaRosa[13] === 'Rosa Secreta' && filaRosa[14] === '*** *** 6543', 'el teléfono sale ENMASCARADO (solo el final) y el nombre, porque el ciudadano autorizó', filaRosa && [filaRosa[13], filaRosa[14]]);
@@ -443,7 +443,7 @@ const todoElTexto = (wb) => wb.SheetNames.map((h) => JSON.stringify(filasDe(wb, 
   ok(audD.length === 1 && audD[0].usuario_id === 1 && /7 fila\(s\)/.test(audD[0].detalle) && /enmascarado/.test(audD[0].detalle), 'el detalle queda en la auditoría: quién, cuántas filas y que salió enmascarado', audD.map((a) => a.detalle));
   ok((await q(`SELECT COUNT(*) n FROM auditoria WHERE accion = 'exportar_excel_detalle'`))[0].n === 1, 'y los intentos rechazados no dejan un apunte de exportación');
   const dtf = await pedir('GET', '/exportar/detalle?estado=cerrada', { usuario: admin });
-  ok(dtf.status === 200 && filasDe(libro(dtf), 'Solicitudes').length === 2, 'el detalle respeta los filtros (cerrada: 1 fila)');
+  ok(dtf.status === 200 && filasDe(libro(dtf), 'Problemas comunitarios').length === 2, 'el detalle respeta los filtros (cerrada: 1 fila)');
   // Los números de MySQL en el panel no son textos.
   ok(typeof pa.datos.total === 'number' && typeof pa.datos.porCategoria[0].total === 'number' && typeof pa.datos.sinMovimiento.n === 'number', 'los conteos viajan como números');
 

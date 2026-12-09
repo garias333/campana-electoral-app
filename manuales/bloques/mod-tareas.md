@@ -62,7 +62,7 @@ Se admiten hasta **tres fotos** por tarea. La ubicación es **opcional y una sol
 
 ## Conservación de las fotos
 
-Las fotos de las tareas se guardan el mismo plazo que los datos de las solicitudes ciudadanas: pasados los meses que fije la campaña después de la fecha principal, el sistema las borra solo, una vez al día. La tarea se conserva con todo lo demás y queda anotado en su historial.
+Las fotos de las tareas se guardan el mismo plazo que los datos de los problemas comunitarios: pasados los meses que fije la campaña después de la fecha principal, el sistema las borra solo, una vez al día. La tarea se conserva con todo lo demás y queda anotado en su historial.
 
 ## Avisos
 

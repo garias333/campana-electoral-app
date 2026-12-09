@@ -52,7 +52,7 @@ const IMPORTAR_EXPORTAR_POR_DEFECTO = {
   // Logística del día D (orden 39): la lista de compras y la lista por puesto en Excel.
   logistica_dia_d: ['admin', 'coordinador'],
   configuracion: ['admin'],
-  // Solicitudes ciudadanas (parche 304): el «Diagnóstico de necesidades del territorio» (Excel agregado, sin datos personales). El detalle
+  // Problemas comunitarios (parche 304): el «Diagnóstico de necesidades del territorio» (Excel agregado, sin datos personales). El detalle
   // con nombres es solo del administrador, tenga o no esta casilla. No hay importación.
   solicitudes: ['admin'],
   // Tareas (parche 306): el Excel agregado de cumplimiento por zona (sin nombres de nadie). No hay importación.

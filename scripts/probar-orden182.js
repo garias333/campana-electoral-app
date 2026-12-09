@@ -266,7 +266,7 @@ async function permisos(rol, v, e, a) {
     return { grupo: i, globo: globo && !globo.hidden ? globo.textContent : null, color: globo && getComputedStyle(globo).backgroundColor, orden: ent }; })()`);
   ok(menu.grupo === 0 && menu.globo === '3' && menu.color === 'rgb(214, 58, 58)', 'en el menú, «Mis tareas» va en el primer grupo con el globo rojo (3 = pendientes + vencidas)', menu);
   const iM = menu.orden.indexOf('Mis tareas');
-  ok(iM >= 0 && !(menu.orden.indexOf('Registrar una solicitud') >= 0 && menu.orden.indexOf('Registrar una solicitud') < iM), '…y arriba de Registrar una solicitud / Mis solicitudes', menu.orden);
+  ok(iM >= 0 && !(menu.orden.indexOf('Reportar un problema') >= 0 && menu.orden.indexOf('Reportar un problema') < iM), '…y arriba de Reportar un problema / Mis problemas reportados', menu.orden);
   await foto('01-lider-inicio-390');
   await ev(`window.scrollTo(0, 0)`);
   // sin tareas pendientes: tarjeta pequeña gris

@@ -1,10 +1,11 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+<style id="app-oculta-hasta-sesion">body{visibility:hidden}</style><script>setTimeout(function(){var e=document.getElementById("app-oculta-hasta-sesion");if(e)e.remove()},15000)</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0B5ED7">
-<title>Nueva solicitud · Estrategia</title>
+<title>Reportar un problema · Estrategia</title>
 <link rel="manifest" href="/app/manifest.json">
 <link rel="apple-touch-icon" href="/app/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,7 +14,7 @@
 <meta name="apple-mobile-web-app-title" content="Estrategia">
 <link rel="stylesheet" href="/app/estilos-app.css">
 <style>
-  /* SOLICITUDES CIUDADANAS, el registro (parche 303): cuatro pasos, también sin señal. Pensada a 360 px. */
+  /* PROBLEMAS COMUNITARIOS, el registro (parche 303): cuatro pasos, también sin señal. Pensada a 360 px. */
   .progreso { font-size: 0.8rem; color: var(--texto-2); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 4px; }
   .barra-progreso { height: 7px; background: var(--borde); border-radius: 99px; margin-bottom: 18px; overflow: hidden; }
   .barra-progreso > i { display: block; height: 100%; background: var(--marca-amarillo); width: 25%; transition: width .2s; }
@@ -79,7 +80,7 @@
       <small style="display:block; margin:6px 0 16px; color:var(--muted)">Hasta 3 fotos. Son opcionales. Evita que salgan rostros de niños o placas de vehículos.</small>
       <input type="file" id="archivo-foto" accept="image/*" hidden>
       <button type="button" class="btn-app btn-app-secundario" id="btn-ubicacion">📍 Usar mi ubicación</button>
-      <p class="estado-ubicacion" id="estado-ubicacion">La ubicación es opcional. Si no la compartes o no hay señal, la solicitud se guarda igual.</p>
+      <p class="estado-ubicacion" id="estado-ubicacion">La ubicación es opcional. Si no la compartes o no hay señal, el problema se guarda igual.</p>
     </section>
 
     <section class="paso" data-paso="3">
@@ -117,10 +118,10 @@
 
   <div id="hecho" class="hecho-app" style="display:none;">
     <div class="grande" id="hecho-icono">✅</div>
-    <h2 id="hecho-titulo">Solicitud registrada</h2>
+    <h2 id="hecho-titulo">Problema reportado</h2>
     <p id="hecho-texto" style="color:var(--muted)"></p>
     <button type="button" class="btn-app btn-app-primario" id="btn-otra" style="margin-bottom:10px;">Registrar otra</button>
-    <button type="button" class="btn-app btn-app-secundario" id="btn-ver">Ver mis solicitudes</button>
+    <button type="button" class="btn-app btn-app-secundario" id="btn-ver">Ver mis problemas reportados</button>
   </div>
 </main>
 
@@ -166,7 +167,7 @@ function mostrarPaso(n) {
   $('progreso').textContent = `Paso ${n} de 4`;
   $('barra-progreso').style.width = (n * 25) + '%';
   $('btn-atras').style.display = n > 1 ? 'block' : 'none';
-  $('btn-siguiente').textContent = n === 4 ? 'Guardar solicitud' : 'Siguiente →';
+  $('btn-siguiente').textContent = n === 4 ? 'Guardar problema' : 'Siguiente →';
   aviso('');
   limpiarErrores(document.getElementById('formulario'));
   window.scrollTo(0, 0);
@@ -274,7 +275,7 @@ async function guardar() {
   try {
     const resto = (await listarColaOffline(STORE)).find((r) => r.clienteUuid === registro.clienteUuid);
     if (!resto) subido = true;
-    // Un rechazo del servidor NO se borra de la cola (parche 307): queda «fallido», visible en «Mis solicitudes», con su motivo y los botones
+    // Un rechazo del servidor NO se borra de la cola (parche 307): queda «fallido», visible en «Mis problemas reportados», con su motivo y los botones
     // «Reintentar» y «Descartar». Antes se borraba aquí mismo y, si la persona cerraba el aviso, el registro y todo su trabajo se perdían sin rastro.
     else if (resto.estado === 'fallido') { rechazo = resto.error || 'No se pudo registrar.'; }
   } catch (_) { /* se queda como pendiente */ }
@@ -282,10 +283,10 @@ async function guardar() {
   $('formulario').style.display = 'none';
   $('hecho').style.display = 'block';
   $('hecho-icono').textContent = rechazo ? '⚠️' : (subido ? '✅' : '📥');
-  $('hecho-titulo').textContent = rechazo ? 'No se pudo registrar' : (subido ? 'Solicitud registrada' : 'Guardada en tu celular');
+  $('hecho-titulo').textContent = rechazo ? 'No se pudo registrar' : (subido ? 'Problema reportado' : 'Guardado en tu celular');
   $('hecho-texto').textContent = rechazo
-    ? `${rechazo} Quedó guardada en este celular: en «Mis solicitudes» puedes reintentarla o descartarla.`
-    : (subido ? 'Quedó anotada y el equipo le hará seguimiento.' : 'No hay señal en este momento: la solicitud se sube sola cuando vuelva la conexión. Puedes verla en «Mis solicitudes».');
+    ? `${rechazo} Quedó guardado en este celular: en «Mis problemas reportados» puedes reintentarla o descartarla.`
+    : (subido ? 'Quedó anotada y el equipo le hará seguimiento.' : 'No hay señal en este momento: el problema se sube solo cuando vuelva la conexión. Puedes verla en «Mis problemas reportados».');
 }
 
 function reiniciar() {
@@ -295,7 +296,7 @@ function reiniciar() {
   $('f-autoriza').checked = false; $('datos-ciudadano').style.display = 'none';
   $('categorias').querySelectorAll('button').forEach((x) => x.classList.remove('elegida'));
   $('ayuda-categoria').style.display = 'none';
-  $('estado-ubicacion').textContent = 'La ubicación es opcional. Si no la compartes o no hay señal, la solicitud se guarda igual.';
+  $('estado-ubicacion').textContent = 'La ubicación es opcional. Si no la compartes o no hay señal, el problema se guarda igual.';
   pintarFotos();
   $('hecho').style.display = 'none'; $('formulario').style.display = 'block';
   mostrarPaso(1);
@@ -324,7 +325,7 @@ async function cargarReferencias() {
 (async () => {
   const usuario = await requerirSesionApp();
   if (!usuario) return;
-  pintarBarraApp('Nueva solicitud', 'Una necesidad del barrio o la vereda', '/app/mis-solicitudes.html');
+  pintarBarraApp('Reportar un problema', 'Una necesidad del barrio o la vereda', '/app/mis-solicitudes.html');
   await cargarReferencias();
   window.addEventListener('online', () => { sincronizarCola(STORE, '/solicitudes', construirFormData).catch(() => {}); });
   $('btn-foto').addEventListener('click', () => $('archivo-foto').click());
@@ -339,7 +340,7 @@ async function cargarReferencias() {
   $('btn-ubicacion').addEventListener('click', async () => {
     $('estado-ubicacion').textContent = 'Buscando tu ubicación…';
     ubicacion = await pedirUbicacion();
-    $('estado-ubicacion').textContent = ubicacion ? `Ubicación guardada (±${ubicacion.precision_m} m).` : 'No se pudo obtener la ubicación. No pasa nada: la solicitud se guarda igual.';
+    $('estado-ubicacion').textContent = ubicacion ? `Ubicación guardada (±${ubicacion.precision_m} m).` : 'No se pudo obtener la ubicación. No pasa nada: el problema se guarda igual.';
   });
   $('f-autoriza').addEventListener('change', () => { $('datos-ciudadano').style.display = $('f-autoriza').checked ? 'block' : 'none'; });
   $('btn-atras').addEventListener('click', () => mostrarPaso(Math.max(1, paso - 1)));

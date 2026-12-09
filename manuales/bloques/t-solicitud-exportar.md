@@ -7,14 +7,14 @@ icono: descargar
 modulo: solicitudes
 nivel: importar
 roles:
-ruta: Escritorio: Electoral > Solicitudes ciudadanas
+ruta: Escritorio: Electoral > Problemas comunitarios
 captura:
 ---
-Sirve para llevarte a un archivo el conteo de las necesidades que la gente ha contado: cuántas solicitudes hay por categoría, por barrio o vereda y por estado. El archivo **no lleva nombres, teléfonos, fotos ni el texto de ninguna solicitud**.
+Sirve para llevarte a un archivo el conteo de las necesidades que la gente ha contado: cuántos problemas hay por categoría, por barrio o vereda y por estado. El archivo **no lleva nombres, teléfonos, fotos ni el texto de ningún problema**.
 
 ## Pasos
 
-1. En el menú del computador, entra a Solicitudes ciudadanas.
+1. En el menú del computador, entra a Problemas comunitarios.
 2. Abre la pestaña [[Panel]].
 3. Si quieres acotarlo, elige las fechas de registro en [[Registradas desde]] y [[Hasta]].
 4. Toca [[Descargar el diagnóstico de necesidades (Excel)]].
@@ -24,7 +24,7 @@ Se descarga un archivo con tres hojas: *Diagnóstico* (categoría por barrio, co
 :::
 
 ::: cuidado
-El detalle solicitud por solicitud, con el texto de cada una, es **solo del administrador**: aparece como [[Descargar el detalle (solo administrador)]] y deja constancia en la auditoría. El teléfono sale enmascarado y el archivo no se reenvía.
+El detalle problema por problema, con el texto de cada uno, es **solo del administrador**: aparece como [[Descargar el detalle (solo administrador)]] y deja constancia en la auditoría. El teléfono sale enmascarado y el archivo no se reenvía.
 :::
 
 ::: consejo

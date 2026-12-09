@@ -73,7 +73,19 @@ async function activarModoCandidatoApp(usuario) {
   return usuario;
 }
 
+/* Orden 184: las pantallas de /app/ nacen con el cuerpo oculto (<style id="app-oculta-hasta-sesion"> en su <head>) y se muestran SOLO cuando /api/auth/me confirmó la sesión. */
+function mostrarPantallaApp() {
+  const e = document.getElementById('app-oculta-hasta-sesion');
+  if (e) e.remove();
+}
+
 async function requerirSesionApp() {
+  const usuario = await requerirSesionAppInterno();
+  if (usuario) mostrarPantallaApp();
+  return usuario;
+}
+
+async function requerirSesionAppInterno() {
   /* NO SE ENTRA POR LA COOKIE VIEJA (parche 329, orden 43). Si alguien cerró sesión SIN señal, `logout_pendiente` sigue puesto y la cookie del
      servidor todavía vale: entrar por ella sería entrar COMO la persona anterior, con sus datos. Mientras eso dure —y no haya otra cuenta activa
      de dispositivo— se muestra el login (después de intentar cerrar la sesión vieja en el servidor). Con otra cuenta activa la entrada sigue y el
@@ -189,6 +201,7 @@ async function requerirSesionApp() {
       + '<a href="/app/inicio.html" style="background:#0B5ED7; color:#fff; text-decoration:none;'
       + 'padding:11px 18px; border-radius:9px; font-weight:600;">Volver al inicio</a>';
     document.body.appendChild(aviso);
+    mostrarPantallaApp();
     return null;
   }
   sessionStorage.setItem('app_rebote_login', window.location.pathname);

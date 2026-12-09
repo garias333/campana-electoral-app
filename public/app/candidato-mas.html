@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+<style id="app-oculta-hasta-sesion">body{visibility:hidden}</style><script>setTimeout(function(){var e=document.getElementById("app-oculta-hasta-sesion");if(e)e.remove()},15000)</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0B5ED7">
@@ -51,7 +52,7 @@ function pintarMenu(s) {
       s.registro && { ic: '➕', texto: 'Registrar en la estructura territorial', href: '/territorial.html?app=1&volver=/app/candidato.html#nuevo' },
       { ic: '🗳️', texto: 'Consultar puesto de votación', href: '/app/puesto-votacion.html' } ] },
     { titulo: 'Seguimiento', items: [
-      s.solicitudes && { ic: '📨', texto: 'Solicitudes', href: '/app/candidato-seguimiento.html?seccion=solicitudes' },
+      s.solicitudes && { ic: '📨', texto: 'Problemas comunitarios', href: '/app/candidato-seguimiento.html?seccion=solicitudes' },
       s.tareas && { ic: '✅', texto: 'Tareas', href: '/app/candidato-seguimiento.html?seccion=tareas' },
       s.puerta && { ic: '🚪', texto: 'Puerta a puerta', href: '/app/candidato-seguimiento.html?seccion=puerta' },
       s.dia_d && { ic: '🏁', texto: 'Día D · avance de votación', href: '/app/candidato-seguimiento.html?seccion=dia_d' } ] },

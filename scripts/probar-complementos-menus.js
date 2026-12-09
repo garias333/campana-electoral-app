@@ -55,8 +55,8 @@ async function persona(nombre, rol) {
 }
 
 // Los textos del menú del computador y del celular de cada complemento (los de common.js e inicio.html).
-const PC = ['Solicitudes ciudadanas', 'Tareas', 'Puerta a puerta', 'Puerta a puerta panel', 'Alertas del Día D', 'Resultados y reclamaciones', 'Transporte del Día D', 'Logística del Día D', 'FINANZAS'];
-const CEL = ['Registrar una solicitud', 'Mis solicitudes', 'Solicitudes ciudadanas', 'Mis tareas', 'Tareas', 'Puerta a puerta', 'Alertas Día D', 'Transporte Día D', 'Logística Día D', 'Faltan por votar'];
+const PC = ['Problemas comunitarios', 'Tareas', 'Puerta a puerta', 'Puerta a puerta panel', 'Alertas del Día D', 'Resultados y reclamaciones', 'Transporte del Día D', 'Logística del Día D', 'FINANZAS'];
+const CEL = ['Reportar un problema', 'Mis problemas reportados', 'Problemas comunitarios', 'Mis tareas', 'Tareas', 'Puerta a puerta', 'Alertas Día D', 'Transporte Día D', 'Logística Día D', 'Faltan por votar'];
 const MODULOS = ['solicitudes', 'tareas', 'puerta_listas', 'puerta_visitas', 'alertas_dia_d', 'resultados_dia_d', 'transporte_dia_d', 'logistica_dia_d', 'rescate_votos', 'finanzas'];
 const ROLES = ['admin', 'coordinador', 'lider', 'sublider'];
 
@@ -157,15 +157,15 @@ const ROLES = ['admin', 'coordinador', 'lider', 'sublider'];
       ok(PC.every((t) => pc.includes(t)) && !pc.includes('Activar complementos'), 'coordinador · computador: las 9 (la matriz está abierta) y NO «Activar complementos»', PC.filter((t) => !pc.includes(t)));
       await entrarComo(gente.líder); await ir('/votantes.html');
       pc = await menuPC();
-      ok(pc.includes('Solicitudes ciudadanas') && pc.includes('Tareas') && !pc.includes('Activar complementos'), 'líder · computador: según la matriz abierta, y sin «Activar complementos»');
+      ok(pc.includes('Problemas comunitarios') && pc.includes('Tareas') && !pc.includes('Activar complementos'), 'líder · computador: según la matriz abierta, y sin «Activar complementos»');
       await celular();
       for (const quien of ['administrador', 'coordinador', 'líder', 'sublíder']) {
         await entrarComo(gente[quien]);
         await ir('/app/inicio.html', 3500);
         const cel = await menuCel();
-        const esperado = quien === 'administrador' ? ['Solicitudes ciudadanas', 'Registrar una solicitud', 'Tareas', 'Puerta a puerta', 'Alertas Día D', 'Transporte Día D', 'Logística Día D', 'Faltan por votar']
-          : quien === 'coordinador' ? ['Registrar una solicitud', 'Mis solicitudes', 'Mis tareas', 'Puerta a puerta', 'Alertas Día D', 'Transporte Día D', 'Logística Día D', 'Faltan por votar']
-            : ['Registrar una solicitud', 'Mis solicitudes', 'Mis tareas', 'Puerta a puerta', 'Faltan por votar'];
+        const esperado = quien === 'administrador' ? ['Problemas comunitarios', 'Reportar un problema', 'Tareas', 'Puerta a puerta', 'Alertas Día D', 'Transporte Día D', 'Logística Día D', 'Faltan por votar']
+          : quien === 'coordinador' ? ['Reportar un problema', 'Mis problemas reportados', 'Mis tareas', 'Puerta a puerta', 'Alertas Día D', 'Transporte Día D', 'Logística Día D', 'Faltan por votar']
+            : ['Reportar un problema', 'Mis problemas reportados', 'Mis tareas', 'Puerta a puerta', 'Faltan por votar'];
         ok(esperado.every((t) => cel.includes(t)), `${quien} · celular: ${esperado.length} entradas de complementos (según la matriz abierta)`, esperado.filter((t) => !cel.includes(t)));
         ok(await sinSeparadoresDobles(), `${quien} · celular: sin separadores dobles`);
         if (quien === 'líder') ok(!cel.includes('Alertas Día D') && !cel.includes('Transporte Día D'), 'líder · celular: no ve las de coordinación (no están en su menú)');

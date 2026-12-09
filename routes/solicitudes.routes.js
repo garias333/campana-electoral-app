@@ -1,5 +1,5 @@
 /**
- * SOLICITUDES CIUDADANAS: las rutas (parche 303). La regla vive en lib/solicitudes.js y el alcance en lib/alcanceSolicitudes.js.
+ * PROBLEMAS COMUNITARIOS: las rutas (parche 303). La regla vive en lib/solicitudes.js y el alcance en lib/alcanceSolicitudes.js.
  *
  *   GET  /categorias            las categorías (quien registra ve las activas; el administrador, todas)
  *   POST /categorias            (admin) crear · PUT /categorias/:id  (admin) renombrar, ordenar, activar o desactivar
@@ -13,7 +13,7 @@
  *   GET  /exportar/diagnostico  Excel agregado categoría × barrio × estado, SIN datos personales (quien tenga «Importar / Exportar»)
  *   GET  /exportar/detalle      Excel por solicitud, con teléfono enmascarado: SOLO el administrador, y queda en la auditoría
  *   GET  /:id                   el detalle, con historial (las notas internas solo las ven quienes pueden editar)
- *   GET  /:id/fotos/:fotoId     una foto, si la solicitud está dentro del alcance
+ *   GET  /:id/fotos/:fotoId     una foto, si el problema está dentro del alcance
  *   PUT  /:id/estado · PUT /:id/responsable · POST /:id/notas · POST /:id/anonimizar (admin)
  *
  * PERMISOS. «Ver» el módulo `solicitudes` para todo; «Agregar» para registrar; «Editar» para cambiar estado, asignar y anotar. Se
@@ -48,9 +48,9 @@ const subida = multer({ storage: multer.memoryStorage(), limits: { fileSize: S.T
 const exigir = (nivel) => async (req, res, next) => {
   const p = await S.permisosDe(req.session.usuario);
   req.permisos = p;
-  if (!p.ver) return res.status(403).json({ error: 'Tu tipo de usuario no tiene acceso a las solicitudes. Si lo necesitas, pídeselo al administrador de la campaña.' });
-  if (nivel === 'agregar' && !p.agregar) return res.status(403).json({ error: 'Tu tipo de usuario puede ver las solicitudes pero no registrarlas.' });
-  if (nivel === 'editar' && !p.editar) return res.status(403).json({ error: 'Tu tipo de usuario puede ver las solicitudes pero no cambiarlas.' });
+  if (!p.ver) return res.status(403).json({ error: 'Tu tipo de usuario no tiene acceso a los problemas. Si lo necesitas, pídeselo al administrador de la campaña.' });
+  if (nivel === 'agregar' && !p.agregar) return res.status(403).json({ error: 'Tu tipo de usuario puede ver los problemas pero no registrarlas.' });
+  if (nivel === 'editar' && !p.editar) return res.status(403).json({ error: 'Tu tipo de usuario puede ver los problemas pero no cambiarlas.' });
   next();
 };
 const soloAdmin = (req, res, next) => (req.session.usuario.rol === 'admin' ? next() : res.status(403).json({ error: 'Esto es solo del administrador.' }));
@@ -75,7 +75,7 @@ async function dentroDelAlcance(req, id) {
 /* ----------------------------------------------------------------------------------------------------------- ZONAS */
 
 /**
- * Las zonas para elegir en «Registrar una solicitud» (parche 307), con la MISMA degradación que Tareas y Encuestas (lib/zonas.js): barrios,
+ * Las zonas para elegir en «Reportar un problema» (parche 307), con la MISMA degradación que Tareas y Encuestas (lib/zonas.js): barrios,
  * veredas, comunas y corregimientos; si no hay ninguno, municipios; si no hay catálogo, `nivel: 'texto'` y se escribe a mano. Antes la pantalla
  * pedía todo `/territorial/territorios` y se quedaba solo con barrios y veredas: una campaña con comunas y sin barrios veía la lista vacía.
  * Va ANTES de `/:id`, que no es una zona.
@@ -92,6 +92,8 @@ router.get('/categorias', exigir('ver'), async (req, res) => {
     const [filas] = await pool.query(
       `SELECT c.id, c.clave, c.nombre, c.ayuda, c.orden, c.activa, (SELECT COUNT(*) FROM solicitudes s WHERE s.categoria_id = c.id) AS solicitudes
          FROM solicitud_categorias c ${todas ? '' : 'WHERE c.activa = 1'} ORDER BY c.orden, c.id`);
+    // Orden 184: alfabético por nombre, «Otras» siempre al final, sin importar el campo `orden` (el administrador puede haberlo movido).
+    filas.sort((a, b) => (a.clave === 'otras') - (b.clave === 'otras') || String(a.nombre).localeCompare(String(b.nombre), 'es', { sensitivity: 'base' }) || a.id - b.id);
     res.json({ categorias: filas.map((c) => ({ ...c, activa: Number(c.activa) })) });
   } catch (e) { responder(res, e); }
 });
@@ -156,14 +158,14 @@ router.put('/config', exigir('editar'), soloAdmin, async (req, res) => {
       if (!Number.isInteger(n) || n < 1 || n > 120) return res.status(400).json({ error: 'Los meses tienen que ser un número entero entre 1 y 120.' });
       const [[antes]] = await pool.query('SELECT anonimizar_solicitudes_meses AS meses FROM configuracion_campana WHERE id = 1');
       sets.push('anonimizar_solicitudes_meses = ?'); valores.push(n);
-      if (!antes || Number(antes.meses) !== n) cambios.push(`Meses para anonimizar las solicitudes después de la elección: ${antes ? antes.meses : '—'} → ${n}.`);
+      if (!antes || Number(antes.meses) !== n) cambios.push(`Meses para anonimizar los problemas después de la elección: ${antes ? antes.meses : '—'} → ${n}.`);
     }
     if (b.dias_sin_movimiento !== undefined) {
       const d = Number(b.dias_sin_movimiento);
       if (!Number.isInteger(d) || d < 1 || d > 365) return res.status(400).json({ error: 'Los días sin movimiento tienen que ser un número entero entre 1 y 365.' });
       const antes = await Seg.diasSinMovimiento();
       sets.push('solicitud_dias_sin_movimiento = ?'); valores.push(d);
-      if (antes !== d) cambios.push(`Días sin movimiento para avisar al responsable de una solicitud: ${antes} → ${d}.`);
+      if (antes !== d) cambios.push(`Días sin movimiento para avisar al responsable de un problema: ${antes} → ${d}.`);
     }
     if (!sets.length) return res.status(400).json({ error: 'No llegó nada que guardar.' });
     await pool.query(`UPDATE configuracion_campana SET ${sets.join(', ')} WHERE id = 1`, valores);
@@ -193,7 +195,7 @@ router.post('/', exigir('agregar'), (req, res, next) => subida.array('fotos', S.
       throw e;
     }
     if (!r.duplicado) {
-      await registrarAuditoria(req.session.usuario.id, 'solicitud_registrar', 'solicitudes', r.id, `Registró una solicitud de ${r.categoria || 'una categoría'}${r.fotos ? ` con ${r.fotos} foto(s)` : ''}.`, req.ip);
+      await registrarAuditoria(req.session.usuario.id, 'solicitud_registrar', 'solicitudes', r.id, `Registró un problema de ${r.categoria || 'una categoría'}${r.fotos ? ` con ${r.fotos} foto(s)` : ''}.`, req.ip);
     }
     // No se devuelve el teléfono ni el nombre del ciudadano: quien registra ya los tiene, y la respuesta no tiene por qué llevarlos.
     res.status(r.duplicado ? 200 : 201).json({ ok: true, id: r.id, duplicado: r.duplicado, fotos: r.fotos });
@@ -309,14 +311,14 @@ router.get('/exportar/diagnostico', exigir('ver'), requiereImportarExportar('sol
       ['Diagnóstico de necesidades del territorio'],
       ['Generado el', hoyArchivo()],
       ['Filtros', textoFiltros(f)],
-      ['Solicitudes contadas', resumen.total],
-      ['Días promedio de registrada a remitida', t.registrada_a_remitida.dias === null ? 'sin datos' : t.registrada_a_remitida.dias, `(${t.registrada_a_remitida.n} solicitud(es))`],
-      ['Días promedio de registrada a cerrada', t.registrada_a_cerrada.dias === null ? 'sin datos' : t.registrada_a_cerrada.dias, `(${t.registrada_a_cerrada.n} solicitud(es))`],
+      ['Problemas contados', resumen.total],
+      ['Días promedio de registrada a remitida', t.registrada_a_remitida.dias === null ? 'sin datos' : t.registrada_a_remitida.dias, `(${t.registrada_a_remitida.n} problema(s))`],
+      ['Días promedio de registrada a cerrada', t.registrada_a_cerrada.dias === null ? 'sin datos' : t.registrada_a_cerrada.dias, `(${t.registrada_a_cerrada.n} problema(s))`],
       [],
       ['Cómo leerlo'],
-      ['Este archivo cuenta solicitudes por categoría, barrio o vereda y estado. No lleva nombres, teléfonos, fotos ni el texto de ninguna solicitud.'],
+      ['Este archivo cuenta problemas por categoría, barrio o vereda y estado. No lleva nombres, teléfonos, fotos ni el texto de ningun problema.'],
       ['Los estados cuentan el punto del seguimiento, no que el problema se haya arreglado. No es una respuesta oficial ni un compromiso con nadie.'],
-      ['El barrio o la vereda es el que escribió o eligió quien registró la solicitud; el mismo lugar escrito distinto puede aparecer en filas separadas.'],
+      ['El barrio o la vereda es el que escribió o eligió quien registró el problema; el mismo lugar escrito distinto puede aparecer en filas separadas.'],
     ]);
     hojaNota['!cols'] = [{ wch: 44 }, { wch: 16 }, { wch: 24 }];
     const libro = XLSX.utils.book_new();
@@ -324,7 +326,7 @@ router.get('/exportar/diagnostico', exigir('ver'), requiereImportarExportar('sol
     XLSX.utils.book_append_sheet(libro, hojaCat, 'Por categoría');
     XLSX.utils.book_append_sheet(libro, hojaNota, 'Cómo leerlo');
     await registrarAuditoria(req.session.usuario.id, 'exportar_excel', 'solicitudes', null,
-      `Exportó el diagnóstico de necesidades del territorio (${filas.length} fila(s), ${resumen.total} solicitud(es), ${textoFiltros(f)}; sin datos personales).`, req.ip);
+      `Exportó el diagnóstico de necesidades del territorio (${filas.length} fila(s), ${resumen.total} problema(s), ${textoFiltros(f)}; sin datos personales).`, req.ip);
     enviarLibro(res, libro, `diagnostico-necesidades-territorio-${hoyArchivo()}.xlsx`);
   } catch (e) { responder(res, e); }
 });
@@ -342,20 +344,20 @@ router.get('/exportar/detalle', exigir('ver'), soloAdmin, requiereImportarExport
     ]);
     hoja['!cols'] = [{ wch: 7 }, { wch: 17 }, { wch: 16 }, { wch: 26 }, { wch: 12 }, { wch: 60 }, { wch: 22 }, { wch: 26 }, { wch: 17 }, { wch: 17 }, { wch: 28 }, { wch: 22 }, { wch: 12 }, { wch: 24 }, { wch: 18 }, { wch: 10 }, { wch: 7 }, { wch: 12 }];
     const nota = XLSX.utils.aoa_to_sheet([
-      ['Detalle de solicitudes ciudadanas — solo para el administrador'],
+      ['Detalle de problemas comunitarios — solo para el administrador'],
       ['Generado el', hoyArchivo()],
       ['Filtros', textoFiltros(f)],
       ['Filas', filas.length],
       [],
-      ['Este archivo lleva el texto de cada solicitud y, cuando el ciudadano lo autorizó, su nombre. El teléfono sale enmascarado: solo se ve el final.'],
+      ['Este archivo lleva el texto de cada problema y, cuando el ciudadano lo autorizó, su nombre. El teléfono sale enmascarado: solo se ve el final.'],
       ['No lo reenvíes ni lo subas a un servicio de terceros. La descripción es texto libre y puede nombrar a alguien.'],
     ]);
     nota['!cols'] = [{ wch: 40 }, { wch: 24 }];
     const libro = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(libro, hoja, 'Solicitudes');
+    XLSX.utils.book_append_sheet(libro, hoja, 'Problemas comunitarios');
     XLSX.utils.book_append_sheet(libro, nota, 'Aviso');
     await registrarAuditoria(req.session.usuario.id, 'exportar_excel_detalle', 'solicitudes', null,
-      `Exportó el detalle de solicitudes ciudadanas (${filas.length} fila(s), ${textoFiltros(f)}), con el teléfono enmascarado y el nombre del ciudadano solo donde autorizó.`, req.ip);
+      `Exportó el detalle de problemas comunitarios (${filas.length} fila(s), ${textoFiltros(f)}), con el teléfono enmascarado y el nombre del ciudadano solo donde autorizó.`, req.ip);
     enviarLibro(res, libro, `detalle-solicitudes-${hoyArchivo()}.xlsx`);
   } catch (e) { responder(res, e); }
 });
@@ -365,7 +367,7 @@ router.get('/exportar/detalle', exigir('ver'), soloAdmin, requiereImportarExport
 router.get('/:id', exigir('ver'), async (req, res) => {
   try {
     const f = await dentroDelAlcance(req, Number(req.params.id));
-    if (!f) return res.status(404).json({ error: 'Esa solicitud no existe o no es de tu equipo.' });
+    if (!f) return res.status(404).json({ error: 'Ese problema no existe o no es de tu equipo.' });
     const u = req.session.usuario;
     const [fotos] = await pool.query('SELECT id, orden, ancho, alto FROM solicitud_fotos WHERE solicitud_id = ? ORDER BY orden', [f.id]);
     const [hist] = await pool.query(
@@ -390,7 +392,7 @@ router.get('/:id', exigir('ver'), async (req, res) => {
 router.get('/:id/fotos/:fotoId', exigir('ver'), async (req, res) => {
   try {
     const f = await dentroDelAlcance(req, Number(req.params.id));
-    if (!f) return res.status(404).json({ error: 'Esa solicitud no existe o no es de tu equipo.' });
+    if (!f) return res.status(404).json({ error: 'Ese problema no existe o no es de tu equipo.' });
     const [[foto]] = await pool.query('SELECT archivo FROM solicitud_fotos WHERE id = ? AND solicitud_id = ?', [Number(req.params.fotoId), f.id]);
     const ruta = foto && S.rutaDeFoto(foto.archivo);
     if (!ruta || !require('fs').existsSync(ruta)) return res.status(404).json({ error: 'Esa foto ya no está.' });
@@ -403,10 +405,10 @@ router.get('/:id/fotos/:fotoId', exigir('ver'), async (req, res) => {
 router.put('/:id/estado', exigir('editar'), async (req, res) => {
   try {
     const f = await dentroDelAlcance(req, Number(req.params.id));
-    if (!f) return res.status(404).json({ error: 'Esa solicitud no existe o no es de tu equipo.' });
+    if (!f) return res.status(404).json({ error: 'Ese problema no existe o no es de tu equipo.' });
     const b = req.body || {};
     const r = await S.cambiarEstado({ id: f.id, estado: b.estado, entidad: b.entidad_remitida, nota: b.nota, usuario: req.session.usuario });
-    await registrarAuditoria(req.session.usuario.id, 'solicitud_estado', 'solicitudes', f.id, `Solicitud #${f.id}: ${S.ETIQUETA_ESTADO[r.estado_antes]} → ${S.ETIQUETA_ESTADO[r.estado_despues]}.`, req.ip);
+    await registrarAuditoria(req.session.usuario.id, 'solicitud_estado', 'solicitudes', f.id, `Problema #${f.id}: ${S.ETIQUETA_ESTADO[r.estado_antes]} → ${S.ETIQUETA_ESTADO[r.estado_despues]}.`, req.ip);
     res.json({ ok: true, estado: r.estado_despues });
   } catch (e) { responder(res, e); }
 });
@@ -414,13 +416,13 @@ router.put('/:id/estado', exigir('editar'), async (req, res) => {
 router.put('/:id/responsable', exigir('editar'), async (req, res) => {
   try {
     const f = await dentroDelAlcance(req, Number(req.params.id));
-    if (!f) return res.status(404).json({ error: 'Esa solicitud no existe o no es de tu equipo.' });
+    if (!f) return res.status(404).json({ error: 'Ese problema no existe o no es de tu equipo.' });
     const r = await S.asignarResponsable({ id: f.id, responsableId: req.body ? req.body.responsable_id : null, usuario: req.session.usuario, asignables: asignablesPara(req.alcance) });
-    await registrarAuditoria(req.session.usuario.id, 'solicitud_responsable', 'solicitudes', f.id, r.responsable_id ? `Solicitud #${f.id}: se asignó a la persona #${r.responsable_id}.` : `Solicitud #${f.id}: se quitó el responsable.`, req.ip);
-    // El aviso a quien recibe la solicitud. Nunca tumba la asignación (avisarAsignacion no lanza) y no lleva datos del ciudadano.
+    await registrarAuditoria(req.session.usuario.id, 'solicitud_responsable', 'solicitudes', f.id, r.responsable_id ? `Problema #${f.id}: se asignó a la persona #${r.responsable_id}.` : `Problema #${f.id}: se quitó el responsable.`, req.ip);
+    // El aviso a quien recibe el problema. Nunca tumba la asignación (avisarAsignacion no lanza) y no lleva datos del ciudadano.
     const aviso = await Seg.avisarAsignacion({ solicitudId: f.id, responsableId: r.responsable_id, asignadoPor: req.session.usuario });
     const respuesta = { ok: true, responsable_id: r.responsable_id, aviso_enviado: aviso.enviado };
-    if (aviso.motivo === 'sin_acceso') respuesta.aviso = 'Esa persona no tiene acceso al módulo de solicitudes: no verá la solicitud ni le llegará el aviso. Dale el permiso en Asignación de permisos.';
+    if (aviso.motivo === 'sin_acceso') respuesta.aviso = 'Esa persona no tiene acceso al módulo de problemas: no verá el problema ni le llegará el aviso. Dale el permiso en Asignación de permisos.';
     res.json(respuesta);
   } catch (e) { responder(res, e); }
 });
@@ -428,7 +430,7 @@ router.put('/:id/responsable', exigir('editar'), async (req, res) => {
 router.post('/:id/notas', exigir('editar'), async (req, res) => {
   try {
     const f = await dentroDelAlcance(req, Number(req.params.id));
-    if (!f) return res.status(404).json({ error: 'Esa solicitud no existe o no es de tu equipo.' });
+    if (!f) return res.status(404).json({ error: 'Ese problema no existe o no es de tu equipo.' });
     await S.agregarNota({ id: f.id, nota: req.body && req.body.nota, usuario: req.session.usuario });
     res.json({ ok: true });
   } catch (e) { responder(res, e); }
@@ -437,9 +439,9 @@ router.post('/:id/notas', exigir('editar'), async (req, res) => {
 router.post('/:id/anonimizar', exigir('editar'), soloAdmin, async (req, res) => {
   try {
     const f = await dentroDelAlcance(req, Number(req.params.id));
-    if (!f) return res.status(404).json({ error: 'Esa solicitud no existe.' });
+    if (!f) return res.status(404).json({ error: 'Ese problema no existe.' });
     const r = await S.anonimizarSolicitud(f.id, req.session.usuario);
-    await registrarAuditoria(req.session.usuario.id, 'solicitud_anonimizar', 'solicitudes', f.id, `Solicitud #${f.id}: se borraron los datos del ciudadano y ${r ? r.fotos : 0} foto(s).`, req.ip);
+    await registrarAuditoria(req.session.usuario.id, 'solicitud_anonimizar', 'solicitudes', f.id, `Problema #${f.id}: se borraron los datos del ciudadano y ${r ? r.fotos : 0} foto(s).`, req.ip);
     res.json({ ok: true, fotos: r ? r.fotos : 0 });
   } catch (e) { responder(res, e); }
 });

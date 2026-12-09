@@ -1,4 +1,4 @@
-/* LA ZONA EN LOS FORMULARIOS DE CAMPO (parche 307). La usan «Registrar una solicitud» y «Aplicar una encuesta».
+/* LA ZONA EN LOS FORMULARIOS DE CAMPO (parche 307). La usan «Reportar un problema» y «Aplicar una encuesta».
    Requiere /js/api-core.js y /js/offline-utils.js (obtenerConCacheReferencia).
 
    LA DEGRADACIÓN la decide el servidor (lib/zonas.js) y es la misma de Tareas:

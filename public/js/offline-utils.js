@@ -23,7 +23,7 @@ const OFFLINE_DB_VERSION = 11;
 // `alertas_cache`: la última lista del cuadro de alertas, para verla sin conexión.
 // `logistica_pendientes`: las entregas de refrigerios/kits hechas sin señal por el coordinador de puesto (orden 39).
 // `panel_lider_cache`: la última copia del panel del líder en el celular (orden del panel del líder).
-// `solicitudes_pendientes`: las solicitudes ciudadanas registradas sin señal, con sus fotos como Blob (parche 303). Es una COLA: lleva dueño.
+// `solicitudes_pendientes`: los problemas comunitarios registradas sin señal, con sus fotos como Blob (parche 303). Es una COLA: lleva dueño.
 // `tareas_pendientes`: lo que el asignado hace sin señal en «Mis tareas» (empecé, terminé con fotos como Blob, no pude) (parche 305). Es una COLA: lleva dueño.
 // `encuestas_pendientes`: las encuestas aplicadas sin señal (parche 307). ANÓNIMAS: no llevan nada del encuestado; solo el dueño es quien las aplicó. Es una COLA.
 // `encuestas_cache`: la última copia de las encuestas publicadas, para aplicarlas sin señal. Es una COPIA de lectura: lleva dueño y se borra al cambiar de cuenta.

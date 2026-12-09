@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // scripts/anonimizar-solicitudes.js
 //
-// ANONIMIZA las solicitudes ciudadanas que cumplieron su plazo: `anonimizar_solicitudes_meses` meses (6 de fábrica; se cambia en la
+// ANONIMIZA los problemas comunitarios que cumplieron su plazo: `anonimizar_solicitudes_meses` meses (6 de fábrica; se cambia en la
 // pantalla de Solicitudes) DESPUÉS de la fecha de la elección. Borra el nombre y el teléfono del ciudadano y las fotos (las filas y los
 // archivos de uploads/solicitudes/). Deja lo demás —categoría, barrio, estado, historial—, que ya no identifica a nadie.
 //

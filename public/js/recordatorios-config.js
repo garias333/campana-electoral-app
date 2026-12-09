@@ -257,7 +257,7 @@
           ${r.tipo === 'tarea_vence' ? `<div class="rec-campo"><label>Cuándo sale</label>
             <span class="rec-pie">${esc(cuando(r))}, al responsable de una tarea abierta con fecha límite. Máximo 3 avisos por tarea.</span></div>`
             : r.tipo === 'solicitud_sin_movimiento' ? `<div class="rec-campo"><label>Cuándo sale</label>
-            <span class="rec-pie">Al responsable de una solicitud abierta que lleva varios días sin cambios. Los días se fijan en Solicitudes ciudadanas, al final de la pantalla.</span></div>`
+            <span class="rec-pie">Al responsable de una solicitud abierta que lleva varios días sin cambios. Los días se fijan en Problemas comunitarios, al final de la pantalla.</span></div>`
             : esEvento ? `<div class="rec-campo"><label for="rec-e-horas">Horas antes del evento</label>
             <input type="number" id="rec-e-horas" min="0.5" max="168" step="0.5" value="${esc(horas)}" ${cambiar ? '' : 'disabled'}>
             <span class="rec-pie">De media hora a 7 días. Por ejemplo, 24 o 2.</span></div>`

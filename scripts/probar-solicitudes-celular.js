@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // scripts/probar-solicitudes-celular.js
 //
-// Prueba, en un Chromium REAL con pantalla de celular, de las SOLICITUDES CIUDADANAS (parche 303, Fase 2):
+// Prueba, en un Chromium REAL con pantalla de celular, de las PROBLEMAS COMUNITARIOS (parche 303, Fase 2):
 //   · el formulario por pasos (validaciones de cada paso, categoría que trae su ayuda, tope de 3 fotos);
 //   · SIN SEÑAL: la solicitud queda en el cajón `solicitudes_pendientes` de IndexedDB con sus fotos como Blob, y la pantalla lo dice;
-//   · al volver la señal «Mis solicitudes» la sube sola, con sus fotos, y el servidor la guarda UNA vez (idempotente por cliente_uuid);
+//   · al volver la señal «Mis problemas reportados» la sube sola, con sus fotos, y el servidor la guarda UNA vez (idempotente por cliente_uuid);
 //   · la cola es de QUIEN LA HIZO: otra cuenta en el mismo celular no la ve ni la sube; al volver la dueña, sube;
 //   · una solicitud sin la casilla de autorización se guarda sin nombre ni teléfono, aunque se hayan escrito;
 //   · la ubicación es opcional y no bloquea el guardado;
@@ -65,7 +65,7 @@ async function lider(nombre) {
              ON DUPLICATE KEY UPDATE permitido = 1, editar = 0, agregar = 1`);
     const ana = await lider('Ana Ejemplo');
     const beto = await lider('Beto Ejemplo');
-    console.log('SOLICITUDES CIUDADANAS, EN EL CELULAR — base «' + nombreBase + '»\n');
+    console.log('PROBLEMAS COMUNITARIOS, EN EL CELULAR — base «' + nombreBase + '»\n');
 
     // Tres fotos de prueba grandes y CON metadatos.
     const fotos = [];
@@ -186,7 +186,7 @@ async function lider(nombre) {
     ok(filas[0] && Number(filas[0].registrado_por) === ana && filas[0].estado === 'registrada' && filas[0].barrio_texto === 'Vereda La Esperanza', 'es de Ana, registrada, en la vereda escrita', filas[0]);
     ok(filas[0] && filas[0].ciudadano_nombre === null && filas[0].ciudadano_telefono === null && Number(filas[0].autoriza_datos) === 0, 'sin autorización: sin nombre ni teléfono en la base', filas[0]);
     ok((await cola()).length === 0, 'la cola quedó vacía');
-    ok(!(await visible('#bloque-pendientes')), 'y «Mis solicitudes» ya no muestra «sin subir»');
+    ok(!(await visible('#bloque-pendientes')), 'y «Mis problemas reportados» ya no muestra «sin subir»');
     ok(/Salud/.test(await texto('#lista-servidor')) && /Vereda La Esperanza/.test(await texto('#lista-servidor')), 'aparece en «Registradas»', (await texto('#lista-servidor') || '').slice(0, 120));
     const fs_ = await q('SELECT archivo, ancho, alto, bytes FROM solicitud_fotos WHERE solicitud_id = ? ORDER BY orden', [filas[0].id]);
     fs_.forEach((f) => archivosCreados.push(f.archivo));
@@ -213,7 +213,7 @@ async function lider(nombre) {
     await escribir('#f-telefono', '300 123 4567');
     await clic('#btn-siguiente');
     await espera(2500);
-    ok(/Solicitud registrada/i.test(await texto('#hecho-titulo')), 'con señal queda «Solicitud registrada» de una vez', await texto('#hecho-titulo'));
+    ok(/Problema reportado/i.test(await texto('#hecho-titulo')), 'con señal queda «Problema registrada» de una vez', await texto('#hecho-titulo'));
     const f2 = await q('SELECT id, cliente_uuid, ciudadano_nombre, ciudadano_telefono, autoriza_datos, politica_version FROM solicitudes WHERE barrio_texto = ?', ['Barrio Los Ejemplos']);
     ok(f2.length === 1 && f2[0].ciudadano_nombre === 'Persona Autorizada' && f2[0].ciudadano_telefono === '3001234567' && Number(f2[0].autoriza_datos) === 1, 'con la casilla marcada se guarda el nombre y el teléfono normalizado', f2);
     ok(f2[0] && /^[0-9a-f]{16}$/.test(f2[0].politica_version || ''), 'queda la versión de la política que se aceptó', f2[0] && f2[0].politica_version);

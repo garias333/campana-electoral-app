@@ -441,7 +441,7 @@ const PERMISOS_POR_DEFECTO = {
   // Recordatorios automáticos (Configuración → Recordatorios): solo el administrador de fábrica. Sin esta línea la entrada del menú no le
   // aparece a nadie (common.js oculta todo ítem cuyo módulo no esté en los permisos del usuario).
   recordatorios: ['admin'],
-  // Solicitudes ciudadanas (parche 303): apagado de fábrica, solo el administrador. Se le abre a líderes y coordinadores desde Asignación de permisos.
+  // Problemas comunitarios (parche 303): apagado de fábrica, solo el administrador. Se le abre a líderes y coordinadores desde Asignación de permisos.
   solicitudes: ['admin'],
   // Tareas (parche 305): apagado de fábrica, solo el administrador. Se abre a coordinadores y líderes desde Asignación de permisos.
   tareas: ['admin'],
@@ -591,7 +591,7 @@ Esta política se elabora conforme a: el artículo 15 de la Constitución Polít
  * llave primaria `clave`), para no pisar el contenido si el admin ya lo
  * editó desde la aplicación.
  */
-/* Agrega a la política de privacidad la finalidad de las solicitudes ciudadanas (parche 303) y archiva la versión nueva. Va DESPUÉS de sembrar la
+/* Agrega a la política de privacidad la finalidad de los problemas comunitarios (parche 303) y archiva la versión nueva. Va DESPUÉS de sembrar la
    política por defecto: en una base nueva la fila no existe antes de ese paso. Repetible: si el texto ya trae la frase, no hace nada. */
 async function agregarFinalidadSolicitudes(connection) {
   /* LA POLÍTICA DE PRIVACIDAD GANA UNA FINALIDAD: «registrar y remitir necesidades del territorio». Se agrega UNA vez (si el texto ya
@@ -609,9 +609,9 @@ async function agregarFinalidadSolicitudes(connection) {
     await connection.query(`UPDATE contenido_paginas SET contenido = ? WHERE clave = 'politica_privacidad'`, [nuevo]);
     const huella = require('crypto').createHash('sha256').update(nuevo, 'utf8').digest('hex').slice(0, 16);
     await connection.query(
-      `INSERT IGNORE INTO politica_versiones (huella, clave, titulo, contenido, archivada_por, archivada_por_nombre) VALUES (?, 'politica_privacidad', 'Política de privacidad', ?, NULL, 'Actualización automática (solicitudes ciudadanas)')`,
+      `INSERT IGNORE INTO politica_versiones (huella, clave, titulo, contenido, archivada_por, archivada_por_nombre) VALUES (?, 'politica_privacidad', 'Política de privacidad', ?, NULL, 'Actualización automática (problemas comunitarios)')`,
       [huella, nuevo]);
-    console.log(`Política de privacidad: se agregó la finalidad de las solicitudes ciudadanas y se archivó la versión ${huella}.`);
+    console.log(`Política de privacidad: se agregó la finalidad de los problemas comunitarios y se archivó la versión ${huella}.`);
   }
 }
 
@@ -1108,6 +1108,13 @@ async function main() {
   // Nombre de usuario y contraseña inicial). El login ya acepta ambos.
   await modificarColumna(connection, 'usuarios', 'email VARCHAR(150) NULL');
 
+  /* ORDEN 184: «Puede agregar líderes desde el celular». Solo se mira en las filas de coordinador (de territorio y de organizaciones); en las demás
+     queda en 1 sin significado. DEFAULT 1: los coordinadores que ya existían siguen agregando líderes, como hoy. */
+  await agregarColumnaSiFalta(
+    connection, 'estructura',
+    'puede_agregar_lideres_celular TINYINT(1) NOT NULL DEFAULT 1',
+    'puede_agregar_lideres_celular'
+  );
   // Área de influencia: geográfica (Territorio) u Organización.
   await agregarColumnaSiFalta(
     connection, 'estructura',
@@ -3371,7 +3378,7 @@ async function main() {
   console.log('Tablas de los recordatorios automáticos listas (apagados).');
 
   /* ------------------------------------------------------------------------------------------------------------
-     SOLICITUDES CIUDADANAS (parche 303). Necesidades del barrio o la vereda que los líderes registran en campo y la campaña sigue hasta
+     PROBLEMAS COMUNITARIOS (parche 303). Necesidades del barrio o la vereda que los líderes registran en campo y la campaña sigue hasta
      cerrarlas. Apagado de fábrica: el módulo `solicitudes` solo lo ve el administrador.
        · solicitud_categorias  catálogo editable por el administrador.
        · solicitudes           UNA fila por necesidad. SIN vínculo a votantes: no hay votante_id, ni apoya_a, ni intención de voto.
@@ -3486,17 +3493,47 @@ async function main() {
     await connection.query(
       `INSERT IGNORE INTO solicitud_categorias (clave, nombre, ayuda, orden) VALUES (?, ?, ?, ?)`, [clave, nombre, ayuda, orden]);
   }
+  /* ORDEN 184: CATEGORÍAS DE «PROBLEMAS COMUNITARIOS». Una sola vez (marca `categorias_problemas_184` en migraciones_marcas), y repetible sin daño:
+       · agua → «Acueducto» y luz → «Energía», SOLO si el nombre sigue siendo el de fábrica («Agua», «Luz»): si el administrador lo cambió, no se pisa.
+       · se agregan «Alcantarillado» y «Escenarios deportivos y recreación» (INSERT IGNORE por clave: si ya existen, no se tocan).
+       · `orden` pasa a ser el alfabético por nombre con «Otras» al final; las que creó el administrador entran en su lugar. (Las pantallas
+         igual ordenan por nombre al mostrar, aunque después el administrador cambie `orden`: ver GET /api/solicitudes/categorias.)
+     Las solicitudes viejas conservan su categoría: no se cambia ningún id, solo nombres y orden. */
+  await connection.query(`CREATE TABLE IF NOT EXISTS migraciones_marcas (
+    clave VARCHAR(80) NOT NULL PRIMARY KEY,
+    aplicada_en TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+  const [[marcaCat]] = await connection.query(`SELECT COUNT(*) AS n FROM migraciones_marcas WHERE clave = 'categorias_problemas_184'`);
+  if (!marcaCat.n) {
+    await connection.query(`UPDATE solicitud_categorias SET nombre = 'Acueducto' WHERE clave = 'agua' AND nombre = 'Agua'`);
+    await connection.query(`UPDATE solicitud_categorias SET nombre = 'Energía' WHERE clave = 'luz' AND nombre = 'Luz'`);
+    for (const [clave, nombre, ayuda] of [
+      ['alcantarillado', 'Alcantarillado', 'Daños, taponamientos o falta de alcantarillado'],
+      ['escenarios_deportivos', 'Escenarios deportivos y recreación', 'Canchas, parques y espacios de recreación'],
+    ]) {
+      await connection.query(`INSERT IGNORE INTO solicitud_categorias (clave, nombre, ayuda, orden) VALUES (?, ?, ?, 0)`, [clave, nombre, ayuda]);
+    }
+    const [todasCat] = await connection.query(`SELECT id, clave, nombre FROM solicitud_categorias`);
+    todasCat.sort((a, b) => (a.clave === 'otras') - (b.clave === 'otras') || a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' }));
+    for (let i = 0; i < todasCat.length; i++) await connection.query(`UPDATE solicitud_categorias SET orden = ? WHERE id = ?`, [(i + 1) * 10, todasCat[i].id]);
+    await connection.query(`INSERT IGNORE INTO migraciones_marcas (clave) VALUES ('categorias_problemas_184')`);
+    console.log('Problemas comunitarios: categorías renombradas/agregadas y ordenadas alfabéticamente (orden 184).');
+  } else {
+    console.log('Problemas comunitarios: las categorías de la orden 184 ya estaban aplicadas. Sin cambios.');
+  }
   /* LA REGLA DE SEGUIMIENTO, APAGADA. Una fila en recordatorio_reglas para el tipo `solicitud_sin_movimiento` (aviso en la app, solo al
      responsable). Sigue los dos interruptores de siempre: el general de los recordatorios y el de la regla. Una regla que el administrador
      editó no se pisa (se busca por nombre). El texto no habla de voto, elección ni cargo: vale también en precampaña. */
+    // Orden 184: la regla ya sembrada se RENOMBRA (no se duplica): el INSERT de abajo busca por nombre.
+  await connection.query(`UPDATE recordatorio_reglas SET nombre = 'Problema comunitario · sin movimiento · aviso en la app (responsable)' WHERE nombre = 'Solicitud ciudadana · sin movimiento · aviso en la app (responsable)'`);
   await connection.query(
     `INSERT INTO recordatorio_reglas (tipo, nombre, canal, activo, plantilla, asunto, desfase_min, hora_dia, gracia_min)
      SELECT 'solicitud_sin_movimiento', ?, 'push', 0, ?, ?, NULL, NULL, 1440 FROM DUAL
       WHERE NOT EXISTS (SELECT 1 FROM recordatorio_reglas WHERE nombre = ?)`,
-    ['Solicitud ciudadana · sin movimiento · aviso en la app (responsable)',
-     '{nombre}, la solicitud de {categoria} en {barrio} lleva {dias} días sin movimiento.', 'Solicitud sin movimiento',
-     'Solicitud ciudadana · sin movimiento · aviso en la app (responsable)']);
-  console.log('Tablas de las solicitudes ciudadanas listas (módulo apagado).');
+    ['Problema comunitario · sin movimiento · aviso en la app (responsable)',
+     '{nombre}, el problema de {categoria} en {barrio} lleva {dias} días sin movimiento.', 'Problema sin movimiento',
+     'Problema comunitario · sin movimiento · aviso en la app (responsable)']);
+  console.log('Tablas de los problemas comunitarios listas (módulo apagado).');
 
   /* ------------------------------------------------------------------------------------------------------------
      TAREAS (parche 305). Apagado de fábrica: el módulo `tareas` solo lo ve el administrador.

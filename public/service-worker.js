@@ -22,7 +22,7 @@
 // servidor (y de paso se refresca la copia guardada); la copia guardada
 // solo entra en juego cuando el intento de red falla por falta de señal
 // — que es exactamente para lo que existe este Service Worker.
-const CACHE_NAME = 'estrategia-v265';
+const CACHE_NAME = 'estrategia-v266';
 const ARCHIVOS_CASCARON = [
   // Compartido / login (para poder cambiar de cuenta guardada sin conexión)
   '/login.html',
@@ -61,7 +61,7 @@ const ARCHIVOS_CASCARON = [
   // solo se abre la pantalla sin id (la lista no se guarda: viene de /api/).
   '/app/mis-avisos.html',
   // (Las pantallas de Solicitudes, Tareas, Puerta a puerta, Alertas y Logística —complementos que pueden estar apagados— van aparte: ver PANTALLAS_DE_COMPLEMENTOS.)
-  // La zona de los formularios de campo (la usa «Registrar una solicitud»). Antes la compartía con «Aplicar una encuesta», que se eliminó (Orden menús 3).
+  // La zona de los formularios de campo (la usa «Reportar un problema»). Antes la compartía con «Aplicar una encuesta», que se eliminó (Orden menús 3).
   '/js/zona-campo.js',
   // Puerta a puerta (parche 309): las reglas son el mismo archivo que usa el servidor (la pantalla va en PANTALLAS_DE_COMPLEMENTOS).
   // Eventos en el celular (parche 313): mis eventos y la asistencia se trabajan sin señal (la copia —48 horas— y la cola de marcas viven en IndexedDB).
@@ -176,7 +176,7 @@ const ARCHIVOS_CASCARON = [
    Por eso van aparte y una por una: la que está encendida se guarda, la apagada se salta sin hacer ruido. (Si el complemento se enciende después, la pantalla
    se guarda la primera vez que se abre con señal, como cualquier otra: la estrategia «red primero» de más abajo guarda toda respuesta 2xx.) */
 const PANTALLAS_DE_COMPLEMENTOS = [
-  // Solicitudes ciudadanas (parche 303): se registran y se consultan sin señal (la cola vive en IndexedDB).
+  // Problemas comunitarios (parche 303): se registran y se consultan sin señal (la cola vive en IndexedDB).
   '/app/solicitud-nueva.html',
   '/app/mis-solicitudes.html',
   // Tareas (parche 305): se consultan y se trabajan sin señal (la cola vive en IndexedDB).
@@ -239,6 +239,13 @@ self.addEventListener('fetch', (evento) => {
         // Solo se guarda copia si la respuesta fue exitosa (2xx) — un
         // error (403/500/etc.) nunca se cachea, para que no quede
         // "atrapado" y se sirva de nuevo ante un fallo de red futuro.
+        /* Orden 184: si el servidor contestó con una redirección (302 a /login.html porque no hay sesión), `fetch` la sigue (o, en una navegación, la devuelve como
+           «opaqueredirect») y entrega el login con ok=true bajo la dirección de la pantalla pedida: guardarla pondría el LOGIN como «copia» de /app/inicio.html. Con `redirected` no se guarda
+           nada y, además, se BORRA la copia vieja de esa pantalla: la sesión terminó, así que esa copia ya no es de nadie. */
+        if (respuesta.redirected || respuesta.type === 'opaqueredirect') {
+          caches.open(CACHE_NAME).then((cache) => cache.delete(evento.request)).catch(() => {});
+          return respuesta;
+        }
         if (respuesta.ok) {
           const copia = respuesta.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(evento.request, copia)).catch(() => {});

@@ -1242,9 +1242,22 @@ router.get('/me', requireAuth, async (req, res) => {
   try { tareasDireccion = !esAspirante && await require('../lib/tareasDireccion').puedeEntrar(req.session.usuario); }
   catch (err) { console.error('Leyendo «Tareas de dirección» en /me:', err.message); }
 
+  /* ORDEN 184: «Puede agregar líderes desde el celular». Se CONSULTA (cambiarlo en la ficha vale desde la petición siguiente). Solo tiene sentido para el
+     coordinador; para los demás va `true` (no se usa). Sin fila de coordinador en la estructura: `true`, como funcionaba antes. */
+  let puedeAgregarLideres = true;
+  if (req.session.usuario.rol === 'coordinador') {
+    try {
+      const [fs] = await pool.query(
+        `SELECT puede_agregar_lideres_celular AS p FROM estructura WHERE usuario_id = ? AND cargo IN ('coordinador','coordinador_organizaciones')`,
+        [req.session.usuario.id]);
+      if (fs.length) puedeAgregarLideres = fs.some((f) => Number(f.p) === 1);
+    } catch (err) { if (err.code !== 'ER_BAD_FIELD_ERROR') console.error('Leyendo «puede agregar líderes» en /me:', err.message); }
+  }
+
   res.json({
     usuario: {
       ...req.session.usuario,
+      puede_agregar_lideres_celular: puedeAgregarLideres,
       tareas_direccion: tareasDireccion,
       es_superadmin: await esSuperadmin(req.session.usuario),
       es_aspirante: esAspirante,

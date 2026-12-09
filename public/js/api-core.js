@@ -105,7 +105,7 @@ async function api(path, opciones = {}) {
       throw e401;
     }
     // `status` (parche 308): sin él ninguna pantalla podía distinguir «no tiene acceso» (403) de un fallo cualquiera, y las ramas
-    // `e.status === 403` de «Mis tareas» y «Mis solicitudes» nunca se ejecutaban. Igual que la api() de common.js (que ya lo ponía).
+    // `e.status === 403` de «Mis tareas» y «Mis problemas reportados» nunca se ejecutaban. Igual que la api() de common.js (que ya lo ponía).
     const errorHttp = new Error((data && data.error) || 'Error en la solicitud.');
     errorHttp.status = resp.status;
     // El cuerpo entero de la respuesta, por si una pantalla necesita más que el texto del error.

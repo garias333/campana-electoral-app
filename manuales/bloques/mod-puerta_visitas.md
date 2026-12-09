@@ -27,7 +27,7 @@ Aquí recorres, desde tu celular, la lista de visitas que te asignó la coordina
 - **No interesado**: la puerta se cierra y esa persona no vuelve a entrar en una lista antes de 60 días.
 - **Interesado**: la puerta se cierra. No cambia nada en la ficha de la persona.
 - **Alguien quiere registrarse**: se anota y se abre el formulario de registro normal, donde se pide la autorización. Si tienes **enlace de inscripción** (el de «Mi enlace de inscripción»), antes ves un cuadro con **Mostrar código QR**: la persona lo escanea con su propio celular y se inscribe sola, y queda como tu contacto, pendiente de confirmar. Funciona también sin señal. Si no tienes enlace, no aparece y se abre el registro de una vez.
-- **Dejó una solicitud**: se anota y se abre «Registrar una solicitud». Las dos cosas quedan separadas: no se guarda de cuál visita vino.
+- **Dejó una solicitud**: se anota y se abre «Reportar un problema». Las dos cosas quedan separadas: no se guarda de cuál visita vino.
 - **Pidió no volver**: no se le visita más. Si además **no quiere mensajes**, marca esa casilla.
 
 ## Tareas frecuentes

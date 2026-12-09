@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+<style id="app-oculta-hasta-sesion">body{visibility:hidden}</style><script>setTimeout(function(){var e=document.getElementById("app-oculta-hasta-sesion");if(e)e.remove()},15000)</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0B5ED7">
@@ -105,9 +106,9 @@ const MENU_LIDER = [
   // WhatsApp desde el celular (parche 392, orden 177): arma una lista de TUS votantes y abre el chat de cada uno desde tu WhatsApp. Apagado de fábrica: solo con «Ver» en el módulo
   // `enviar_whatsapp_celular` y el complemento `whatsapp_celular` encendido. El coordinador la hereda; el administrador no tiene entrada (no escribe desde su celular a la base).
   { href: '/app/enviar-whatsapp.html', icono: '💬', titulo: 'Enviar por WhatsApp', subtitulo: 'Escríbeles uno por uno desde tu WhatsApp', modulo: 'enviar_whatsapp_celular', complemento: 'whatsapp_celular' },
-  // Solicitudes ciudadanas (parche 303): las necesidades del territorio que la gente cuenta. Apagado de fábrica: solo con «Ver» en el módulo `solicitudes`.
-  { href: '/app/solicitud-nueva.html', icono: '📣', titulo: 'Registrar una solicitud', subtitulo: 'Una necesidad del barrio o la vereda, también sin señal', modulo: 'solicitudes', complemento: 'solicitudes' },
-  { href: '/app/mis-solicitudes.html', icono: '📋', titulo: 'Mis solicitudes', subtitulo: 'Las que registraste y las que te asignaron', modulo: 'solicitudes', complemento: 'solicitudes' },
+  // Problemas comunitarios (parche 303): las necesidades del territorio que la gente cuenta. Apagado de fábrica: solo con «Ver» en el módulo `solicitudes`.
+  { href: '/app/solicitud-nueva.html', icono: '📣', titulo: 'Reportar un problema', subtitulo: 'Una necesidad del barrio o la vereda, también sin señal', modulo: 'solicitudes', complemento: 'solicitudes' },
+  { href: '/app/mis-solicitudes.html', icono: '📋', titulo: 'Mis problemas reportados', subtitulo: 'Los que reportaste y los que te asignaron', modulo: 'solicitudes', complemento: 'solicitudes' },
   // Tareas (parche 305): lo que te asignaron para hacer en una zona. Apagado de fábrica: solo con «Ver» en el módulo `tareas`.
   // ORDEN 182: sin `modulo` — lo que le asignaron se ve aunque el módulo esté en 0 para su rol (solo manda el complemento «Tareas»). Sube al primer grupo y lleva el globo rojo de pendientes + vencidas.
   { href: '/app/mis-tareas.html', icono: '✅', titulo: 'Mis tareas', subtitulo: 'Lo que tienes por hacer, también sin señal', complemento: 'tareas', globoMisTareas: true },
@@ -152,7 +153,7 @@ const OCULTAS_AL_COORDINADOR = ['/app/mis-registros.html', '/app/mi-enlace.html'
 // coordinador (lo fuerza el servidor: routes/territorial.routes.js, POST /estructura). «Registro de votantes y sublíderes», «Mi enlace de inscripción» y «Consultar puesto de votación» siguen fuera (orden 63).
 const HREF_AGREGAR_LIDER = '/territorial.html?app=1&volver=/app/mis-lideres.html#nuevo';
 const MENU_COORDINADOR = [
-  { href: HREF_AGREGAR_LIDER, icono: '➕', titulo: 'Agregar líder', subtitulo: 'Sumar un líder nuevo a tu equipo' },
+  { href: HREF_AGREGAR_LIDER, soloSiPuedeAgregarLideres: true, icono: '➕', titulo: 'Agregar líder', subtitulo: 'Sumar un líder nuevo a tu equipo' },
   { href: '/app/mis-lideres.html', icono: '📊', titulo: 'Mis líderes', subtitulo: 'Su avance, y llamarlos o escribirles' },
   // ORDEN 182: asignar y seguir tareas a sus líderes desde el celular. Con «Ver» en `tareas` y el complemento «Tareas» encendido.
   { href: '/app/coordinador-tareas.html', icono: '📝', titulo: 'Tareas de mis líderes', subtitulo: 'Asignarles tareas y seguirlas', modulo: 'tareas', complemento: 'tareas' },
@@ -189,8 +190,8 @@ const MENU_ADMIN = [
   { href: '/app/admin-mapa.html', icono: '🗺️', titulo: 'Mapa territorial', subtitulo: 'Equipo, votantes y eventos en el mapa' },
   { href: '/app/puesto-votacion.html', icono: '🗳️', titulo: 'Consultar puesto de votación', subtitulo: 'Página oficial de la Registraduría' },
   { href: '/app/legislacion.html', icono: '⚖️', titulo: 'Legislación', subtitulo: 'Leyes y normas en PDF', modulo: 'legislacion' },
-  { href: '/solicitudes.html', icono: '📣', titulo: 'Solicitudes ciudadanas', subtitulo: 'Las necesidades del territorio: ver, asignar y remitir', modulo: 'solicitudes', complemento: 'solicitudes' },
-  { href: '/app/solicitud-nueva.html', icono: '📝', titulo: 'Registrar una solicitud', subtitulo: 'Una necesidad del barrio o la vereda, también sin señal', modulo: 'solicitudes', complemento: 'solicitudes' },
+  { href: '/solicitudes.html', icono: '📣', titulo: 'Problemas comunitarios', subtitulo: 'Las necesidades del territorio: ver, asignar y remitir', modulo: 'solicitudes', complemento: 'solicitudes' },
+  { href: '/app/solicitud-nueva.html', icono: '📝', titulo: 'Reportar un problema', subtitulo: 'Una necesidad del barrio o la vereda, también sin señal', modulo: 'solicitudes', complemento: 'solicitudes' },
   { href: '/tareas.html', icono: '✅', titulo: 'Tareas', subtitulo: 'Crear, asignar y verificar lo que hace el equipo', modulo: 'tareas', complemento: 'tareas' },
   { href: '/puerta-listas.html', icono: '🚪', titulo: 'Puerta a puerta', subtitulo: 'Armar y asignar listas de visitas', modulo: 'puerta_listas', complemento: 'puerta_a_puerta' },
   { href: '/app/eventos.html', icono: '📅', titulo: 'Eventos', subtitulo: 'Tus eventos y la asistencia, también sin señal', modulos: ['eventos', 'agenda', 'asistentes_reuniones'] },
@@ -233,7 +234,7 @@ async function modulosPermitidosApp() {
 /* EL ORDEN DEL MENÚ (Órdenes menús 2 y 3). Una sola lista ordenada para todos los roles, en grupos separados por una línea (sin títulos):
      0. Panel general · Dashboard de votantes · Mapa territorial
      1. Registro de votantes y sublíderes · Mi enlace de inscripción · Consultar puesto de votación · Estructura territorial · Agregar coordinadores o líderes
-     2. Trabajo de campo y solicitudes (Orden 49): Puerta a puerta · Registrar una solicitud · Mis solicitudes · Mis tareas · Tareas · Solicitudes ciudadanas
+     2. Trabajo de campo y solicitudes (Orden 49): Puerta a puerta · Reportar un problema · Mis problemas reportados · Mis tareas · Tareas · Problemas comunitarios
      0. (coordinador) Mis líderes va PRIMERO, antes del panel (orden 59: reemplaza a «Avance de mis líderes», que estaba en el grupo 3)
    3. Eventos y Día D: Eventos · Faltan por votar · Alertas Día D · Transporte Día D · Logística Día D · Ranking Día D
      4. Biografía del candidato · Información para compartir
@@ -260,7 +261,7 @@ const ORDEN_MENU_APP = {
   '/app/puerta-a-puerta.html': [2, 1], '/puerta-listas.html': [2, 1],
   '/app/solicitud-nueva.html': [2, 2],
   '/app/mis-solicitudes.html': [2, 3],
-  '/app/mis-tareas.html': [0, 0.2],     // ORDEN 182: primer grupo, arriba de Registrar una solicitud / Mis solicitudes
+  '/app/mis-tareas.html': [0, 0.2],     // ORDEN 182: primer grupo, arriba de Reportar un problema / Mis problemas reportados
   '/app/coordinador-tareas.html': [0, 0.1],
   '/tareas.html': [2, 5],
   '/solicitudes.html': [2, 6],
@@ -335,7 +336,8 @@ function pintarMenu(rol, modulosPermitidos, esAspirante, complementos) {
                               && (!it.soloSiEscritorio || prefiereEscritorio)
                               && (!it.soloAspirante || esAspirante)
                               && (!it.soloAdminCandidato || window.__esAdminCandidato === true)
-                              && (!it.soloDireccion || window.__tareasDireccion === true));
+                              && (!it.soloDireccion || window.__tareasDireccion === true)
+                              && (!it.soloSiPuedeAgregarLideres || window.__puedeAgregarLideres !== false));   // orden 184: la dirección puede no habilitarlo
   document.getElementById('menu-app').innerHTML = agruparMenuApp(items)
     .map(grupo => `<section class="menu-grupo"><h2 class="menu-grupo-titulo">${tituloGrupoMenuApp(grupo.g)}</h2>`
       + `<div class="menu-grid">${grupo.items.map(tarjetaMenuApp).join('')}</div></section>`)
@@ -443,6 +445,7 @@ function pintarCampana(campana, bio) {
   }
   // Orden 120: lo que dice el servidor; sin ese dato (respuesta de un servidor anterior), nada.
   window.__tareasDireccion = usuario.rol === 'admin' && usuario.tareas_direccion === true;
+  window.__puedeAgregarLideres = usuario.puede_agregar_lideres_celular !== false;   // orden 184
 
   if (usuario.rol === 'coordinador') document.body.classList.add('inicio-coordinador');   // orden 68: el nuevo diseño de «Mi equipo» (solo el coordinador)
   pintarBarraApp('Estrategia', null, null);

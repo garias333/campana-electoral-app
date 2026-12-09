@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // scripts/probar-solicitudes.js
 //
-// Prueba de las SOLICITUDES CIUDADANAS (parche 303), Fases 1 y 2, del lado del servidor:
-//   · migración repetible: tablas, nueve categorías, módulo apagado de fábrica, política con la finalidad nueva y versión archivada;
+// Prueba de las PROBLEMAS COMUNITARIOS (parche 303), Fases 1 y 2, del lado del servidor:
+//   · migración repetible: tablas, once categorías, módulo apagado de fábrica, política con la finalidad nueva y versión archivada;
 //   · permisos EXIGIDOS en el servidor (Ver, Agregar, Editar);
 //   · el registro: validaciones, idempotencia por cliente_uuid, anonimato sin autorización, ubicación que nunca bloquea;
 //   · el ALCANCE (líder, sublíder, otro líder, coordinador, otra coordinación, aspirante, administrador) y «me la asignaron»;
@@ -114,7 +114,7 @@ const idsDe = (r) => (r.datos && r.datos.solicitudes ? r.datos.solicitudes.map((
   await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${servidor.address().port}`;
   await q('INSERT IGNORE INTO configuracion_campana (id) VALUES (1)');
-  console.log('SOLICITUDES CIUDADANAS — base «' + nombreBase + '»\n');
+  console.log('PROBLEMAS COMUNITARIOS — base «' + nombreBase + '»\n');
 
   /* =========================================================================================== 1. migración */
   console.log('[1] Migración: tablas, categorías, módulo apagado, política con la finalidad nueva');
@@ -126,7 +126,7 @@ const idsDe = (r) => (r.datos && r.datos.solicitudes ? r.datos.solicitudes.map((
   const estadoEnum = (await q(`SELECT column_type t FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'solicitudes' AND column_name = 'estado'`))[0].t;
   ok(estadoEnum === "enum('registrada','en_revision','remitida','cerrada')" && !/resuelta|cumplida/i.test(estadoEnum), 'los estados son registrada, en_revision, remitida y cerrada (nunca resuelta ni cumplida)', estadoEnum);
   const cats = await q('SELECT clave, nombre, ayuda, activa FROM solicitud_categorias ORDER BY orden');
-  ok(cats.map((c) => c.clave).join() === 'vias,agua,luz,empleo,salud,educacion,seguridad,medio_ambiente,otras' && cats.every((c) => Number(c.activa) === 1), 'las nueve categorías de la orden, activas', cats.map((c) => c.clave));
+  ok(cats.map((c) => c.clave).join() === 'agua,alcantarillado,educacion,empleo,luz,escenarios_deportivos,medio_ambiente,salud,seguridad,vias,otras' && cats.every((c) => Number(c.activa) === 1), 'las once categorías (orden 184: alfabéticas, «Otras» al final), activas', cats.map((c) => c.clave));
   ok(/no escribas diagn/i.test(cats.find((c) => c.clave === 'salud').ayuda) && /denuncias con nombres/i.test(cats.find((c) => c.clave === 'seguridad').ayuda), 'salud y seguridad piden la necesidad: nada de diagnósticos ni denuncias con nombres');
   categoriaVias = cats.length ? (await q(`SELECT id FROM solicitud_categorias WHERE clave = 'vias'`))[0].id : null;
   const mod = await q(`SELECT rol, permitido FROM permisos_rol WHERE modulo = 'solicitudes'`);
@@ -143,7 +143,7 @@ const idsDe = (r) => (r.datos && r.datos.solicitudes ? r.datos.solicitudes.map((
   for (const f of fs.readdirSync(raiz)) if (/^\.credenciales-.*\.txt$/.test(f)) fs.unlinkSync(path.join(raiz, f));
   const nCats = (await q('SELECT COUNT(*) n FROM solicitud_categorias'))[0].n;
   const polDespues = (await q(`SELECT contenido FROM contenido_paginas WHERE clave = 'politica_privacidad'`))[0].contenido;
-  ok(corr.status === 0 && Number(nCats) === 9 && polDespues === pol.contenido && (polDespues.match(/registrar y remitir necesidades/g) || []).length === 1, 'otra corrida de init-db no duplica categorías ni vuelve a tocar la política');
+  ok(corr.status === 0 && Number(nCats) === 11 && polDespues === pol.contenido && (polDespues.match(/registrar y remitir necesidades/g) || []).length === 1, 'otra corrida de init-db no duplica categorías ni vuelve a tocar la política');
 
   /* ====================================================================================== 2. la gente */
   const admin = { id: 1, rol: 'admin', nombre: 'Admin Prueba' };
@@ -266,7 +266,7 @@ const idsDe = (r) => (r.datos && r.datos.solicitudes ? r.datos.solicitudes.map((
   ok(!(await vista(c1)).includes(sol.l3), 'pero la asignación no se la abre a su coordinador');
   ok((await pedir('GET', '/?responsable=sin&limite=100', { usuario: admin })).datos.solicitudes.every((s) => s.responsable_id === null), 'filtro «sin responsable»');
   const mias = await pedir('GET', '/mias', { usuario: l1 });
-  ok(idsDe(mias).join() === orden(sol.l1, sol.l3).join(), '«Mis solicitudes»: las que registró y las que le asignaron (no las de su sublíder)', idsDe(mias));
+  ok(idsDe(mias).join() === orden(sol.l1, sol.l3).join(), '«Mis problemas reportados»: las que registró y las que le asignaron (no las de su sublíder)', idsDe(mias));
   await pedir('PUT', `/${sol.l3}/responsable`, { usuario: admin, json: { responsable_id: null } });
 
   /* ====================================================================================== 6. teléfono */
@@ -284,7 +284,7 @@ const idsDe = (r) => (r.datos && r.datos.solicitudes ? r.datos.solicitudes.map((
   await pedir('PUT', `/${conTel}/responsable`, { usuario: admin, json: { responsable_id: l1.id } });
   ok((await ver(l1)).ciudadano.telefono === '3109876543' && !JSON.stringify(await pedir('GET', `/${conTel}`, { usuario: l2 })).includes('3109876543'), 'al reasignarla, el teléfono pasa al nuevo responsable y el anterior lo pierde');
   const lista = JSON.stringify((await pedir('GET', '/?limite=100', { usuario: admin })).datos) + JSON.stringify((await pedir('GET', '/mias', { usuario: l1 })).datos);
-  ok(!lista.includes('3109876543') && !lista.includes('3001234567'), 'NINGUNA lista (ni la del administrador ni «Mis solicitudes») trae teléfonos');
+  ok(!lista.includes('3109876543') && !lista.includes('3001234567'), 'NINGUNA lista (ni la del administrador ni «Mis problemas reportados») trae teléfonos');
 
   /* ====================================================================================== 7. estados */
   console.log('\n[6] Estados, responsable, notas e historial');

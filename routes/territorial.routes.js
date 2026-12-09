@@ -2160,6 +2160,17 @@ router.post('/estructura', requireRole('admin', 'coordinador', 'aspirante', 'can
   if (coordinadorSoloLideres && (cargo !== 'lider' || tipo_cargo === 'aspirante_concejo')) {
     return res.status(403).json({ error: MENSAJE_COORDINADOR_SOLO_LIDERES });
   }
+  /* ORDEN 184: además de la matriz, la dirección tiene que haberle habilitado al coordinador agregar líderes desde el celular (ficha →
+     «Puede agregar líderes desde el celular»). Lo decide el servidor: esconder el botón no basta. Sin fila de coordinador en la estructura
+     se deja pasar (como hoy); con fila(s), basta que alguna diga Sí. */
+  if (coordinadorSoloLideres) {
+    const [filasHabilitacion] = await pool.query(
+      `SELECT puede_agregar_lideres_celular AS p FROM estructura WHERE usuario_id = ? AND cargo IN ('coordinador','coordinador_organizaciones')`,
+      [req.session.usuario.id]);
+    if (filasHabilitacion.length && !filasHabilitacion.some((f) => Number(f.p) === 1)) {
+      return res.status(403).json({ error: 'La dirección no le habilitó agregar líderes' });
+    }
+  }
   const supervisorFinal = req.sublicencia ? req.sublicencia.usuario_id
     : (coordinadorSoloLideres ? req.session.usuario.id : (supervisor_id || null));
   // El Área se GUARDA, no se deduce. Deducirla del tipo de territorio deja
@@ -2306,13 +2317,14 @@ router.post('/estructura', requireRole('admin', 'coordinador', 'aspirante', 'can
     usuarioId = resultUsuario.insertId;
 
     const [resultEstructura] = await conexion.query(
-      `INSERT INTO estructura (usuario_id, area, cargo, tipo_testigo, mesas_asignadas, tipo_area_influencia, organizacion, supervisor_id, meta_votos, meta_votos_base, direccion, cliente_uuid)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO estructura (usuario_id, area, cargo, tipo_testigo, mesas_asignadas, tipo_area_influencia, organizacion, supervisor_id, meta_votos, meta_votos_base, direccion, cliente_uuid, puede_agregar_lideres_celular)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [resultUsuario.insertId, areaFinal, cargo, tipoTestigoFinal,
        (esTestigo && tipoTestigoFinal === 'puesto') ? JSON.stringify(mesasAsignadasFinal) : null,
        esOrganizacion ? 'organizacion' : 'territorio',
        esOrganizacion ? organizacion.trim() : null, supervisorFinal, meta_votos || 0, meta_votos || 0, direccion || null,
-       cliente_uuid || null]
+       cliente_uuid || null,
+       (['coordinador', 'coordinador_organizaciones'].includes(cargo) && ['0', 0, false, 'no'].includes(req.body.puede_agregar_lideres_celular)) ? 0 : 1]
     );
     estructuraId = resultEstructura.insertId;
     // El principal y la lista, juntos y en la misma transacción.
@@ -2549,7 +2561,8 @@ router.put('/estructura/:id', noCoordinador, requireRole('admin', 'coordinador',
 
     await conexion.query(
       `UPDATE estructura SET cargo = ?, tipo_testigo = ?, mesas_asignadas = ?, area = ?, tipo_area_influencia = ?, organizacion = ?,
-       supervisor_id = ?, meta_votos = ?, meta_votos_base = ?, activo = ?, direccion = ?
+       supervisor_id = ?, meta_votos = ?, meta_votos_base = ?, activo = ?, direccion = ?,
+       puede_agregar_lideres_celular = ${['coordinador', 'coordinador_organizaciones'].includes(cargo) && req.body.puede_agregar_lideres_celular !== undefined ? (['0', 0, false, 'no'].includes(req.body.puede_agregar_lideres_celular) ? 0 : 1) : 'puede_agregar_lideres_celular'}
        WHERE id = ?`,
       [cargo, tipoTestigoFinal, (esTestigo && tipoTestigoFinal === 'puesto') ? JSON.stringify(mesasAsignadasFinal) : null,
        areaFinal, esOrganizacion ? 'organizacion' : 'territorio', esOrganizacion ? organizacion.trim() : null,
@@ -3059,7 +3072,7 @@ router.get('/estructura/exportar-excel', requireRole('admin', 'coordinador'), re
              e.cargo, e.direccion, e.area, e.tipo_area_influencia, e.organizacion,
              t.tipo AS territorio_tipo, t.nombre AS territorio_nombre,
              padre.nombre AS pertenece,
-             e.meta_votos, e.meta_votos_base, e.activo,
+             e.meta_votos, e.meta_votos_base, e.activo, e.puede_agregar_lideres_celular,
              ${sqlMetaEfectiva('e')} AS meta_votos_equipo,
              sup.email AS reporta_a_email,
              ${sqlAut.estadoEstructura('e')} AS autorizacion_estado,
@@ -3093,7 +3106,7 @@ router.get('/estructura/exportar-excel', requireRole('admin', 'coordinador'), re
       'Departamento de residencia', 'Ciudad de residencia',
       'Dirección de residencia', 'Comuna o Corregimiento (residencia)', 'Barrio o Vereda (residencia)',
       'Cargo', 'Tipo', 'Área', 'Comuna', 'Barrio', 'Corregimiento', 'Vereda', 'Otros territorios', 'Organización',
-      'Meta votos', 'Meta de votos (total con gremiales)', 'Reporta a', 'Activo',
+      'Meta votos', 'Meta de votos (total con gremiales)', 'Puede agregar líderes desde el celular', 'Reporta a', 'Activo',
       'Autorización de datos', 'Fecha de firma'
     ];
 
@@ -3149,6 +3162,8 @@ router.get('/estructura/exportar-excel', requireRole('admin', 'coordinador'), re
         // (sus gremiales). No se lee al reimportar — cámbiala si quieres,
         // no tiene efecto.
         'Meta de votos (total del equipo)': CARGOS_CON_META_DERIVADA.includes(f.cargo) ? (f.meta_votos_equipo ?? 0) : '',
+        // Orden 184: solo los coordinadores; en el resto de filas va vacía (la importación la ignora).
+        'Puede agregar líderes desde el celular': ['coordinador', 'coordinador_organizaciones'].includes(f.cargo) ? (Number(f.puede_agregar_lideres_celular) === 0 ? 'No' : 'Sí') : '',
         'Reporta a': f.reporta_a_email || '',
         'Activo': f.activo ? 'Sí' : 'No',
         'Autorización de datos': sqlAut.ETIQUETAS[f.autorizacion_estado] || '',
@@ -3243,6 +3258,9 @@ router.post('/estructura/importar-excel', noCoordinador, requireRole('admin', 'c
       const generoTexto = String(fila.Género || fila.Genero || fila.genero || '').trim().toLowerCase();
       const organizacionCruda = IC.crudoDe(fila, 'Organización', 'organizacion');
       const metaCruda = IC.crudoDe(fila, 'Meta votos', 'meta_votos');
+      // Orden 184: «Puede agregar líderes desde el celular» (Sí/No). Vacía o no entendida = no se toca (en una fila nueva, Sí).
+      const puedeLideresTexto = String(IC.crudoDe(fila, 'Puede agregar líderes desde el celular', 'puede_agregar_lideres_celular') || '').trim().toLowerCase();
+      const puedeLideresImport = ['no', '0', 'false'].includes(puedeLideresTexto) ? 0 : (['sí', 'si', '1', 'true'].includes(puedeLideresTexto) ? 1 : null);
 
       // El «-» no borra en nombre, cédula, cargo, territorio, supervisor, metas ni en lo demás que no es opcional.
       const errorMarca = IC.marcaEnColumnaNoBorrable([
@@ -3431,6 +3449,7 @@ router.post('/estructura/importar-excel', noCoordinador, requireRole('admin', 'c
             if (nMeta.invalido) avisoFila('la meta de votos no es un número, se dejó la que tenía.');
             else { cambiosE.poner('meta_votos', metaVotos); cambiosE.poner('meta_votos_base', metaVotos); }
           }
+          if (puedeLideresImport !== null && ['coordinador', 'coordinador_organizaciones'].includes(cargo)) cambiosE.poner('puede_agregar_lideres_celular', puedeLideresImport);
           IC.aplicarOpcional(cambiosE, 'direccion', crudo.direccion);
           if (organizacionImport) { cambiosE.poner('tipo_area_influencia', 'organizacion'); cambiosE.poner('organizacion', organizacionImport); }
 
@@ -3519,9 +3538,9 @@ router.post('/estructura/importar-excel', noCoordinador, requireRole('admin', 'c
           try {
             await conexionCargo.beginTransaction();
             const [resultCargo] = await conexionCargo.query(
-              `INSERT INTO estructura (usuario_id, cargo, tipo_area_influencia, organizacion, supervisor_id, meta_votos, meta_votos_base, direccion)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-              [usuarioIdExistenteImport, cargo, tipoAreaInfluenciaImport, organizacionImport, supervisorId, metaVotos, metaVotos, direccion]
+              `INSERT INTO estructura (usuario_id, cargo, tipo_area_influencia, organizacion, supervisor_id, meta_votos, meta_votos_base, direccion, puede_agregar_lideres_celular)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              [usuarioIdExistenteImport, cargo, tipoAreaInfluenciaImport, organizacionImport, supervisorId, metaVotos, metaVotos, direccion, puedeLideresImport === 0 ? 0 : 1]
             );
             await territoriosPersona.guardar(conexionCargo, resultCargo.insertId, listaImport);
             await conexionCargo.commit();
@@ -3572,9 +3591,9 @@ router.post('/estructura/importar-excel', noCoordinador, requireRole('admin', 'c
         );
         usuarioIdImport = resultUsuario.insertId;
         const [resultEstructura] = await conexion.query(
-          `INSERT INTO estructura (usuario_id, cargo, tipo_area_influencia, organizacion, supervisor_id, meta_votos, meta_votos_base, direccion)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [resultUsuario.insertId, cargo, tipoAreaInfluenciaImport, organizacionImport, supervisorId, metaVotos, metaVotos, direccion]
+          `INSERT INTO estructura (usuario_id, cargo, tipo_area_influencia, organizacion, supervisor_id, meta_votos, meta_votos_base, direccion, puede_agregar_lideres_celular)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [resultUsuario.insertId, cargo, tipoAreaInfluenciaImport, organizacionImport, supervisorId, metaVotos, metaVotos, direccion, puedeLideresImport === 0 ? 0 : 1]
         );
         estructuraId = resultEstructura.insertId;
         await territoriosPersona.guardar(conexion, estructuraId, listaImport);

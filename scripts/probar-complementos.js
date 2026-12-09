@@ -325,7 +325,7 @@ async function encender(...claves) { for (const c of claves) await C.guardar(c, 
     await encender('solicitudes');
     {
       const r = await pedir('GET', '/solicitudes.html', { quien: admin });
-      ok(r.status === 200 && /Solicitudes ciudadanas/.test(r.texto) && !/Este complemento no está activo/.test(r.texto), 'encendido: /solicitudes.html sirve la pantalla de verdad');
+      ok(r.status === 200 && /Problemas comunitarios/.test(r.texto) && !/Este complemento no está activo/.test(r.texto), 'encendido: /solicitudes.html sirve la pantalla de verdad');
     }
     // El enlace del conductor
     await apagarTodas();
@@ -504,7 +504,7 @@ async function encender(...claves) { for (const c of claves) await C.guardar(c, 
     console.log('\n[10] Matriz de permisos: los módulos apagados se muestran, en gris');
     {
       const m = await pedir('GET', '/api/permisos/matriz', { quien: admin });
-      ok(m.status === 200 && m.json.complementos_apagados && m.json.complementos_apagados.solicitudes === 'Solicitudes ciudadanas' && m.json.complementos_apagados.puerta_listas === 'Puerta a puerta',
+      ok(m.status === 200 && m.json.complementos_apagados && m.json.complementos_apagados.solicitudes === 'Problemas comunitarios' && m.json.complementos_apagados.puerta_listas === 'Puerta a puerta',
         'GET /permisos/matriz trae `complementos_apagados` con el nombre del complemento de cada módulo', m.json && m.json.complementos_apagados);
       ok(m.json.modulos.some((x) => x.clave === 'solicitudes'), 'y la fila del módulo SIGUE en la matriz (no se esconde)');
       await encender('solicitudes');

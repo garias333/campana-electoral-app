@@ -431,6 +431,14 @@
       <small id="meta-votos-nota-coordinador" style="display:none; color:var(--color-text-muted); font-size:0.75rem;">Se calcula automáticamente sumando las metas de sus líderes.</small>
       <small id="meta-votos-nota-coordinador-org" style="display:none; color:var(--color-text-muted); font-size:0.75rem;">Se calcula automáticamente sumando las metas de sus gremiales (Presidente de gremio/asociación, Organizaciones sociales/religiosas).</small>
         </div>
+        <!-- ORDEN 184: solo en fichas de coordinador (de territorio y de organizaciones). Tres columnas en escritorio; en el celular la fila se apila (.fila → column, style.css). -->
+        <div class="campo" id="campo-puede-lideres-celular" style="display:none;">
+          <label for="select-puede-lideres-celular">Puede agregar líderes desde el celular</label>
+          <select name="puede_agregar_lideres_celular" id="select-puede-lideres-celular">
+            <option value="1" selected>Sí</option>
+            <option value="0">No</option>
+          </select>
+        </div>
       </div>
 
       <div class="campo encabezado-form primero">Datos personales</div>
@@ -1899,6 +1907,7 @@ function actualizarVisibilidadBarrioVeredaSegunCargo() {
   document.getElementById('input-meta-votos-persona').disabled = metaEsDerivada;
   document.getElementById('meta-votos-nota-coordinador').style.display = esCoordinador ? 'block' : 'none';
   document.getElementById('meta-votos-nota-coordinador-org').style.display = esCoordinadorOrg ? 'block' : 'none';
+  document.getElementById('campo-puede-lideres-celular').style.display = metaEsDerivada ? 'block' : 'none';   // orden 184: solo cargos de coordinador
 }
 
 /**
@@ -3414,6 +3423,7 @@ async function abrirEdicion(id) {
   form.meta_votos.value = CARGOS_META_DERIVADA.includes(fila.cargo)
     ? (fila.meta_votos_equipo ?? 0)
     : (fila.meta_votos || 0);
+  form.puede_agregar_lideres_celular.value = Number(fila.puede_agregar_lideres_celular) === 0 ? '0' : '1';   // orden 184
   form.direccion.value = fila.direccion || '';
   form.supervisor_id.value = fila.supervisor_id || '';
   form.activo.checked = !!fila.activo;
@@ -3687,6 +3697,7 @@ async function enviarFormularioEstructura(e) {
     tipo_area_influencia: document.getElementById('chk-area-influencia-organizacion').checked ? 'organizacion' : 'territorio',
     organizacion: document.getElementById('input-organizacion-persona').value,
     meta_votos: form.meta_votos.value,
+    puede_agregar_lideres_celular: form.puede_agregar_lideres_celular.value,   // orden 184 (el servidor solo lo guarda en cargos de coordinador)
     direccion: form.direccion.value,
     // `territorio_id` sigue siendo EL PRINCIPAL (los clientes que no conocen la
     // lista, y el servidor mientras no la tenga, lo usan tal cual); `territorio_ids`
