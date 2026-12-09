@@ -3149,7 +3149,7 @@ router.get('/estructura/exportar-excel', requireRole('admin', 'coordinador'), re
       'Dirección de residencia', 'Comuna o Corregimiento (residencia)', 'Barrio o Vereda (residencia)',
       'Cargo', 'Tipo', 'Área', 'Comuna', 'Barrio', 'Corregimiento', 'Vereda', 'Otros territorios', 'Organización',
       'Meta votos', 'Meta de votos (total con gremiales)', 'Puede agregar líderes desde el celular', 'Reporta a', 'Activo',
-      'Autorización de datos', 'Fecha de firma', 'Semáforo', '% al corte'
+      'Autorización de datos', 'Fecha de firma', 'Semáforo', '% al corte', 'Meta al corte'
     ];
 
     const datos = filas.map(f => {
@@ -3211,7 +3211,8 @@ router.get('/estructura/exportar-excel', requireRole('admin', 'coordinador'), re
         'Autorización de datos': sqlAut.ETIQUETAS[f.autorizacion_estado] || '',
         'Fecha de firma': f.autorizacion_firmada_en ? String(f.autorizacion_firmada_en).slice(0, 16) : '',
         'Semáforo': f.sem ? ETIQUETAS_SEM[f.sem.color] : '',
-        '% al corte': f.sem && f.sem.color !== 'sin_meta' ? Math.round(f.sem.porcentaje) : ''
+        '% al corte': f.sem && f.sem.color !== 'sin_meta' ? Math.round(f.sem.porcentaje) : '',
+        'Meta al corte': f.sem && f.sem.color !== 'sin_meta' ? f.sem.meta_al_corte : ''
       };
     });
 

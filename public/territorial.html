@@ -54,6 +54,8 @@
   .sem-p { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; font-size: 13px; font-weight: 700; color: #26324B; white-space: nowrap; vertical-align: middle; }
   .sem-p .punto-sem { width: 14px; height: 14px; border-radius: 50%; display: inline-block; flex: none; }
   .sem-p.sem-vacio { color: #8A94A8; font-weight: 400; }
+  .sem-col .sem-meta { display: block; margin: 2px 0 0 20px; font-size: 12px; font-weight: 400; color: #4A5468; white-space: nowrap; line-height: 1.3; }
+  .avance-p .meta-corte-p { font-size: 12px; color: #084298; line-height: 1.3; margin-top: 4px; }
   .fichas-sem-estructura { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
   .fichas-sem-estructura .rotulo-sem { font-size: 13px; font-weight: 700; color: #26324B; margin-right: 4px; }
   .fichas-sem-estructura button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; border: 1.5px solid #C5CCD9; background: #fff; border-radius: 999px; padding: 0 14px; font: inherit; font-size: 13.5px; font-weight: 600; color: #26324B; cursor: pointer; }
@@ -2537,12 +2539,22 @@ function tituloSemaforoFila(f) {
   const base = `Corte de ${s.corte.etiqueta}: ${millaresSem(s.verificados)} de ${millaresSem(s.meta_al_corte)} verificados al corte · Sin verificar ${millaresSem(s.sin_verificar)}`;
   return base + (s.color === 'rojo' && s.motivo === S.MOTIVO_SIN_VERIFICAR ? ' · ' + s.motivo : '');
 }
+/** ORDEN 195: línea bajo la barra de Avance. Usa corte.pct, meta_al_corte y verificados del servidor; «(V verificados)» si difiere del número grande (registros). */
+function metaCorteFilaHtml(f, registros) {
+  if (!tieneSemaforoFila(f) || f.sem.color === 'sin_meta') return '';
+  const s = f.sem;
+  if (s.corte && s.corte.sin_fecha) return '<div class="meta-corte-p">Sin fecha de elecciones: se mide contra la meta total</div>';
+  const verif = Number(s.verificados) !== Number(registros) ? ` (${millaresSem(s.verificados)} verificados)` : '';
+  return `<div class="meta-corte-p">Meta al corte (${s.corte.pct} %): ${millaresSem(s.meta_al_corte)}${verif}</div>`;
+}
 function millaresSem(n) { return formatoMillares(Number(n) || 0); }
 function semaforoFilaHtml(f) {
   if (!tieneSemaforoFila(f)) return '<span class="sem-p sem-vacio" title="Sin semáforo: la meta es de coordinadores, líderes y aspirantes">—</span>';
   const c = f.sem.color;
   const texto = c === 'sin_meta' ? 'Sin meta' : Math.round(f.sem.porcentaje) + ' %';
-  return `<span class="sem-p" data-sem="${c}" title="${escaparHtml(tituloSemaforoFila(f))}"><i class="punto-sem" style="background:${COLORES_SEM_ESTRUCTURA[c]}"></i>${texto}</span>`;
+  /* ORDEN 195: bajo el % va «2 de 10 al corte» (verificados de la meta al corte, tal como los entrega el servidor). Sin meta: nada más. */
+  const sub = c === 'sin_meta' ? '' : `<span class="sem-meta">${millaresSem(f.sem.verificados)} de ${millaresSem(f.sem.meta_al_corte)} al corte</span>`;
+  return `<span class="sem-p" data-sem="${c}" title="${escaparHtml(tituloSemaforoFila(f))}"><i class="punto-sem" style="background:${COLORES_SEM_ESTRUCTURA[c]}"></i>${texto}</span>${sub}`;
 }
 function pintarFiltroSemaforoEstructura(cuenta) {
   const caja = document.getElementById('fichas-semaforo-estructura');
@@ -2985,7 +2997,8 @@ function partesFichaEstructura(f, numero, cuantosHijos, tieneHijos, puedeEditar)
     eliminar: usuarioActual.rol === 'admin' && !usuarioActual.es_aspirante ? `<button class="btn-neutro btn-eliminar-p" onclick="eliminarEstructura(${f.id})">Eliminar</button>` : '',
     quitar: usuarioActual.es_aspirante && f.usuario_id !== usuarioActual.id ? `<button class="btn-neutro btn-eliminar-p" title="Sale de SU equipo. La persona sigue en la campaña principal, que verá quién la quitó." onclick="quitarDeMiEquipo(${f.id})">Quitar de mi equipo</button>` : '',
   };
-  piezas.avance = `<div class="avance-p">${piezas.cifra}${piezas.medidor}${piezas.pie}</div>`;
+  piezas.metaCorte = metaCorteFilaHtml(f, registros);
+  piezas.avance = `<div class="avance-p">${piezas.cifra}${piezas.medidor}${piezas.pie}${piezas.metaCorte}</div>`;
   piezas.acciones = `<div class="acciones-p">${piezas.editar}${piezas.eliminar}${piezas.quitar}</div>`;
   return piezas;
 }

@@ -186,6 +186,7 @@ html:not(.modo-app) #vistas-estructura .ev-ficha-id h3.nombre-p { font-size: 20p
   html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .avance-p > .avance-cifra { grid-area: 1 / 7; align-self: start; justify-content: flex-start; }
   html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .avance-p > .medidor-p { grid-area: 1 / 8; align-self: start; margin: 7px 0 0; width: 100%; }
   html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .avance-p > .avance-pie { grid-area: 2 / 7 / 3 / 9; align-self: center; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .avance-p > .meta-corte-p { grid-area: 3 / 7 / 4 / 9; align-self: start; margin: 0; }
   html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .lateral-p > .badge-p:not(.badge-excluido) { grid-area: 1 / 9; align-self: start; justify-self: start; }
   html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .lateral-p > .badge-excluido { grid-area: 1 / 9; align-self: end; justify-self: start; }
   html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .lateral-p > .acciones-p { grid-area: 2 / 9; align-self: center; justify-content: flex-start; flex-wrap: wrap; min-width: 0; }
