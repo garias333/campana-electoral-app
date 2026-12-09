@@ -2770,7 +2770,9 @@ function renderizarEstructura() {
     }
   });
   while (pila.length) { partes.push('</div></div>'); pila.pop(); }
-  tbody.innerHTML = partes.join('');
+  // ORDEN 193: títulos de columna (solo escritorio; en el celular el CSS los oculta), con la MISMA grilla que las fichas.
+  const cabecera = '<div class="cab-est" aria-hidden="true"><span></span><span></span><span>Nombre</span><span>Semáforo</span><span>Categoría y territorio</span><span>Le reporta a</span><span>Avance</span><span></span><span>Estado</span></div>';
+  tbody.innerHTML = (filas.length ? cabecera : '') + partes.join('');
   if (typeof EstructuraVistas !== 'undefined' && EstructuraVistas.titulos) EstructuraVistas.titulos(tbody);   // ORDEN 114: textos largos con «…» y title
 }
 
@@ -2961,7 +2963,7 @@ function partesFichaEstructura(f, numero, cuantosHijos, tieneHijos, puedeEditar)
   const piezas = {
     categoria, areaValor, etiquetaCargo, inicial: (f.nombre || '?').trim().charAt(0).toUpperCase(),
     numero: `<span class="id-registro">${String(numero).padStart(2, '0')}</span>`,
-    nombre: `<span class="nombre-p">${f.nombre}</span>`,
+    nombre: `<span class="nombre-p" title="${escaparHtml(f.nombre)}">${f.nombre}</span>`,
     semaforo: semaforoFilaHtml(f),
     correo: `<span class="correo-p">${f.email || 'Sin correo'}<span class="sep">·</span>${ETIQUETAS_GENERO[f.genero] || 'Sin género'}</span>`,
     whatsapp: pildoraWhatsApp(f.telefono, f.nombre),
@@ -3016,13 +3018,15 @@ function fichaEstructuraHtml(f, i, cuantosHijos, puedeEditar) {
           <div style="min-width:0;">
             <div class="linea-nombre">
               ${p.numero}
-              ${p.nombre}${p.semaforo}
+              ${p.nombre}
             </div>
             ${p.correo}
             ${p.whatsapp}
             <div style="margin-top:4px;">${p.autorizacion}</div>
           </div>
         </div>
+
+        <div class="sem-col">${p.semaforo}</div>
 
         <div class="territorio-p">
           ${p.chips}

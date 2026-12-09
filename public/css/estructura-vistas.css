@@ -153,27 +153,46 @@ html:not(.modo-app) #vistas-estructura .ev-ficha-id h3.nombre-p { font-size: 20p
    Las piezas se reparten con `display: contents` en los envoltorios de la ficha: el HTML no cambia (la ficha del celular sigue igual).
    ========================================================================== */
 @media (min-width: 900px) {
-  html:not(.modo-app) #tbody-estructura .ficha-cuerpo {
-    display: grid; align-items: start; padding: var(--e12) var(--e16);
-    grid-template-columns: 30px 40px minmax(0, 1.4fr) minmax(0, 1.7fr) minmax(0, 1fr) 100px minmax(40px, .4fr) 164px;
-    grid-template-rows: auto auto; gap: var(--e8) var(--e12);
+  /* ORDEN 193: UNA SOLA GRILLA PARA TODOS LOS NIVELES. Columnas: [plegar][avatar][nombre][SEMÁFORO][categoría y territorio][le reporta a][X de Y][barra][estado].
+     Las anchuras salen del ancho de la LISTA (`cqw`, que es el mismo en cualquier nivel), no del de cada ficha; y la sangría del anidado (`--sg`,
+     lo que cada «Reportan a» corre la ficha hacia la derecha) se le RESTA solo a la columna del nombre. Así el semáforo, la categoría, «Le reporta a», el avance
+     y el estado empiezan en la MISMA x en coordinador, líder y sublíder. Si el riel/márgenes de `.hijos-p` cambian, cambian estos 45 px (K = 22 margen + 3 riel + 16 relleno + 4 borde de la ficha). */
+  html:not(.modo-app) #tbody-estructura { container-type: inline-size; --w-nombre: clamp(150px, 17cqw, 300px); --w-sem: 108px; --w-terr: clamp(150px, 15.5cqw, 270px); --w-jefe: clamp(120px, 12.5cqw, 210px); --w-cifra: 84px; --w-barra: clamp(30px, 3.5cqw, 80px); }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo { --sg: 0px; }
+  html:not(.modo-app) #tbody-estructura .hijos-p .ficha-cuerpo { --sg: 45px; }
+  html:not(.modo-app) #tbody-estructura .hijos-p .hijos-p .ficha-cuerpo { --sg: 90px; }
+  html:not(.modo-app) #tbody-estructura .hijos-p .hijos-p .hijos-p .ficha-cuerpo { --sg: 135px; }
+  html:not(.modo-app) #tbody-estructura .hijos-p .hijos-p .hijos-p .hijos-p .ficha-cuerpo { --sg: 180px; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo, html:not(.modo-app) #tbody-estructura .cab-est {
+    display: grid; align-items: start;
+    grid-template-columns: 30px 40px calc(var(--w-nombre) - var(--sg, 0px)) var(--w-sem) var(--w-terr) var(--w-jefe) var(--w-cifra) var(--w-barra) minmax(110px, 1fr);
+    gap: var(--e8);
   }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo { padding: var(--e12) var(--e16); grid-template-rows: auto auto; }
+  html:not(.modo-app) #tbody-estructura .cab-est { padding: 0 calc(var(--e16) + 1px) 4px calc(var(--e16) + 4px); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #5B6472; }
+  html:not(.modo-app) #tbody-estructura .cab-est > span { min-width: 0; line-height: 1.25; }
   html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien, html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien > div, html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .avance-p, html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .lateral-p { display: contents; }
   html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien > .plegar-p, html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien > .hueco-plegar { grid-area: 1 / 1; width: 30px; height: 30px; margin: 0; }
   html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien > .avatar-p { grid-area: 1 / 2; width: 40px; height: 40px; font-size: 1.05rem; }
-  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien > div > .linea-nombre { grid-area: 1 / 3; align-self: start; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien > div > .linea-nombre { grid-area: 1 / 3; align-self: start; min-width: 0; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien > div > .linea-nombre .nombre-p { display: block; flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset; }
   html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien > div > .correo-p { grid-area: 2 / 3; align-self: center; }
-  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien > div > .btn-wa-fila, html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien > div > .dato-min { grid-area: 2 / 4; align-self: center; justify-self: start; margin: 0; }
-  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien > div > div:not(.linea-nombre) { grid-area: 2 / 5; align-self: center; margin: 0 !important; min-width: 0; }
-  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .territorio-p { grid-area: 1 / 4; display: flex; flex-direction: column; gap: var(--e4); min-width: 0; align-items: flex-start; }
-  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .jefe-p { grid-area: 1 / 5; align-self: start; }
-  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .avance-p > .avance-cifra { grid-area: 1 / 6; align-self: start; justify-content: flex-end; }
-  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .avance-p > .medidor-p { grid-area: 1 / 7; align-self: start; margin: 7px 0 0; width: 100%; }
-  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .avance-p > .avance-pie { grid-area: 2 / 6 / 3 / 8; align-self: center; }
-  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .lateral-p > .badge-p:not(.badge-excluido) { grid-area: 1 / 8; align-self: start; justify-self: start; }
-  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .lateral-p > .badge-excluido { grid-area: 1 / 8; align-self: end; justify-self: start; }
-  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .lateral-p > .acciones-p { grid-area: 2 / 8; align-self: center; justify-content: flex-start; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .sem-col { grid-area: 1 / 4; align-self: start; justify-self: start; min-width: 0; line-height: 1.35; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .sem-col .sem-p { margin-left: 0; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien > div > .btn-wa-fila, html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien > div > .dato-min { grid-area: 2 / 5; align-self: center; justify-self: start; margin: 0; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .quien > div > div:not(.linea-nombre) { grid-area: 2 / 6; align-self: center; margin: 0 !important; min-width: 0; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .territorio-p { grid-area: 1 / 5; display: flex; flex-direction: column; gap: var(--e4); min-width: 0; align-items: flex-start; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .jefe-p { grid-area: 1 / 6; align-self: start; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .avance-p > .avance-cifra { grid-area: 1 / 7; align-self: start; justify-content: flex-start; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .avance-p > .medidor-p { grid-area: 1 / 8; align-self: start; margin: 7px 0 0; width: 100%; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .avance-p > .avance-pie { grid-area: 2 / 7 / 3 / 9; align-self: center; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .lateral-p > .badge-p:not(.badge-excluido) { grid-area: 1 / 9; align-self: start; justify-self: start; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .lateral-p > .badge-excluido { grid-area: 1 / 9; align-self: end; justify-self: start; }
+  html:not(.modo-app) #tbody-estructura .ficha-cuerpo > .lateral-p > .acciones-p { grid-area: 2 / 9; align-self: center; justify-content: flex-start; flex-wrap: wrap; min-width: 0; }
 }
+@media (max-width: 899px) { html:not(.modo-app) #tbody-estructura .cab-est { display: none; } }
+html.modo-app #tbody-estructura .cab-est { display: none; }
+#tbody-estructura .ficha-cuerpo > .sem-col .sem-p { margin-left: 0; }
 
 /* ==========================================================================
    TARJETAS — plantilla fija: todas las tarjetas de una fila miden lo mismo y cada dato queda a la misma altura.
