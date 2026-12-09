@@ -2523,12 +2523,12 @@ function alternarColapsoEstructura(usuarioId) {
   renderizarEstructura();
 }
 
-/* ===== ORDEN 188 — SEMÁFORO EN ESTRUCTURA: solo coordinadores (de territorio y de organizaciones) y líderes. Sublíderes, aspirantes y demás: «—». ===== */
+/* ===== ORDEN 188 — SEMÁFORO EN ESTRUCTURA: coordinadores (de territorio y de organizaciones), líderes y ASPIRANTES AL CONCEJO (orden 191). Sublíderes y demás: «—». ===== */
 let filtroSemaforoEstructura = '';
 const COLORES_SEM_ESTRUCTURA = { verde: '#198754', amarillo: '#F2B200', rojo: '#DC3545', sin_meta: '#9AA3B2' };
 const NOMBRES_SEM_ESTRUCTURA = { verde: 'Verde', amarillo: 'Amarillo', rojo: 'Rojo', sin_meta: 'Sin meta' };
 function tieneSemaforoFila(f) {
-  return !!f.sem && ['coordinador', 'coordinador_organizaciones', 'lider'].includes(f.cargo) && !esAspiranteAlConcejo(f);
+  return !!f.sem && ['coordinador', 'coordinador_organizaciones', 'lider'].includes(f.cargo);   // el aspirante es cargo=lider + tipo_cargo (orden 191)
 }
 function tituloSemaforoFila(f) {
   const s = f.sem; const S = SemaforoMetas;
@@ -2539,7 +2539,7 @@ function tituloSemaforoFila(f) {
 }
 function millaresSem(n) { return formatoMillares(Number(n) || 0); }
 function semaforoFilaHtml(f) {
-  if (!tieneSemaforoFila(f)) return '<span class="sem-p sem-vacio" title="Sin semáforo: la meta es de coordinadores y líderes">—</span>';
+  if (!tieneSemaforoFila(f)) return '<span class="sem-p sem-vacio" title="Sin semáforo: la meta es de coordinadores, líderes y aspirantes">—</span>';
   const c = f.sem.color;
   const texto = c === 'sin_meta' ? 'Sin meta' : Math.round(f.sem.porcentaje) + ' %';
   return `<span class="sem-p" data-sem="${c}" title="${escaparHtml(tituloSemaforoFila(f))}"><i class="punto-sem" style="background:${COLORES_SEM_ESTRUCTURA[c]}"></i>${texto}</span>`;

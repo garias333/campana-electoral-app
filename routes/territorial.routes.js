@@ -2054,7 +2054,7 @@ ${CTES_AVANCE_ESTRUCTURA}      SELECT e.*, u.nombre, u.numero_identificacion,
     /* ORDEN 181: el semáforo sale YA CALCULADO; la pantalla no recalcula. */
     const corteHoy = await corteDeHoy(pool);
     for (const f of rows) {
-      /* ORDEN 188: SOLO coordinadores y líderes llevan semáforo; la responsabilidad de las metas es de ellos. Sublíderes y testigos
+      /* ORDEN 188/191: coordinadores, líderes y aspirantes al Concejo (cargo lider) llevan semáforo; la responsabilidad de las metas es de ellos. Sublíderes y testigos
          llegan con `sem: null` (sus registros siguen sumando al líder y al coordinador, eso no cambia). */
       if (!['coordinador', 'coordinador_organizaciones', 'lider'].includes(f.cargo)) { f.sem = null; continue; }
       const meta = CARGOS_CON_META_DERIVADA.includes(f.cargo) ? (Number(f.meta_votos_equipo) || 0) : (Number(f.meta_votos) || 0);
@@ -3100,8 +3100,8 @@ router.get('/estructura/exportar-excel', requireRole('admin', 'coordinador'), re
       mujer: 'Mujer', hombre: 'Hombre', no_binario: 'No binario', prefiero_no_responder: 'Prefiero no responder'
     };
 
-    /* ORDEN 188 — SEMÁFORO EN EL EXCEL. Las mismas cuentas de la pantalla (CTES_AVANCE_ESTRUCTURA, una sola consulta agrupada). Solo coordinadores
-       y líderes (no aspirantes) llevan semáforo; el resto sale vacío. Con `?semaforo=verde|amarillo|rojo|sin_meta` el archivo trae solo esos. */
+    /* ORDEN 188 — SEMÁFORO EN EL EXCEL. Las mismas cuentas de la pantalla (CTES_AVANCE_ESTRUCTURA, una sola consulta agrupada). Coordinadores,
+       líderes y aspirantes al Concejo llevan semáforo (orden 191); el resto sale vacío. Con `?semaforo=verde|amarillo|rojo|sin_meta` el archivo trae solo esos. */
     const [avance] = await pool.query(`${CTES_AVANCE_ESTRUCTURA}
       SELECT e.id,
              (CASE WHEN e.cargo = 'coordinador' THEN COALESCE(agc.total, 0)
@@ -3120,7 +3120,7 @@ router.get('/estructura/exportar-excel', requireRole('admin', 'coordinador'), re
     const avancePorId = new Map(avance.map((r) => [r.id, r]));
     const corteHoy = await corteDeHoy(pool);
     for (const f of filas) {
-      const llevaSem = ['coordinador', 'coordinador_organizaciones', 'lider'].includes(f.cargo) && f.tipo_cargo !== 'aspirante_concejo';
+      const llevaSem = ['coordinador', 'coordinador_organizaciones', 'lider'].includes(f.cargo);   // orden 191: el aspirante (lider + tipo aspirante_concejo) también
       if (!llevaSem) { f.sem = null; continue; }
       const av = avancePorId.get(f.estructura_id) || {};
       const meta = CARGOS_CON_META_DERIVADA.includes(f.cargo) ? (Number(f.meta_votos_equipo) || 0) : (Number(f.meta_votos) || 0);

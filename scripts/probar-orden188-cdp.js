@@ -68,12 +68,15 @@ const get = async (cookie, ruta) => { const t0 = Date.now(); const r = await fet
     const cAdmin = await login({ email: 'admin.ej@ejemplo.co', password: CLAVE_ADMIN });
 
     console.log('\nA. API de /estructura y Excel');
+    /* ORDEN 191: Eva pasa a ser Aspirante al Concejo (cargo lider + tipo_cargo aspirante_concejo); su semáforo (amarillo) NO debe cambiar. */
+    await pool.query(`UPDATE usuarios SET tipo_cargo = 'aspirante_concejo' WHERE nombre LIKE 'Eva%'`);
     const { r } = await get(cAdmin, '/api/territorial/estructura');
     const lista = await r.json(); if (!Array.isArray(lista)) console.log('  /estructura devolvió', r.status, JSON.stringify(lista).slice(0, 300));
     const por = (n) => lista.find((f) => (f.nombre || '').startsWith(n));
     ok(por('Marta').sem && por('Marta').sem.color, 'el coordinador trae semáforo', por('Marta') && por('Marta').sem);
     ok(por('Olga').sem && por('Olga').sem.color, 'el coordinador de organizaciones trae semáforo');
     ok(por('Diego').sem.color === 'verde' && por('Beto').sem.color === 'rojo' && por('Carla').sem.color === 'sin_meta' && por('Eva').sem.color === 'amarillo', 'líderes: Diego verde, Beto rojo, Carla sin meta, Eva amarillo', ['Diego', 'Beto', 'Carla', 'Eva'].map((n) => por(n).sem.color));
+    ok(por('Eva').tipo_cargo === 'aspirante_concejo' && por('Eva').sem && por('Eva').sem.color === 'amarillo', 'ORDEN 191: el aspirante (Eva) trae semáforo, igual que un líder', por('Eva').tipo_cargo);
     ok(por('Sara').sem === null && por('Tito').sem === null, 'los sublíderes llegan con sem null');
     ok(Number(por('Sara').registros) === 2, 'y siguen con sus registros (suman al líder)');
     ok(Number(por('Ana').registros) === 7, 'Ana (líder) sigue contando los de su sublíder: 7', por('Ana').registros);
@@ -86,6 +89,9 @@ const get = async (cookie, ruta) => { const t0 = Date.now(); const r = await fet
     ok('Semáforo' in filas[0] && '% al corte' in filas[0], 'trae las columnas «Semáforo» y «% al corte»', Object.keys(filas[0]).slice(-4));
     ok(col('Diego')['Semáforo'] === 'Verde' && col('Beto')['Semáforo'] === 'Rojo' && col('Eva')['Semáforo'] === 'Amarillo' && col('Carla')['Semáforo'] === 'Sin meta', 'Verde/Rojo/Amarillo/Sin meta en texto', ['Diego', 'Beto', 'Eva', 'Carla'].map((n) => col(n)['Semáforo']));
     ok(col('Diego')['% al corte'] === 90 && !col('Sara')['Semáforo'] && !col('Sara')['% al corte'], '«% al corte» de Diego = 90; Sara (sublíder) vacío', [col('Diego')['% al corte'], col('Sara')['Semáforo']]);
+    ok(col('Eva')['Semáforo'] === 'Amarillo' && typeof col('Eva')['% al corte'] === 'number', 'ORDEN 191: Excel con «Semáforo» y «% al corte» llenos para el aspirante', [col('Eva')['Semáforo'], col('Eva')['% al corte']]);
+    x = await get(cAdmin, '/api/territorial/estructura/exportar-excel?semaforo=amarillo');
+    ok(XLSX.utils.sheet_to_json(XLSX.read(Buffer.from(await x.r.arrayBuffer()), { type: 'buffer' }).Sheets.Estructura).some((f) => (f.Nombre || '').startsWith('Eva')), 'ORDEN 191: ?semaforo=amarillo incluye al aspirante');
     x = await get(cAdmin, '/api/territorial/estructura/exportar-excel?semaforo=rojo');
     filas = XLSX.utils.sheet_to_json(XLSX.read(Buffer.from(await x.r.arrayBuffer()), { type: 'buffer' }).Sheets.Estructura);
     ok(filas.length > 0 && filas.every((f) => f['Semáforo'] === 'Rojo'), 'con ?semaforo=rojo el Excel trae solo rojos (sin sublíderes)', filas.map((f) => f.Nombre + ':' + f['Semáforo']));
@@ -136,6 +142,7 @@ const get = async (cookie, ruta) => { const t0 = Date.now(); const r = await fet
       ok(/Sin meta/.test(de('Carla').sem), `[${etiqueta}] Carla: gris «Sin meta»`, de('Carla'));
       ok(de('Marta').junto && /%|Sin meta/.test(de('Marta').sem), `[${etiqueta}] el coordinador lleva su punto`, de('Marta'));
       ok(/%|Sin meta/.test(de('Olga').sem), `[${etiqueta}] el coordinador de organizaciones lleva su punto`, de('Olga'));
+      ok(/%/.test(de('Eva').sem) && de('Eva').junto, `[${etiqueta}] ORDEN 191: el aspirante (Eva) lleva punto + %`, de('Eva'));
       ok(de('Sara').sem.trim() === '—' && de('Tito').sem.trim() === '—', `[${etiqueta}] los sublíderes llevan «—»`, [de('Sara').sem, de('Tito').sem]);
       const tip = await pg.ev("Array.from(document.querySelectorAll('#tbody-estructura .ficha-p')).find(f => f.querySelector('.nombre-p').textContent.startsWith('Beto')).querySelector('.sem-p').title");
       ok(/^Corte de .+: 3 de 10 verificados al corte · Sin verificar 2/.test(tip) && /20 %/.test(tip), `[${etiqueta}] el tooltip trae corte, verificados, sin verificar y el motivo en rojo`, tip);
