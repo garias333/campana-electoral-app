@@ -107,6 +107,17 @@ router.get('/zonas', exigir('ver'), async (req, res) => {
   } catch (e) { responder(res, e); }
 });
 
+/** Orden 187: el lugar que le corresponde a un líder: sus barrios (o veredas…) si es de territorio, sus gremios si es de gremios. Mismo permiso y alcance que `responsables`. */
+router.get('/lugar-de-lider', exigir('agregar'), async (req, res) => {
+  try {
+    const as = asignablesPara(req.alcance);
+    const id = Number(req.query.usuario_id);
+    if (!as || !Number.isInteger(id) || id < 1) return res.status(400).json({ error: 'Elige a un líder.' });
+    const u = await T.asignadoValido(as, id);
+    res.json(await Zona.lugarDeLider(u.id, u.rol));
+  } catch (e) { responder(res, e); }
+});
+
 router.get('/responsables', exigir('agregar'), async (req, res) => {
   try {
     const as = asignablesPara(req.alcance);
@@ -270,6 +281,7 @@ router.post('/', exigir('agregar'), express.json(), async (req, res) => {
     await registrarAuditoria(u.id, 'tarea_crear', 'tareas', r.id, `Creó una tarea de ${T.TIPOS[datos.tipo].corta} y la asignó a la persona #${r.asignado.id}.`, req.ip);
     const aviso = await Avisos.avisar('asignada', { tipo: datos.tipo, zona_texto: datos.zona_texto || null }, r.asignado.id, u);
     const respuesta = { ok: true, id: r.id, aviso_enviado: aviso.enviado };
+    if (r.advertencia) respuesta.advertencia = r.advertencia;      // Orden 187: el administrador puede, pero se le dice que el lugar no es del líder
     if (aviso.motivo === 'sin_acceso') respuesta.aviso = 'Esa persona no tiene acceso al módulo de tareas: no verá la tarea ni le llegará el aviso. Dale el permiso en Asignación de permisos.';
     res.status(201).json(respuesta);
   } catch (e) { responder(res, e); }
@@ -410,7 +422,8 @@ router.put('/:id', exigir('editar'), express.json(), async (req, res) => {
     if (r.reasignada) {
       const aviso = await Avisos.avisar('reasignada', r.t, r.asignado.id, u);
       respuesta.aviso_enviado = aviso.enviado;
-      if (aviso.motivo === 'sin_acceso') respuesta.aviso = 'Esa persona no tiene acceso al módulo de tareas: no verá la tarea ni le llegará el aviso. Dale el permiso en Asignación de permisos.';
+      if (r.advertencia) respuesta.advertencia = r.advertencia;      // Orden 187: el administrador puede, pero se le dice que el lugar no es del líder
+    if (aviso.motivo === 'sin_acceso') respuesta.aviso = 'Esa persona no tiene acceso al módulo de tareas: no verá la tarea ni le llegará el aviso. Dale el permiso en Asignación de permisos.';
     }
     res.json(respuesta);
   } catch (e) { responder(res, e); }

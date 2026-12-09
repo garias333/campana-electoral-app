@@ -66,6 +66,8 @@
   .ficha .sin-tel { font-size: 0.9rem; color: var(--muted); font-style: italic; }
   .ficha .acciones { display: flex; flex-direction: column; gap: 10px; }
   .btn-llamar { background: var(--navy); color: #fff; text-decoration: none; }
+  /* Orden 187: «Asignar tarea», antes de «Llamar», del mismo tamaño. */
+  .btn-asignar { background: #FFC300; color: #084298; text-decoration: none; font-weight: 700; }
   .btn-whatsapp { background: #1e7a3d; color: #fff; text-decoration: none; }
   .btn-sms { background: #fff; color: var(--marca-azul-osc); border: 1.5px solid var(--marca-azul-osc); text-decoration: none; }
   .btn-app.deshabilitado { background: #E9ECF1; color: #7b8499; border: 0; box-shadow: none; cursor: not-allowed; pointer-events: none; }
@@ -137,6 +139,7 @@
 
 <div id="ficha-overlay">
   <div class="ficha" id="ficha" role="dialog" aria-modal="true" aria-labelledby="ficha-nombre">
+    <div id="ficha-aviso" class="aviso-app" role="status"></div>
     <p class="nombre-ficha" id="ficha-nombre"></p>
     <p class="rol-ficha" id="ficha-rol"></p>
     <p class="tel-ficha" id="ficha-telefono"></p>
@@ -314,6 +317,11 @@ function enlaces(m) {
   };
 }
 
+/** Orden 187: solo el coordinador asigna tareas (la pantalla de tareas es suya); el administrador que mira a un coordinador no ve el botón. */
+let puedeAsignar = false;
+function botonAsignar(m) {
+  return puedeAsignar ? `<a class="btn-app btn-asignar" id="btn-asignar-tarea" href="/app/coordinador-tareas.html?asignar=${encodeURIComponent(m.id)}">Asignar tarea</a>` : '';
+}
 function pintarContacto(m) {
   const elTel = $('ficha-telefono');
   const acc = $('ficha-acciones');
@@ -323,7 +331,7 @@ function pintarContacto(m) {
   if (!e) {
     elTel.textContent = 'Sin celular registrado';
     elTel.classList.add('sin-tel');
-    acc.innerHTML = `
+    acc.innerHTML = botonAsignar(m) + `
       <span class="btn-app deshabilitado" aria-disabled="true">Llamar</span>
       <span class="btn-app deshabilitado" aria-disabled="true">WhatsApp</span>
       <span class="btn-app deshabilitado" aria-disabled="true">SMS</span>`;
@@ -333,7 +341,7 @@ function pintarContacto(m) {
   elTel.classList.remove('sin-tel');
   // La baja (no_contactar) es la única regla de contacto que hoy rige para la estructura: con ella no se ofrecen mensajes, sí la llamada.
   if (m.no_contactar) {
-    acc.innerHTML = `
+    acc.innerHTML = botonAsignar(m) + `
       <a class="btn-app btn-llamar" href="${e.llamar}">Llamar</a>
       <span class="btn-app deshabilitado" aria-disabled="true">WhatsApp</span>
       <span class="btn-app deshabilitado" aria-disabled="true">SMS</span>`;
@@ -341,7 +349,7 @@ function pintarContacto(m) {
     nota.style.display = 'block';
     return;
   }
-  acc.innerHTML = `
+  acc.innerHTML = botonAsignar(m) + `
     <a class="btn-app btn-llamar" href="${e.llamar}">Llamar</a>
     <a class="btn-app btn-whatsapp" href="${e.whatsapp}" target="_blank" rel="noopener">WhatsApp</a>
     <a class="btn-app btn-sms" href="${e.sms}">SMS</a>`;
@@ -481,8 +489,16 @@ async function cargar() {
     mostrarAviso('Esta pantalla es para coordinadores.');
     return;
   }
+  puedeAsignar = usuario.rol === 'coordinador';
   await cargar();
   window.addEventListener('online', async () => { if (sinSenal) { await cargar(); } });
+  // Orden 187: de vuelta desde «Asignar tarea» (?ficha=ID): se abre la ficha de ese líder y, si se guardó (&tarea=ok), dice «Tarea asignada».
+  const q = new URLSearchParams(window.location.search), vuelta = Number(q.get('ficha'));
+  if (vuelta && datos) {
+    abrirFicha(vuelta);
+    if (q.get('tarea') === 'ok') { const fa = $('ficha-aviso'); fa.textContent = 'Tarea asignada.'; fa.className = 'aviso-app visible exito'; setTimeout(() => { fa.className = 'aviso-app'; }, 5000); }
+    try { const u = new URL(window.location.href); ['ficha', 'tarea'].forEach((k) => u.searchParams.delete(k)); window.history.replaceState(null, '', u.pathname + u.search); } catch (_) { /* sin historial */ }
+  }
 })();
 </script>
 </body>

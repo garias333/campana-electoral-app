@@ -1384,7 +1384,7 @@ function cargarCerrarSesion() {
 
    TODO acceso a localStorage va en try/catch: sin almacenamiento la barra se arma como antes. */
 const MENU_CACHE_PREFIJO = 'menu-cache:';
-const MENU_CACHE_REVISION = '130.1';                 // sube si cambia la forma de lo guardado o del HTML de la barra
+const MENU_CACHE_REVISION = '187.1';                 // sube si cambia la forma de lo guardado o del HTML de la barra
 const MENU_CACHE_VIGENCIA_MS = 30 * 24 * 3600 * 1000;
 
 function menuCacheCampana() { try { return window.location.hostname || ''; } catch (e) { return ''; } }

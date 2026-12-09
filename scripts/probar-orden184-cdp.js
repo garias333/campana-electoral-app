@@ -100,13 +100,13 @@ async function cookieDe(ruta, cuerpo) {   // inicia sesión por la API y devuelv
       const sw = await pg.ev("navigator.serviceWorker.getRegistration().then(r => r ? (r.active ? r.active.state : 'sin-activo') : 'sin-registro')").catch(() => '?');
       ok(sw === 'activated', 'el service worker está activo', sw);
       const nombres = await pg.ev("caches.keys().then(k => k.join(','))").catch(() => '?');
-      ok(/estrategia-v266/.test(nombres), 'versión del service worker v266', nombres);
-      const guardada = await pg.ev("caches.open('estrategia-v266').then(c => c.match('/app/inicio.html')).then(r => !!r)").catch(() => '?');
+      ok(/estrategia-v267/.test(nombres), 'versión del service worker v267', nombres);
+      const guardada = await pg.ev("caches.open('estrategia-v267').then(c => c.match('/app/inicio.html')).then(r => !!r)").catch(() => '?');
       ok(guardada === true, 'la copia de /app/inicio.html quedó guardada mientras había sesión', guardada);
       await poner(pg, null);   // la sesión terminó
       m = await fotogramas(pg, '/app/inicio.html', `${vn}-4b-instalada-sin-sesion`, true, { sw: true });
       ok(!m.some(muestraApp), 'app instalada (start_url) sin sesión: ningún fotograma muestra la app, aunque el SW tenía copia', m.filter(muestraApp).slice(0, 3));
-      const aun = await pg.ev("caches.open('estrategia-v266').then(c => c.match('/app/inicio.html')).then(r => !!r)").catch(() => '?');
+      const aun = await pg.ev("caches.open('estrategia-v267').then(c => c.match('/app/inicio.html')).then(r => !!r)").catch(() => '?');
       ok(aun === false, 'el service worker borró la copia de la pantalla al recibir el 302', aun);
       pg.cerrar();
     }

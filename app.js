@@ -465,7 +465,17 @@ app.get('/service-worker.js', (req, res) => {
 // Orden 184: las pantallas de /app/ no se envían sin sesión (302 a /login.html antes del HTML). Ver middleware/paginasApp.js.
 app.use(require('./middleware/paginasApp').paginasDeAppConSesion);
 app.use(require('./middleware/complemento').paginasDeComplementos);
-app.use(express.static(path.join(__dirname, 'public'), { maxAge: '10m' }));
+/* Orden 187: el menú de escritorio se veía VIEJO después de publicar. La causa no era el servidor (servía el common.js nuevo) sino la caché del navegador: los .js, .css y .html se
+   daban con `max-age=600`, y durante esos 10 minutos (o más, según cómo se navegue) el navegador ni preguntaba; además una recarga normal solo revalida la página, no sus scripts.
+   Como estos archivos se editan con el mismo nombre (sin hash), ahora se sirven con `no-cache`: el navegador los guarda pero PREGUNTA cada vez (ETag → 304, casi sin costo) y,
+   si cambiaron, baja los nuevos. Imágenes, fuentes y demás siguen 10 minutos. Con esto, una recarga normal basta para ver el código nuevo. */
+app.use(require('./middleware/versionEstaticos').paginasConVersion);      // cada pantalla .html lleva ?v=<versión> en sus scripts y hojas de estilo (ver el módulo)
+app.use(express.static(path.join(__dirname, 'public'), {
+  maxAge: '10m',
+  setHeaders(res, ruta) {
+    if (/\.(?:js|css|html|json|webmanifest)$/i.test(ruta)) res.setHeader('Cache-Control', 'no-cache');
+  },
+}));
 
 // El validador de cédulas vive en lib/ —fuera de public/— porque lo usa
 // también el servidor. Se sirve desde aquí en vez de copiarlo a public/:

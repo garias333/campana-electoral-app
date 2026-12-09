@@ -202,7 +202,7 @@ async function escuchar(app) {
   ok(await esperar("document.getElementById('ficha-overlay').classList.contains('abierto')"), 'tocar a Ana abre su ficha');
   await espera(900);   // llega la ficha en vivo (Día D)
   const ficha = await ev(`({ nombre: document.getElementById('ficha-nombre').innerText, rol: document.getElementById('ficha-rol').innerText, tel: document.getElementById('ficha-telefono').innerText,
-    enlaces: [...document.querySelectorAll('#ficha-acciones a')].map(a => ({ t: a.innerText.trim(), href: a.getAttribute('href') })),
+    enlaces: [...document.querySelectorAll('#ficha-acciones a:not(.btn-asignar)')].map(a => ({ t: a.innerText.trim(), href: a.getAttribute('href') })),
     detalle: document.getElementById('ficha-detalle').innerText.replace(/\\n+/g, ' | ') })`);
   ok(ficha.nombre.startsWith('Ana') && /Líder/.test(ficha.rol), 'la ficha dice quién es', ficha);
   ok(ficha.tel === '300 111 2233' || /3001112233|300 111 2233/.test(ficha.tel), 'muestra su celular', ficha.tel);
@@ -227,7 +227,7 @@ async function escuchar(app) {
   // Líder SIN celular
   await ev("[...document.querySelectorAll('.lider-item')].find(f => f.innerText.includes('Carla')).click()");
   await espera(900);
-  const sinTel = await ev(`({ tel: document.getElementById('ficha-telefono').innerText, enlaces: document.querySelectorAll('#ficha-acciones a').length,
+  const sinTel = await ev(`({ tel: document.getElementById('ficha-telefono').innerText, enlaces: document.querySelectorAll('#ficha-acciones a:not(.btn-asignar)').length,
     desh: [...document.querySelectorAll('#ficha-acciones .deshabilitado')].map(e => e.innerText.trim()) })`);
   ok(sinTel.tel === 'Sin celular registrado' && sinTel.enlaces === 0 && sinTel.desh.join() === 'Llamar,WhatsApp,SMS', 'líder sin celular: «Sin celular registrado» y los tres botones deshabilitados (ni un enlace)', sinTel);
   await foto('6c-ficha-sin-celular-390x844');
@@ -235,7 +235,7 @@ async function escuchar(app) {
   // Quien pidió no recibir mensajes: se puede llamar, no escribir.
   await ev("[...document.querySelectorAll('.lider-item')].find(f => f.innerText.includes('Diego')).click()");
   await espera(900);
-  const baja = await ev(`({ enlaces: [...document.querySelectorAll('#ficha-acciones a')].map(a => a.innerText.trim()), desh: [...document.querySelectorAll('#ficha-acciones .deshabilitado')].map(e => e.innerText.trim()), nota: document.getElementById('ficha-nota').innerText })`);
+  const baja = await ev(`({ enlaces: [...document.querySelectorAll('#ficha-acciones a:not(.btn-asignar)')].map(a => a.innerText.trim()), desh: [...document.querySelectorAll('#ficha-acciones .deshabilitado')].map(e => e.innerText.trim()), nota: document.getElementById('ficha-nota').innerText })`);
   ok(baja.enlaces.join() === 'Llamar' && baja.desh.join() === 'WhatsApp,SMS' && /no recibir mensajes/.test(baja.nota), 'quien pidió no recibir mensajes: solo Llamar; WhatsApp y SMS deshabilitados con su nota', baja);
   await click('#btn-cerrar-ficha');
 
@@ -246,7 +246,7 @@ async function escuchar(app) {
   ok(await esperar("document.getElementById('sin-senal').style.display === 'block' && document.querySelectorAll('.lider-item').length === 6", 10000), 'sin señal se muestra la última lista guardada, con su aviso «Sin señal» y la hora', await texto('#sin-senal'));
   await ev("[...document.querySelectorAll('.lider-item')].find(f => f.innerText.includes('Beto')).click()");
   await espera(500);
-  const off = await ev(`({ nombre: document.getElementById('ficha-nombre').innerText, llamar: (document.querySelector('#ficha-acciones a') || {}).href || null, detalle: document.getElementById('ficha-detalle').innerText })`);
+  const off = await ev(`({ nombre: document.getElementById('ficha-nombre').innerText, llamar: (document.querySelector('#ficha-acciones a:not(.btn-asignar)') || {}).href || null, detalle: document.getElementById('ficha-detalle').innerText })`);
   ok(off.nombre.startsWith('Beto') && /^tel:\+573004445566$/.test(off.llamar) && /su avance/i.test(off.detalle), 'y la ficha se arma sola con lo guardado, con sus botones de contacto', off);
   await foto('7-sin-senal-390x844');
   await click('#btn-cerrar-ficha');

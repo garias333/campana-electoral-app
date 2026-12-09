@@ -54,6 +54,7 @@
   .sugerencia { background: var(--aviso-fondo); border: 1px solid var(--marca-amarillo); border-radius: 14px; padding: 10px 12px; margin: 0 0 14px; font-size: 14px; line-height: 1.4; }
   .sugerencia button { margin-top: 8px; }
   .error-form { background: var(--error-fondo); color: var(--error); border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 14px; font-weight: 600; }
+  .nota-lugar { background: var(--aviso-fondo); border: 1px solid var(--marca-amarillo); border-radius: 10px; padding: 8px 12px; margin: -4px 0 14px; font-size: 13.5px; line-height: 1.4; }
   .hoja .acciones { display: flex; gap: 8px; margin-top: 6px; }
   .hoja .acciones .btn-app { flex: 1 1 0; min-width: 0; }
 </style>
@@ -93,11 +94,12 @@
     <div class="campo-app"><label for="f-tipo">Tipo</label>
       <select id="f-tipo" data-sin-ordenar>
         <option value="libre">Tarea libre</option>
-        <option value="visita">Visita a un barrio o vereda</option>
+        <option value="visita" id="f-opt-visita">Visita a un barrio o vereda</option>
         <option value="entrega">Entrega de material</option>
       </select></div>
     <div class="campo-app" id="celda-barrio"><label for="f-barrio">Barrio <span class="opc" id="f-barrio-pista">(opcional)</span></label>
       <select id="f-barrio" data-sin-ordenar></select></div>
+    <div id="f-lugar-aviso" class="nota-lugar" style="display:none;"></div>
     <div class="campo-app"><label for="f-titulo">Qué hacer</label><input type="text" id="f-titulo" maxlength="150" autocomplete="off" placeholder="Por ejemplo: Registrar 20 votantes"></div>
     <div class="campo-app"><label for="f-fecha">Fecha límite <span class="opc">(opcional)</span></label><input type="date" id="f-fecha"></div>
     <div class="acciones">
@@ -132,6 +134,11 @@ let datos = null;
 let sinSenal = false;
 let grupo = 'pendientes';
 let zonas = null;              // null = aún no se piden; { hay, zonas }
+/* Orden 187: el lugar de la tarea sale del líder. `lugar` = { modo: 'territorio'|'gremios', zonas, gremios, sin_asignados } del líder elegido (null = aún no se sabe).
+   `fijoLider`: se llegó desde la ficha de «Mis líderes» (?asignar=ID): el líder no se puede cambiar y al terminar se vuelve a su ficha. */
+const lugares = {};
+let lugar = null;
+let fijoLider = null;
 
 function aviso(texto) { const el = $('aviso'); el.textContent = texto || ''; el.style.display = texto ? 'block' : 'none'; }
 
@@ -197,9 +204,12 @@ function pintarTodo() {
 }
 
 /* ---------- el formulario ---------- */
-function abrirFormulario(liderId) {
+function abrirFormulario(liderId, fijo) {
   if (sinSenal) { aviso('Para asignar una tarea necesita señal.'); return; }
-  $('f-lider').innerHTML = datos.lideres.map((l) => `<option value="${l.id}">${esc(l.nombre)} — ${ROTULO_ROL[l.rol] || ''}</option>`).join('');
+  fijoLider = fijo ? String(liderId) : null;
+  const elegibles = fijo ? datos.lideres.filter((l) => String(l.id) === String(liderId)) : datos.lideres;
+  $('f-lider').innerHTML = elegibles.map((l) => `<option value="${l.id}">${esc(l.nombre)} — ${ROTULO_ROL[l.rol] || ''}</option>`).join('');
+  $('f-lider').disabled = !!fijo;
   if (liderId) $('f-lider').value = String(liderId);
   $('f-tipo').value = 'libre'; $('f-titulo').value = ''; $('f-fecha').value = '';
   $('form-error').style.display = 'none';
@@ -208,7 +218,18 @@ function abrirFormulario(liderId) {
   pedirZonas();
 }
 function cerrarFormulario() { $('form-overlay').classList.remove('abierto'); }
+/** Desde la ficha de «Mis líderes»: Cancelar o guardar devuelven a la ficha de ese líder. */
+function volverALaFicha(conAviso) { window.location.href = '/app/mis-lideres.html?ficha=' + encodeURIComponent(fijoLider) + (conAviso ? '&tarea=ok' : ''); }
+async function pedirLugar() {
+  const id = $('f-lider').value;
+  lugar = null; pintarBarrios();
+  if (!id) return;
+  if (!(id in lugares)) { try { lugares[id] = await api('/tareas/lugar-de-lider?usuario_id=' + encodeURIComponent(id)); } catch (_) { lugares[id] = null; } }
+  if ($('f-lider').value !== id) return;           // se cambió de líder mientras llegaba la respuesta
+  lugar = lugares[id]; pintarBarrios();
+}
 function alCambiarLider() {
+  pedirLugar();
   const l = datos.lideres.find((x) => String(x.id) === $('f-lider').value);
   const s = $('f-sugerencia');
   if (l && l.semaforo === 'rojo') {
@@ -217,8 +238,6 @@ function alCambiarLider() {
   } else s.style.display = 'none';
 }
 function alCambiarTipo() {
-  const visita = $('f-tipo').value === 'visita';
-  $('f-barrio-pista').textContent = visita ? '(obligatorio en una visita)' : '(opcional)';
   pintarBarrios();
 }
 async function pedirZonas() {
@@ -227,18 +246,39 @@ async function pedirZonas() {
   try { const r = await api('/tareas/zonas?lista=1'); zonas = { hay: !!r.hay, zonas: r.zonas || [] }; } catch (_) { zonas = { hay: false, zonas: [] }; }
   pintarBarrios();
 }
+/** La celda de lugar según el líder: GREMIO (líder de gremios), SUS barrios (líder de territorio con ficha) o los de la campaña (con el aviso de que no tiene). */
 function pintarBarrios() {
-  const cel = $('celda-barrio'), visita = $('f-tipo').value === 'visita';
-  if (zonas && !zonas.pidiendo && !zonas.hay) {       // sin catálogo de barrios: se escribe a mano, como en el escritorio
-    if ($('f-barrio').tagName !== 'INPUT') cel.innerHTML = `<label for="f-barrio">Barrio <span class="opc" id="f-barrio-pista">${visita ? '(obligatorio en una visita)' : '(opcional)'}</span></label><input type="text" id="f-barrio" maxlength="120" autocomplete="off" placeholder="Barrio o vereda">`;
+  const cel = $('celda-barrio'), visita = $('f-tipo').value === 'visita', av = $('f-lugar-aviso');
+  const gremial = !!(lugar && lugar.modo === 'gremios');
+  $('f-opt-visita').textContent = gremial ? 'Visita a un gremio' : 'Visita a un barrio o vereda';
+  const anterior = $('f-barrio') ? $('f-barrio').value : '';
+  const nombre = gremial ? 'Gremio' : 'Barrio';
+  const pista = visita ? `(obligatorio en una visita)` : '(opcional)';
+  av.style.display = 'none';
+  if (gremial) {
+    const g = lugar.gremios || [];
+    cel.innerHTML = `<label for="f-barrio">Gremio <span class="opc" id="f-barrio-pista">${pista}</span></label><select id="f-barrio" data-sin-ordenar>` +
+      (g.length ? (visita ? '<option value="" disabled selected>Elija el gremio…</option>' : '<option value="">Sin gremio</option>') + g.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join('')
+        : '<option value="">Sin gremios registrados</option>') + '</select>';
+    if (g.length) { const s = $('f-barrio'); if (anterior && g.includes(anterior)) s.value = anterior; }
+    if (!g.length) { av.textContent = 'Este líder no tiene gremios u organizaciones registrados en su ficha.'; av.style.display = 'block'; }
     return;
   }
-  const sel = $('f-barrio'); if (sel.tagName !== 'SELECT') return;
-  const actual = sel.value, todas = (zonas && zonas.zonas) || [];
+  if (zonas && !zonas.pidiendo && !zonas.hay) {       // sin catálogo de barrios: se escribe a mano, como en el escritorio
+    if ($('f-barrio').tagName !== 'INPUT') cel.innerHTML = `<label for="f-barrio">Barrio <span class="opc" id="f-barrio-pista">${pista}</span></label><input type="text" id="f-barrio" maxlength="120" autocomplete="off" placeholder="Barrio o vereda">`;
+    else $('f-barrio-pista').textContent = pista;
+    return;
+  }
+  const propios = lugar && lugar.modo === 'territorio' && !lugar.sin_asignados;
+  if (lugar && lugar.modo === 'territorio' && lugar.sin_asignados) { av.textContent = 'Este líder no tiene barrios asignados en su ficha. Elija entre los barrios de la campaña.'; av.style.display = 'block'; }
+  const todas = propios ? lugar.zonas : ((zonas && zonas.zonas) || []);
+  if ($('f-barrio').tagName !== 'SELECT') cel.innerHTML = `<label for="f-barrio">Barrio <span class="opc" id="f-barrio-pista">${pista}</span></label><select id="f-barrio" data-sin-ordenar></select>`;
+  else $('f-barrio-pista').textContent = pista;
+  const sel = $('f-barrio');
   const cuenta = {}; todas.forEach((z) => { const k = z.tipo + '|' + z.nombre.toLowerCase(); cuenta[k] = (cuenta[k] || 0) + 1; });
   sel.innerHTML = (visita ? '<option value="" disabled selected>Elija el barrio…</option>' : '<option value="">Sin barrio</option>') +
     todas.map((z) => `<option value="${esc(z.id)}">${esc(cuenta[z.tipo + '|' + z.nombre.toLowerCase()] > 1 && z.padre ? `${z.nombre} · ${z.padre}` : z.nombre)}</option>`).join('');
-  if (actual) sel.value = actual;
+  if (anterior && [...sel.options].some((o) => o.value === anterior)) sel.value = anterior;
 }
 async function guardar() {
   const err = (t) => { const e = $('form-error'); e.textContent = t; e.style.display = 'block'; };
@@ -246,11 +286,14 @@ async function guardar() {
   const b = $('f-barrio'), esTexto = b.tagName === 'INPUT';
   if (!lider) return err('Elija el líder.');
   if (titulo.length < 3) return err('Escriba qué hay que hacer (mínimo 3 letras).');
-  if (tipo === 'visita' && !b.value) return err('Una visita necesita el barrio.');
-  const cuerpo = { tipo, titulo, asignada_a: lider, fecha_limite: $('f-fecha').value || null, territorio_id: esTexto ? '' : (b.value === '' ? '' : Number(b.value)), zona_texto: esTexto ? b.value.trim() : '' };
+  const gremial = !!(lugar && lugar.modo === 'gremios');
+  if (tipo === 'visita' && !b.value) return err(gremial ? 'Una visita necesita el gremio.' : 'Una visita necesita el barrio.');
+  const cuerpo = { tipo, titulo, asignada_a: lider, fecha_limite: $('f-fecha').value || null,
+    territorio_id: (esTexto || gremial) ? '' : (b.value === '' ? '' : Number(b.value)), zona_texto: (esTexto || gremial) ? b.value.trim() : '' };
   const boton = $('f-guardar'); boton.disabled = true; boton.textContent = 'Asignando…';
   try {
     await api('/tareas', { method: 'POST', body: cuerpo });
+    if (fijoLider) { volverALaFicha(true); return; }       // Orden 187: de vuelta en la ficha del líder, que dice «Tarea asignada»
     cerrarFormulario();
     aviso('Tarea asignada.'); setTimeout(() => aviso(''), 3500);
     grupo = 'pendientes';
@@ -287,7 +330,7 @@ document.addEventListener('click', (ev) => {
   if (t.id === 'btn-nueva') abrirFormulario(null);
   else if (t.dataset.lider) abrirFormulario(t.dataset.lider);
   else if (t.dataset.grupo) { grupo = t.dataset.grupo; pintarTareas(); }
-  else if (t.id === 'f-cancelar') cerrarFormulario();
+  else if (t.id === 'f-cancelar') { if (fijoLider) volverALaFicha(false); else cerrarFormulario(); }
   else if (t.id === 'f-guardar') guardar();
   else if (t.id === 'f-usar-sug') { $('f-tipo').value = 'libre'; $('f-titulo').value = 'Registrar votantes'; alCambiarTipo(); $('f-titulo').focus(); }
 });
@@ -301,6 +344,9 @@ document.addEventListener('change', (ev) => { if (ev.target.id === 'f-lider') al
   if (usuario.rol !== 'coordinador') { $('cargando').style.display = 'none'; aviso('Esta pantalla es para coordinadores.'); return; }
   await cargar();
   window.addEventListener('online', async () => { if (sinSenal) await cargar(); });
+  // Orden 187: «Asignar tarea» desde la ficha de un líder en «Mis líderes»: llega con ?asignar=ID y el formulario ya abierto, con ese líder fijo.
+  const pedido = Number(new URLSearchParams(window.location.search).get('asignar'));
+  if (pedido && datos && datos.lideres.some((l) => Number(l.id) === pedido)) abrirFormulario(pedido, true);
 })();
 </script>
 </body>

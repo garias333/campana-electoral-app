@@ -388,12 +388,14 @@ function opcionesAsignables(g, q, elegido) {
   const a = g.delBarrio.filter(ok), b = g.otros.filter(ok);
   return `<option value=""${elegido ? '' : ' selected'} disabled>Elija a quién se la asigna…</option>` +
     (a.length ? `<optgroup label="Líderes de este barrio">${a.map(op).join('')}</optgroup>` : '') +
-    (b.length ? `<optgroup label="Otros líderes">${b.map(op).join('')}</optgroup>` : '');
+    (b.length ? `<optgroup label="Líderes sin barrios asignados">${b.map(op).join('')}</optgroup>` : '');
 }
 
 /* ----- crear y asignar ----- */
 let zonasNueva = { base: null, meta: null };     // las zonas del catálogo (la de la meta de registros trae también los municipios); null = aún no se piden
-let modoZona = 'catalogo';                       // 'catalogo' | 'texto' (la campaña no tiene barrios: se escribe a mano, como siempre)
+let modoZona = 'catalogo';                       // 'catalogo' | 'texto' (la campaña no tiene barrios: se escribe a mano, como siempre) | 'gremio' (Orden 187: el líder elegido es de gremios)
+let lugarElegido = null;                         // Orden 187: { modo, zonas, gremios, sin_asignados } del líder elegido en «Se la asigno a»
+const lugaresDeLider = new Map();
 let pidiendoQuien = 0;
 let listaAsignables = { delBarrio: [], otros: [] };   // la última lista de «Se la asigno a» con barrio elegido (Orden 182)
 function formularioNueva() {
@@ -416,7 +418,7 @@ function formularioNueva() {
     </div>
     <div style="margin-top:12px; display:flex; gap:8px;"><button type="button" class="btn-primario btn-sm" id="n-guardar">Crear y asignar</button><button type="button" class="btn-secundario btn-sm" id="n-cancelar">Cancelar</button></div>
     <div id="n-msg" class="tar-msg"></div></div>`;
-  modoZona = 'catalogo'; zonasNueva = { base: null, meta: null };
+  modoZona = 'catalogo'; zonasNueva = { base: null, meta: null }; lugarElegido = null;
 
   const zonaValor = () => ($('n-zona').tagName === 'SELECT' ? $('n-zona').value : '');
   const zonasDelTipo = () => ($('n-tipo').value === 'meta_registros' ? zonasNueva.meta : zonasNueva.base) || [];
@@ -426,7 +428,9 @@ function formularioNueva() {
   function pintarZonas() {
     if (modoZona !== 'catalogo') return;
     const sel = $('n-zona'), actual = sel.value, q = sinTildes($('n-zona-buscar').value.trim());
-    const todas = zonasDelTipo(), visita = $('n-tipo').value === 'visita';
+    // Orden 187: con un líder de territorio elegido que tiene barrios en su ficha, solo los suyos (la zona ya elegida nunca se esconde).
+    const propios = (lugarElegido && lugarElegido.modo === 'territorio' && !lugarElegido.sin_asignados) ? new Set(lugarElegido.zonas.map((z) => String(z.id))) : null;
+    const todas = zonasDelTipo().filter((z) => !propios || propios.has(String(z.id)) || String(z.id) === actual), visita = $('n-tipo').value === 'visita';
     const html = [`<option value="__" disabled ${actual === '__' || (actual === '' && visita) ? 'selected' : ''}>Elija el barrio o vereda…</option>`];
     if (!visita) html.push(`<option value=""${actual === '' ? ' selected' : ''}>Sin barrio (toda la campaña)</option>`);
     const cuenta = {}; todas.forEach((z) => { const k = z.tipo + '|' + z.nombre.toLowerCase(); cuenta[k] = (cuenta[k] || 0) + 1; });
@@ -445,6 +449,7 @@ function formularioNueva() {
   /** «Se la asigno a»: depende del barrio. Al cambiar de barrio se borra la persona elegida. */
   async function alElegirZona() {
     const sel = $('n-asignada'), aviso = $('n-asig-msg'), yo = ++pidiendoQuien;
+    lugarElegido = null;      // al cambiar de barrio se borra la persona, y con ella lo que se sabía de su lugar
     aviso.style.display = 'none'; $('n-guardar').disabled = false;
     const z = zonaValor();
     if (z === '__') { sel.disabled = true; sel.innerHTML = '<option value="">Elija primero el barrio o vereda</option>'; return; }
@@ -460,7 +465,7 @@ function formularioNueva() {
     if (!g.delBarrio.length && !g.otros.length) {
       sel.innerHTML = '<option value="">—</option>'; aviso.textContent = 'No hay líderes activos a quienes asignarle esta tarea.'; aviso.style.display = ''; $('n-guardar').disabled = true; return;
     }
-    if (!g.delBarrio.length) { aviso.textContent = 'Ningún líder tiene gente ni territorio en este barrio o vereda: abajo están los otros líderes.'; aviso.style.display = ''; }
+    if (!g.delBarrio.length) { aviso.textContent = 'Ningún líder tiene este barrio o vereda en su ficha ni personas registradas allí: abajo están los líderes sin barrios asignados.'; aviso.style.display = ''; }
     sel.disabled = false;
     $('n-asig-buscar').value = ''; $('n-asig-buscar').style.display = (g.delBarrio.length + g.otros.length) > 8 ? '' : 'none';
     sel.innerHTML = opcionesAsignables(g, '', '');
@@ -483,11 +488,46 @@ function formularioNueva() {
     sel.innerHTML = responsables.map((u) => `<option value="${esc(u.id)}">${esc(textoDeResponsable(u))}</option>`).join('');
   }
 
+  /* ORDEN 187 — EL LUGAR SALE DEL LÍDER. Al elegir «Se la asigno a»: si es de GREMIOS la celda del barrio pasa a «Gremio» (solo los suyos); si es de territorio y tiene barrios
+     en su ficha, el selector de barrio muestra solo los suyos; si no tiene ninguno, el aviso lo dice y se puede elegir entre todos. El servidor valida lo mismo (422 al coordinador). */
+  function restaurarCeldaZona() {
+    $('n-celda-zona').innerHTML = `<label for="n-zona">Barrio o vereda <span id="n-zona-pista" style="font-weight:400"></span></label>
+        <select id="n-zona" data-sin-ordenar><option value="" selected>Sin barrio (toda la campaña)</option></select>
+        <input type="search" id="n-zona-buscar" class="tar-buscar-zona" placeholder="Buscar un barrio o vereda…" autocomplete="off" style="display:none;">`;
+    $('n-zona-buscar').addEventListener('input', pintarZonas);
+    const hay = (zonasNueva.base || []).length > 0;
+    if (hay) { modoZona = 'catalogo'; pintarZonas(); $('n-zona-pista').textContent = pistaDeZona(); }
+    else { modoZona = 'texto'; pasarAModoTexto(); }
+  }
+  function pintarGremio(l) {
+    const visita = $('n-tipo').value === 'visita', g = l.gremios || [], actual = $('n-gremio') ? $('n-gremio').value : '', aviso = $('n-asig-msg');
+    modoZona = 'gremio';
+    $('n-celda-zona').innerHTML = `<label for="n-gremio">Gremio <span style="font-weight:400">${visita ? '(obligatorio en una visita)' : '(opcional)'}</span></label><select id="n-gremio" data-sin-ordenar>` +
+      (g.length ? (visita ? '<option value="" disabled selected>Elija el gremio…</option>' : '<option value="">Sin gremio</option>') + g.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join('') : '<option value="">Este líder no tiene gremios registrados</option>') + '</select>';
+    if (actual && g.includes(actual)) $('n-gremio').value = actual;
+    const avisos = ['Este líder es de gremios u organizaciones: la tarea va con uno de sus gremios, no con un barrio.'];
+    if ($('n-tipo').value === 'meta_registros') avisos.push('Una meta de registros se mide por barrio o vereda y no le aplica a un líder de gremios: elige otro tipo.');
+    aviso.textContent = avisos.join(' '); aviso.style.display = '';
+  }
+  async function alElegirLider() {
+    const id = Number($('n-asignada').value), aviso = $('n-asig-msg');
+    if (!id) return;
+    if (!lugaresDeLider.has(id)) { let r = null; try { r = await api('/tareas/lugar-de-lider?usuario_id=' + id); } catch (_) { r = null; } lugaresDeLider.set(id, r); }
+    if (Number($('n-asignada').value) !== id) return;       // eligió a otro mientras llegaba la respuesta
+    const l = lugaresDeLider.get(id); lugarElegido = l;
+    if (l && l.modo === 'gremios') { pintarGremio(l); return; }
+    if (modoZona === 'gremio') restaurarCeldaZona(); else if (modoZona === 'catalogo') pintarZonas();
+    if (l && l.sin_asignados) { aviso.textContent = 'Este líder no tiene barrios asignados en su ficha: puedes elegir entre los barrios de la campaña.'; aviso.style.display = ''; }
+    else if (l && l.modo === 'territorio' && modoZona === 'catalogo') { aviso.textContent = `Se muestran solo los barrios de este líder (${l.zonas.length}): los de su ficha y donde ya registró personas.`; aviso.style.display = ''; }
+  }
+  $('n-asignada').addEventListener('change', alElegirLider);
+
   $('n-tipo').addEventListener('change', async () => {
     const tipo = $('n-tipo').value;
     $('n-bloque-cantidad').style.display = tipo === 'entrega' ? '' : 'none';
     $('n-bloque-meta').style.display = tipo === 'meta_registros' ? '' : 'none';
     $('n-bloque-evento').style.display = tipo === 'reunion' ? '' : 'none';
+    if (modoZona === 'gremio') { pintarGremio(lugarElegido); if (tipo === 'reunion') cargarEventos(); return; }
     if ($('n-zona-pista')) $('n-zona-pista').textContent = pistaDeZona();
     if (tipo === 'reunion') cargarEventos();
     if (modoZona === 'catalogo') { await pedirZonas(tipo === 'meta_registros'); if (modoZona === 'catalogo') pintarZonas(); }
@@ -501,6 +541,7 @@ function formularioNueva() {
   $('n-cancelar').addEventListener('click', () => { $('tar-nueva').innerHTML = ''; });
   $('n-guardar').addEventListener('click', async () => {
     const z = modoZona === 'catalogo' ? zonaValor() : '';
+    if (modoZona === 'gremio' && $('n-tipo').value === 'visita' && !$('n-gremio').value) { msg('n-msg', 'Una visita necesita el gremio.', 'error'); $('n-gremio').focus(); return; }
     if (modoZona === 'catalogo' && z === '__') { msg('n-msg', 'Elige el barrio o la vereda' + ($('n-tipo').value === 'visita' ? '.' : ', o «Sin barrio (toda la campaña)».'), 'error'); $('n-zona').focus(); return; }
     if (!Number($('n-asignada').value)) { msg('n-msg', 'Elige a quién se la asignas.', 'error'); return; }
     msg('n-msg', 'Guardando…', '');
@@ -509,13 +550,14 @@ function formularioNueva() {
       fecha_limite: $('n-fecha').value || '', cantidad_prevista: $('n-tipo').value === 'entrega' ? $('n-cantidad').value : '',
       meta_n: $('n-tipo').value === 'meta_registros' ? $('n-meta').value : '', desde: $('n-tipo').value === 'meta_registros' ? $('n-desde').value : '',
       evento_id: $('n-tipo').value === 'reunion' ? $('n-evento').value : '',
-      territorio_id: z === '' ? '' : Number(z), zona_texto: modoZona === 'texto' ? $('n-zona').value.trim() : '',
+      territorio_id: z === '' ? '' : Number(z), zona_texto: modoZona === 'texto' ? $('n-zona').value.trim() : (modoZona === 'gremio' ? $('n-gremio').value : ''),
     };
     try {
       const r = await api('/tareas', { method: 'POST', body: cuerpo });
       $('tar-nueva').innerHTML = '';
       await cargarLista(); await abrir(r.id);
-      if (r.aviso) msg('m-estado', r.aviso, 'error');
+      const nota = [r.advertencia, r.aviso].filter(Boolean).join(' ');       // Orden 187: el administrador puede, pero se le dice si el lugar no es del líder
+      if (nota) msg('m-estado', nota, 'error');
     } catch (e) { msg('n-msg', e.message || 'No se pudo crear.', 'error'); }
   });
   $('n-titulo').focus();

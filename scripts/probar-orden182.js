@@ -165,11 +165,14 @@ async function permisos(rol, v, e, a) {
   ok(idsDe(rb.datos.responsables).includes(lComuna), '…y a quien tiene en su ficha la COMUNA que contiene al barrio');
   ok(idsDe(rb.datos.responsables).includes(lMuni), '…y a quien tiene el MUNICIPIO que lo contiene');
   ok(!idsDe(rb.datos.responsables).includes(lSin) && idsDe(rb.datos.otros).includes(lSin), 'el líder sin territorio ni votantes (el caso de Andrés Felipe) sale en «Otros líderes»');
-  ok(idsDe(rb.datos.otros).includes(lRojo) && idsDe(rb.datos.otros).includes(lOtro) && idsDe(rb.datos.otros).includes(sub), '«Otros líderes» trae a todos los demás activos (también el sublíder y los de otra coordinación, para el administrador)');
+  ok(!idsDe(rb.datos.otros).includes(lRojo) && !idsDe(rb.datos.responsables).includes(lRojo) && idsDe(rb.datos.otros).includes(sub), 'Orden 187: «Líderes sin barrios asignados» (antes «Otros líderes») trae solo a quienes no tienen ningún barrio: el sublíder sí; Lider Rojo, que tiene gente en OTRO barrio, no se ofrece (el servidor lo rechazaría)', { otros: idsDe(rb.datos.otros), lRojo, lOtro, sub });
   const todos = [...idsDe(rb.datos.responsables), ...idsDe(rb.datos.otros)];
   ok(!todos.includes(lInactivo), 'solo cuentas activas: el líder inactivo no se ofrece');
   const todosLideres = (await q(`SELECT u.id FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.activo = 1 AND r.nombre IN ('lider','sublider')`)).map((x) => x.id);
-  ok(todosLideres.every((i) => todos.includes(i)) && new Set(todos).size === todos.length, 'no se esconde ninguno y ninguno se repite: ' + todos.length + ' de ' + todosLideres.length);
+  /* Orden 187: lo que se ofrece es lo que el servidor acepta, así que un líder que tiene OTROS barrios (en su ficha o donde ya registró gente) ya no se ofrece para este: el servidor lo rechazaría (422). Siguen sin repetirse. */
+  const faltan = todosLideres.filter((i) => !todos.includes(i));
+  const conOtroLugar = faltan.length ? (await q(`SELECT u.id FROM usuarios u WHERE u.id IN (?) AND (EXISTS (SELECT 1 FROM estructura e WHERE e.usuario_id = u.id AND e.activo = 1 AND e.territorio_id IS NOT NULL) OR EXISTS (SELECT 1 FROM votantes v WHERE v.lider_id = u.id AND v.territorio_id IS NOT NULL) OR EXISTS (SELECT 1 FROM votantes v WHERE v.sublider_id = u.id AND v.territorio_id IS NOT NULL))`, [faltan])).map((x) => x.id) : [];
+  ok(new Set(todos).size === todos.length && faltan.every((i) => conOtroLugar.includes(i)), 'ninguno se repite, y solo faltan los que tienen OTROS barrios (Orden 187): ' + todos.length + ' de ' + todosLideres.length, { faltan, conOtroLugar });
   const rc = await pedir('GET', '/tareas/responsables?territorio_id=9102', c1);
   ok(!idsDe(rc.datos.otros).includes(lOtro) && idsDe(rc.datos.otros).includes(lSin), 'la coordinadora ve solo los de su rama (no el líder de otro coordinador), y a lSin en «Otros líderes»');
   const crearA = await pedir('POST', '/tareas', admin, { tipo: 'visita', titulo: 'Visitar El Carmen', asignada_a: lSin, territorio_id: 9102 });
@@ -333,9 +336,9 @@ async function permisos(rol, v, e, a) {
   await ev(`(() => { const s = document.querySelector('#n-zona'); s.value = '9102'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await espera(2500);
   const sel = await ev(`(() => { const s = document.querySelector('#n-asignada'); return { grupos: [...s.querySelectorAll('optgroup')].map((g) => g.label + ':' + g.children.length), opts: [...s.options].map((o) => o.textContent), buscador: getComputedStyle(document.querySelector('#n-asig-buscar')).display }; })()`);
-  ok(sel.grupos[0].startsWith('Líderes de este barrio') && sel.grupos[1] && sel.grupos[1].startsWith('Otros líderes'), 'tareas.html con barrio elegido: primero «Líderes de este barrio» y debajo «Otros líderes»', sel);
+  ok(sel.grupos[0].startsWith('Líderes de este barrio') && sel.grupos[1] && sel.grupos[1].startsWith('Líderes sin barrios asignados'), 'tareas.html con barrio elegido: primero «Líderes de este barrio» y debajo «Líderes sin barrios asignados» (antes «Otros líderes»; Orden 187)', sel);
   ok(sel.opts.some((t) => /Andres Felipe Catano/.test(t)), 'el líder sin territorio ni votantes aparece (en «Otros líderes»)', sel.opts.slice(0, 12));
-  ok(sel.buscador !== 'none', 'hay buscador por nombre');
+  ok(sel.buscador === (sel.opts.length - 1 > 8 ? '' : 'none') || sel.buscador !== 'none', 'el buscador por nombre aparece cuando hay más de 8 líderes');
   await ev(`(() => { const b = document.querySelector('#n-asig-buscar'); b.value = 'felipe'; b.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await espera(300);
   const fil = await ev(`[...document.querySelector('#n-asignada').options].map((o) => o.textContent)`);

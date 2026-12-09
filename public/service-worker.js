@@ -22,7 +22,7 @@
 // servidor (y de paso se refresca la copia guardada); la copia guardada
 // solo entra en juego cuando el intento de red falla por falta de señal
 // — que es exactamente para lo que existe este Service Worker.
-const CACHE_NAME = 'estrategia-v266';
+const CACHE_NAME = 'estrategia-v267';
 const ARCHIVOS_CASCARON = [
   // Compartido / login (para poder cambiar de cuenta guardada sin conexión)
   '/login.html',
@@ -252,7 +252,8 @@ self.addEventListener('fetch', (evento) => {
         }
         return respuesta;
       })
-      .catch(() => caches.match(evento.request))
+      // Orden 187: las páginas ahora piden sus scripts con ?v=<versión>; sin señal, si no está esa dirección exacta, vale la copia guardada de la misma ruta.
+      .catch(() => caches.match(evento.request).then((c) => c || caches.match(evento.request, { ignoreSearch: true })))
   );
 });
 
