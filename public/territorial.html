@@ -280,6 +280,7 @@
           <button type="button" data-vista="explorador" aria-pressed="false">Explorador</button>
           <button type="button" data-vista="pendientes" aria-pressed="false">Pendientes</button>
         </div>
+        <p class="ev-leyenda-sem" id="leyenda-sem-estructura"></p>
         <div class="mono" id="contador-estructura"></div>
       </div>
       <div class="ctl-cuerpo">
@@ -695,7 +696,9 @@
 <script src="/js/mesas-testigo.js"></script>
 <script src="/js/columnas-territoriales.js"></script>
 <script src="/js/territorios-multiples.js"></script>
+<script src="/js/semaforo-metas.js"></script>
 <script src="/js/estructura-vistas.js"></script>
+<script>document.getElementById('leyenda-sem-estructura').textContent = SemaforoMetas.LEYENDA;</script>
 <script>
 // Cachea el cascarón de esta pantalla (y de Votantes/Testigos) para que
 // abran sin conexión — ver /service-worker.js. Nunca cachea /api

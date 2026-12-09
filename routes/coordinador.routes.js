@@ -19,7 +19,7 @@ const express = require('express');
 const pool = require('../config/db');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { filtroOcultar } = require('../config/superadmin');
-const { equipoDelCoordinador, coordinadorDeLaPeticion, UMBRAL_ROJO, UMBRAL_VERDE, DIAS_SIN_REGISTRAR } = require('../lib/coordinadorEquipo');
+const { equipoDelCoordinador, coordinadorDeLaPeticion, DIAS_SIN_REGISTRAR } = require('../lib/coordinadorEquipo');
 const { normalizarCedula } = require('../lib/normalizarCedula');
 const { permisosDeSesion } = require('./permisos.routes');
 
@@ -36,7 +36,7 @@ router.get('/mis-lideres', async (req, res) => {
     res.json({
       coordinador: r.coordinador,
       generado_en: new Date().toISOString(),
-      reglas: { umbral_rojo: UMBRAL_ROJO, umbral_verde: UMBRAL_VERDE, dias_sin_registrar: DIAS_SIN_REGISTRAR },
+      reglas: { dias_sin_registrar: DIAS_SIN_REGISTRAR, leyenda: require('../lib/semaforoMetas').LEYENDA },
       ...equipo,
     });
   } catch (err) {

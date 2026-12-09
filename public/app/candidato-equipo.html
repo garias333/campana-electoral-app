@@ -34,6 +34,7 @@
     <div id="cargando" class="cargando">Cargando…</div>
     <div id="error-carga" class="error-carga" role="alert"></div>
     <div id="lista" class="card" style="display:none;"></div>
+    <p class="pie-nota" id="leyenda-sem"></p>
     <p class="pie-nota" id="pie" style="display:none;">Toque un coordinador para ver su ficha, con sus líderes y su avance.</p>
   </div>
 
@@ -54,8 +55,10 @@
 <script src="/js/cuentas-dispositivo.js"></script>
 <script src="/app/app-comun.js"></script>
 <script src="/js/es-celular.js"></script>
+<script src="/js/semaforo-metas.js"></script>
 <script src="/app/candidato-nav.js"></script>
 <script>
+document.getElementById('leyenda-sem').textContent = SemaforoMetas.LEYENDA;
 let usuario = null, datos = null, modo = 'coord', zonaSel = '';
 
 function textoDias(d) {
@@ -68,13 +71,20 @@ function lineaAvance(x) {
   const p = [];
   if (x.zona) p.push(cEsc(x.zona));
   p.push(cFmt(x.registrados) + ' votantes');
-  p.push(x.porcentaje === null || x.porcentaje === undefined ? 'sin meta' : x.porcentaje + '% de su meta');
+  if (!x.sem || x.sem.color === 'sin_meta') p.push('sin meta');
+  else p.push(SemaforoMetas.textoVerificados(x.sem) + ' (' + x.sem.porcentaje + '%)');
   return p.join(' · ');
 }
+/* Orden 181: el color, la línea de corte y lo sin verificar llegan calculados del servidor (x.sem); aquí solo se pintan. */
 function barra(x) {
-  if (x.porcentaje === null || x.porcentaje === undefined) return '';
-  const w = Math.min(100, x.porcentaje);
-  return '<div class="mini"><i class="' + (x.porcentaje < 50 ? 'rojo' : '') + '" style="width:' + w + '%"></i></div>';
+  if (!x.sem || x.sem.color === 'sin_meta') return '';
+  const w = Math.min(100, x.sem.porcentaje);
+  return '<div class="mini"><i class="' + x.sem.color + '" style="width:' + w + '%"></i></div>' + notaSem(x.sem);
+}
+function notaSem(sem) {
+  return '<div class="det-sem">' + cEsc(SemaforoMetas.textoCorte(sem)) + '<br>' + cEsc(SemaforoMetas.textoSinVerificar(sem))
+    + (sem.color === 'rojo' && sem.motivo === SemaforoMetas.MOTIVO_SIN_VERIFICAR ? ' · <b>' + cEsc(sem.motivo) + '</b>' : '')
+    + (sem.aviso ? '<br><b>' + cEsc(sem.aviso) + '</b>' : '') + '</div>';
 }
 function filaPersona(x, pos, esCoord, conPosicion) {
   const nombre = esCoord
@@ -131,10 +141,11 @@ function llenarZonas() {
 }
 
 /* ---- Ficha de un coordinador ---- */
-function anillo(pct) {
+function anillo(pct, color) {
+  const COL = { rojo: '#D63A3A', amarillo: '#FFC300', verde: '#2E9E5B' };
   const C = 276.46, lleno = Math.min(100, pct);
   return '<svg width="84" height="84" viewBox="0 0 104 104" role="img" aria-label="' + pct + ' % de su meta"><circle cx="52" cy="52" r="44" fill="none" stroke="#e7ebf3" stroke-width="12"/>'
-    + '<circle cx="52" cy="52" r="44" fill="none" stroke="#FFC300" stroke-width="12" stroke-linecap="round" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - lleno / 100)).toFixed(1) + '" transform="rotate(-90 52 52)"/>'
+    + '<circle cx="52" cy="52" r="44" fill="none" stroke="' + (COL[color] || '#FFC300') + '" stroke-width="12" stroke-linecap="round" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - lleno / 100)).toFixed(1) + '" transform="rotate(-90 52 52)"/>'
     + '<text x="52" y="58" text-anchor="middle" font-size="' + (pct >= 1000 ? 17 : 22) + '" font-weight="800" fill="#084298">' + pct + '%</text></svg>';
 }
 async function abrirFicha(id, desdeUrl) {
@@ -149,19 +160,20 @@ async function abrirFicha(id, desdeUrl) {
     const f = r.datos, c = f.coordinador;
     document.getElementById('ficha-nombre').textContent = c.nombre;
     document.getElementById('ficha-zona').textContent = c.zona || 'Sin zona asignada';
-    const anillo_html = c.porcentaje === null || c.porcentaje === undefined ? '' : anillo(c.porcentaje);
+    const anillo_html = !c.sem || c.sem.color === 'sin_meta' ? '' : anillo(Math.round(c.sem.porcentaje), c.sem.color);
     res.innerHTML = '<div style="display:flex;align-items:center;gap:14px;">' + anillo_html
       + '<div style="flex:1;min-width:0;"><div class="lbl">Avance de su meta</div><b style="font-size:var(--c-cifra);color:var(--azo)">' + cFmt(c.registrados) + '</b> <span style="font-size:var(--c-sec);color:var(--mu)">'
       + (c.meta > 0 ? 'de ' + cFmt(c.meta) + ' votantes' : 'votantes · sin meta de líderes') + '</span>'
+      + (c.sem && c.sem.color !== 'sin_meta' ? notaSem(c.sem) : '')
       + '<div style="font-size:var(--c-sec);color:var(--mu);margin-top:4px;"><span class="punto ' + c.punto + '"></span>' + cEsc(textoDias(c.dias_sin_registrar)) + '</div></div></div>'
       + '<div class="ficha-cifras"><div><b>' + cFmt(c.lideres) + '</b><span>líderes</span></div><div><b>' + cFmt(f.sublideres) + '</b><span>sublíderes</span></div><div><b>' + cFmt(c.registros_7_dias) + '</b><span>en 7 días</span></div></div>'
       + '<div style="margin-top:14px;">' + cAccionesContacto(c.telefono, c.nombre, c.no_contactar, true) + '</div>'
       + (c.no_contactar ? '<div class="nota-nc" style="margin-top:6px;">Pidió no recibir mensajes: solo se puede llamar.</div>' : '');
     lid.innerHTML = f.lideres.length ? f.lideres.map((l) => {
-      const det = [textoDias(l.dias_sin_registrar), cFmt(l.registrados) + ' votantes', l.porcentaje === null ? 'sin meta' : l.porcentaje + '% de su meta'];
+      const det = [textoDias(l.dias_sin_registrar), cFmt(l.registrados) + ' votantes', !l.sem || l.sem.color === 'sin_meta' ? 'sin meta' : SemaforoMetas.textoVerificados(l.sem) + ' (' + l.sem.porcentaje + '%)'];
       return '<div class="per"><div class="pos" style="background:none;"><span class="punto ' + l.punto + '" style="margin:0"></span></div>'
         + '<div class="d"><span class="nom" style="cursor:default;">' + cEsc(l.nombre) + '</span><span class="det">' + cEsc(det.join(' · ')) + '</span>'
-        + (l.porcentaje === null ? '' : '<div class="mini"><i class="' + (l.porcentaje < 50 ? 'rojo' : '') + '" style="width:' + Math.min(100, l.porcentaje) + '%"></i></div>') + '</div>'
+        + barra(l) + '</div>'
         + cAccionesContacto(l.telefono, l.nombre, l.no_contactar) + '</div>';
     }).join('') : cVacio('👥', 'Aún no tiene líderes', 'Cuando se le asignen líderes, los verá aquí con su actividad.');
   } catch (err) {

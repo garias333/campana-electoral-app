@@ -47,6 +47,8 @@ async function escuchar(app) {
 
 (async () => {
   const { ids } = await sembrar(pool);
+  // Orden 181: el semáforo cuenta solo votantes VERIFICADOS. Aquí todos lo están (datos_verificados = 1) para que los colores dependan solo del avance contra la meta al corte (elección a 10 días = corte 100 %).
+  await pool.query('UPDATE votantes SET datos_verificados = 1');
   await sincronizarClaveCelular(pool, ids.coord1);
   await sincronizarClaveCelular(pool, ids.coord2);
   await require('./fixtures/encender-complementos')(pool, ['faltan_por_votar']);
@@ -140,7 +142,7 @@ async function escuchar(app) {
   ok(/^21 · Personas registradas/i.test(inicio.tiles[1]), 'personas registradas: 21', inicio.tiles[1]);
   ok(/^70 · Compromiso total/i.test(inicio.tiles[2]), 'compromiso total: 70', inicio.tiles[2]);
   ok(/^\d+ · Registros últimos 7 días/i.test(inicio.tiles[3]), 'registros de los últimos 7 días', inicio.tiles[3]);
-  ok(/Su equipo va en 30 % de la meta: 21 de 70 registros\. Faltan 49\./.test(inicio.estado.replace(/\s+/g, ' ')), 'la frase de estado: 30 % de la meta, 21 de 70, faltan 49', inicio.estado);
+  ok(/Corte de [a-záéíóú]+ \d{4}: 100 % · meta al corte 70 de 70 Verificados 21 de 70 al corte \(30 %\) Sin verificar: 0/.test(inicio.estado.replace(/\s+/g, ' ')), 'la frase de estado (orden 181): corte, 21 verificados de 70 al corte (30 %), sin verificar 0', inicio.estado);
   ok(inicio.menu[0] === 'Mis líderes' && !inicio.menu.includes('Avance de mis líderes'), 'el menú empieza por «Mis líderes» y «Avance de mis líderes» ya no está', inicio.menu);
   // (Alertas Día D no sale aquí: es un complemento y en esta prueba nacen apagados.)
   ok(['Mis líderes', 'Eventos', 'Ranking Día D', 'Biografía del candidato', 'Información para compartir', 'Mis avisos', 'Política de privacidad', 'Legislación', 'Ayuda'].every((x) => inicio.menu.includes(x)), 'lo demás del menú del coordinador sigue', inicio.menu);
@@ -161,7 +163,7 @@ async function escuchar(app) {
   ok(filas[0].nombre.startsWith('Ana'), 'orden por defecto: menor avance primero (Ana, 14 %)', filas.map((x) => x.nombre));
   const f2 = (n) => filas.find((x) => x.nombre.startsWith(n));
   ok(/Líder/.test(f2('Ana').sub) && /Los Ejemplos/.test(f2('Ana').sub) && /Sublíder/.test(f2('Sara').sub), 'cada fila dice su rol y su barrio', [f2('Ana').sub, f2('Sara').sub]);
-  ok(f2('Ana').color.includes('rojo') && f2('Beto').color.includes('amarillo') && f2('Diego').color.includes('verde') && f2('Carla').color.includes('sin_meta'), 'semáforo: rojo / amarillo / verde / sin meta');
+  ok(f2('Ana').color.includes('rojo') && f2('Beto').color.includes('rojo') && f2('Diego').color.includes('verde') && f2('Carla').color.includes('sin_meta'), 'semáforo (orden 181): Ana y Beto rojo (<60 %), Diego verde, Carla sin meta');
   ok(f2('Beto').alerta && /hace 9 días/.test(f2('Beto').ultimo) && !f2('Ana').alerta && /hoy/.test(f2('Ana').ultimo), '«Último registro: hace 9 días» en rojo para Beto; Ana, hoy, sin alerta', [f2('Beto').ultimo, f2('Ana').ultimo]);
   ok(f2('Carla').alerta && /Aún no ha registrado/.test(f2('Carla').ultimo), 'Carla, que nunca registró, también en rojo');
   ok(await sinDesborde(), 'sin desborde horizontal');
@@ -173,13 +175,13 @@ async function escuchar(app) {
   await foto('5b-mis-lideres-filtro-sin-registrar-390x844');
   await click('[data-filtro="rojo"]'); await espera(300);
   filas = await ev("[...document.querySelectorAll('.lider-item .nombre')].map(e => e.innerText)");
-  ok(filas.length === 1 && /Ana/.test(filas[0]), 'filtro rojo (< 40 %): solo Ana', filas);
+  ok(filas.length === 3 && filas.every((n) => /Ana|Beto|Sara/.test(n)), 'filtro rojo (< 60 %): Ana, Beto y Sara', filas);
   await click('[data-filtro="amarillo"]'); await espera(300);
   filas = await ev("[...document.querySelectorAll('.lider-item .nombre')].map(e => e.innerText)");
-  ok(filas.length === 2 && filas.every((n) => /Beto|Sara/.test(n)), 'filtro amarillo (40 a 79 %): Sara y Beto', filas);
+  ok(filas.length === 0, 'filtro amarillo (60 a 89 %): nadie en este reparto', filas);
   await click('[data-filtro="verde"]'); await espera(300);
   filas = await ev("[...document.querySelectorAll('.lider-item .nombre')].map(e => e.innerText)");
-  ok(filas.length === 1 && /Diego/.test(filas[0]), 'filtro verde (80 % o más): Diego', filas);
+  ok(filas.length === 1 && /Diego/.test(filas[0]), 'filtro verde (90 % o más): Diego', filas);
   await click('[data-filtro="todos"]');
   await escribir('#buscador', 'carl'); await espera(300);
   filas = await ev("[...document.querySelectorAll('.lider-item .nombre')].map(e => e.innerText)");
@@ -209,7 +211,7 @@ async function escuchar(app) {
   ok(/^https:\/\/wa\.me\/573001112233\?text=/.test(L('WhatsApp').href) && decodeURIComponent(L('WhatsApp').href.split('text=')[1]) === 'Hola Ana, ¿cómo vas con los registros?', 'WhatsApp → wa.me/573001112233 con «Hola Ana, ¿cómo vas con los registros?»', L('WhatsApp'));
   ok(/^sms:\+573001112233[?&]body=/.test(L('SMS').href), 'SMS → sms:+573001112233?body=…', L('SMS'));
   ok(!/\b(alcald|concej|gobernac|asamble)/i.test(decodeURIComponent(L('WhatsApp').href) + decodeURIComponent(L('SMS').href)), 'el mensaje no menciona el cargo (precampaña)');
-  ok(/su avance/i.test(ficha.detalle) && /7 \| de 50 comprometidos \| 14 %/.test(ficha.detalle), 'resumen de su avance: 7 de 50 (14 %)', ficha.detalle);
+  ok(/su avance/i.test(ficha.detalle) && /7 \| verificados de 50 al corte \| 14 %/.test(ficha.detalle), 'resumen de su avance (orden 181): 7 verificados de 50 al corte (14 %)', ficha.detalle);
   ok(/registrados por semana/i.test(ficha.detalle), 'registrados por semana (4 semanas)');
   ok(await ev("document.querySelectorAll('#ficha-detalle .semana').length") === 4, 'cuatro semanas dibujadas');
   ok(/día d · modo prueba/i.test(ficha.detalle) && /ya votó \| no figura como votante/i.test(ficha.detalle), 'con el módulo encendido, el bloque Día D (modo prueba) con «Ya votó»', ficha.detalle);

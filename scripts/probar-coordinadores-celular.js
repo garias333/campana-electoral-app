@@ -267,11 +267,11 @@ const entrarPorCelular = (c, cedula, clave) => c.POST('/api/auth/login-coordinad
   const por = (nombre) => M.miembros.find((x) => x.nombre.startsWith(nombre));
   const ana = por('Ana'); const beto = por('Beto'); const carla = por('Carla'); const diego = por('Diego'); const sara = por('Sara');
   ok(ana.rol === 'lider' && sara.rol === 'sublider', 'cada uno con su rol');
-  ok(ana.registros === 7 && ana.meta === 50 && ana.porcentaje === 14 && ana.semaforo === 'rojo', 'Ana: 7 de 50 (14 %, con los 2 de su sublíder) → rojo', { r: ana.registros, p: ana.porcentaje, s: ana.semaforo });
-  ok(beto.registros === 5 && beto.porcentaje === 50 && beto.semaforo === 'amarillo', 'Beto: 5 de 10 (50 %) → amarillo', { r: beto.registros, p: beto.porcentaje });
-  ok(diego.registros === 9 && diego.porcentaje === 90 && diego.semaforo === 'verde', 'Diego: 9 de 10 (90 %) → verde');
+  ok(ana.registros === 7 && ana.meta === 50 && ana.porcentaje === 0 && ana.semaforo === 'rojo', 'Ana: 7 registros (con los 2 de su sublíder), ninguno verificado → 0 % y rojo (orden 181)', { r: ana.registros, p: ana.porcentaje, s: ana.semaforo });
+  ok(beto.registros === 5 && beto.porcentaje === 0 && beto.semaforo === 'rojo', 'Beto: 5 registros, ninguno verificado → 0 % y rojo (orden 181; los colores por cortes se prueban en probar-semaforo-metas-pantallas.js)', { r: beto.registros, p: beto.porcentaje });
+  ok(diego.registros === 9 && diego.porcentaje === 0 && diego.semaforo === 'rojo', 'Diego: 9 registros sin verificar → rojo (orden 181)');
   ok(carla.sin_meta && carla.semaforo === 'sin_meta' && carla.registros === 0 && carla.dias_sin_registrar === null && carla.sin_registrar_7, 'Carla: sin meta, nunca ha registrado');
-  ok(sara.registros === 2 && sara.meta === 5 && sara.porcentaje === 40 && sara.semaforo === 'amarillo', 'Sara (sublíder): lo que ella registró, 2 de 5 (40 %) → amarillo (límite)');
+  ok(sara.registros === 2 && sara.meta === 5 && sara.porcentaje === 0 && sara.semaforo === 'rojo', 'Sara (sublíder): lo que ella registró, 2 de meta 5, 0 verificados → rojo (orden 181)');
   ok(ana.dias_sin_registrar === 0 && !ana.sin_registrar_7, 'Ana registró hoy: no está en alerta');
   ok(beto.dias_sin_registrar === 9 && beto.sin_registrar_7, 'Beto lleva 9 días sin registrar: en alerta');
   ok(diego.dias_sin_registrar === 1, 'Diego: hace 1 día');

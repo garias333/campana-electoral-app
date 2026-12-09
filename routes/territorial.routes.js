@@ -47,6 +47,8 @@ const {
   sincronizarVotanteDesdeEstructura, traerVotanteActualPorCedula
 } = require('../config/sincronizacionVotantesEstructura');
 const { TIPOS_GREMIALES, CARGOS_CON_META_DERIVADA, sqlMetaEfectiva } = require('../config/metasEstructura');
+const SemaforoMetas = require('../lib/semaforoMetas');          // orden 181: el semáforo por cortes y votantes verificados
+const { corteDeHoy } = require('../lib/semaforoCorte');
 /* LOS TERRITORIOS DE UNA PERSONA SE ESCRIBEN SOLO POR ESTE MÓDULO.
    `estructura.territorio_id` (el principal) y la lista de `estructura_territorios`
    tienen que moverse juntos; ningún SQL de este archivo vuelve a nombrar esa
@@ -1914,6 +1916,24 @@ router.get('/estructura', async (req, res) => {
           FROM estructura el JOIN total_lider tl ON tl.uid = el.usuario_id
          WHERE el.cargo = 'lider' AND el.activo = 1 AND el.supervisor_id IS NOT NULL
          GROUP BY el.supervisor_id
+      ),
+      /* ORDEN 181 — LAS MISMAS CUATRO CUENTAS, SOLO CON VOTANTES VERIFICADOS (la definición vive en lib/semaforoMetas.js). */
+      pares_v AS (
+        SELECT id AS vid, lider_id    AS uid FROM votantes WHERE lider_id    IS NOT NULL AND ${SemaforoMetas.sqlVotanteVerificado('')}
+        UNION ALL
+        SELECT id AS vid, sublider_id AS uid FROM votantes WHERE sublider_id IS NOT NULL AND ${SemaforoMetas.sqlVotanteVerificado('')}
+      ),
+      cnt_ambos_v AS (SELECT uid, COUNT(DISTINCT vid) AS c FROM pares_v GROUP BY uid),
+      total_lider_v AS (
+        SELECT m.lider AS uid, COUNT(DISTINCT p.vid) AS total
+          FROM miembros m JOIN pares_v p ON p.uid = m.miembro
+         GROUP BY m.lider
+      ),
+      total_coord_v AS (
+        SELECT el.supervisor_id AS uid, COALESCE(SUM(tl.total), 0) AS total
+          FROM estructura el JOIN total_lider_v tl ON tl.uid = el.usuario_id
+         WHERE el.cargo = 'lider' AND el.activo = 1 AND el.supervisor_id IS NOT NULL
+         GROUP BY el.supervisor_id
       )
       SELECT e.*, u.nombre, u.numero_identificacion,
              -- COALESCE y no u.* a secas: en la fila de cargo='testigo' el
@@ -1954,14 +1974,20 @@ router.get('/estructura', async (req, res) => {
              -- cortarían la cadena — pasó al escribirlo.)
              (CASE WHEN e.cargo = 'coordinador' THEN COALESCE(agc.total, 0)
                    WHEN e.cargo = 'lider'       THEN COALESCE(agl.total, 0)
-                   ELSE COALESCE(agb.c, 0) END) AS registros
+                   ELSE COALESCE(agb.c, 0) END) AS registros,
+             (CASE WHEN e.cargo = 'coordinador' THEN COALESCE(agcv.total, 0)
+                   WHEN e.cargo = 'lider'       THEN COALESCE(aglv.total, 0)
+                   ELSE COALESCE(agbv.c, 0) END) AS registros_verificados
       FROM estructura e
       JOIN usuarios u ON u.id = e.usuario_id
       LEFT JOIN territorios t ON t.id = e.territorio_id
       LEFT JOIN usuarios sup ON sup.id = e.supervisor_id
       LEFT JOIN total_coord agc ON agc.uid = e.usuario_id
       LEFT JOIN total_lider agl ON agl.uid = e.usuario_id
-      LEFT JOIN cnt_ambos   agb ON agb.uid = e.usuario_id`;
+      LEFT JOIN cnt_ambos   agb ON agb.uid = e.usuario_id
+      LEFT JOIN total_coord_v agcv ON agcv.uid = e.usuario_id
+      LEFT JOIN total_lider_v aglv ON aglv.uid = e.usuario_id
+      LEFT JOIN cnt_ambos_v   agbv ON agbv.uid = e.usuario_id`;
     /* LAS CONDICIONES VAN EN UNA LISTA Y NO PEGADAS A LA CADENA.
        La versión anterior escribía `WHERE e.supervisor_id = ? OR e.usuario_id = ?`
        directamente. Añadirle detrás un `AND` habría dado
@@ -2020,6 +2046,13 @@ router.get('/estructura', async (req, res) => {
     if (condiciones.length) query += ` WHERE ${condiciones.join(' AND ')}`;
     query += ` ORDER BY e.cargo, u.nombre`;
     const [rows] = await pool.query(query, params);
+    /* ORDEN 181: el semáforo sale YA CALCULADO; la pantalla no recalcula. */
+    const corteHoy = await corteDeHoy(pool);
+    for (const f of rows) {
+      const meta = CARGOS_CON_META_DERIVADA.includes(f.cargo) ? (Number(f.meta_votos_equipo) || 0) : (Number(f.meta_votos) || 0);
+      const reg = Number(f.registros) || 0; const ver = Number(f.registros_verificados) || 0;
+      f.sem = SemaforoMetas.calcularSemaforo({ meta, verificados: ver, sin_verificar: Math.max(0, reg - ver), corte: corteHoy });
+    }
     /* La lista completa de territorios de cada persona. Si falla, el listado
        sale igual con el principal de siempre: un 500 aquí se vería como una
        pantalla de estructura VACÍA, sin ningún mensaje (ya pasó con `conExcl`). */

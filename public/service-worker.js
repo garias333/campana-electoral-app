@@ -22,7 +22,7 @@
 // servidor (y de paso se refresca la copia guardada); la copia guardada
 // solo entra en juego cuando el intento de red falla por falta de señal
 // — que es exactamente para lo que existe este Service Worker.
-const CACHE_NAME = 'estrategia-v261';
+const CACHE_NAME = 'estrategia-v262';
 const ARCHIVOS_CASCARON = [
   // Compartido / login (para poder cambiar de cuenta guardada sin conexión)
   '/login.html',
@@ -77,6 +77,7 @@ const ARCHIVOS_CASCARON = [
   '/app/avance-lideres.html',   // desde la orden 59 solo reenvía a «Mis líderes»; se conserva para que un marcador o la copia guardada no lleguen a un 404
   '/app/cambiar-clave.html',      // «Cambiar mi clave» (orden 66): el formulario va en el cascarón; la clave se manda a /api (nunca se cachea)
   '/app/mis-lideres.html',       // «Mis líderes» del coordinador (orden 59): la lista cacheada sin señal vive en IndexedDB, por usuario
+  '/js/semaforo-metas.js',        // orden 181: las reglas del semáforo, copia de lib/semaforoMetas.js
   '/app/panel-coordinador.js',   // el encabezado del coordinador en el inicio
   '/app/avance-resumen.js',
   '/app/registro-votante.html',

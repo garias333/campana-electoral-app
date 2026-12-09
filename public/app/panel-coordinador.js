@@ -25,26 +25,21 @@
   }
 
   /**
-   * El cuadro de estado (orden 68): semáforo vertical de tres luces y una frase. X = el avance de siempre, R = personas registradas, C = compromiso
-   * total, F = lo que falta. El color sale del semáforo de la orden 59 (rojo < 40 %, amarillo 40–79 %, verde ≥ 80 %: llegan en `reglas`). Sin
-   * compromiso (C = 0) el semáforo queda apagado; con la meta cumplida (R ≥ C, C > 0) va en verde con otra frase.
+   * El cuadro de estado (orden 68, reescrito en la orden 181): semáforo vertical de tres luces y la frase. NADA SE CALCULA AQUÍ: el color, la meta
+   * al corte, los verificados y el motivo llegan ya hechos en `d.semaforo` (lib/semaforoMetas.js). Sin meta, apagado.
    */
-  function cuadroDeEstado(r, reglas) {
-    var R = Number(r.personas_registradas || 0);
-    var C = Number(r.compromiso_total || 0);
-    var color = ''; var frase;
-    var registros = function (n) { return n === 1 ? 'registro' : 'registros'; };
-    if (!(C > 0)) {
+  function cuadroDeEstado(d) {
+    var S = window.SemaforoMetas; var sem = d.semaforo;
+    if (!sem) return '';
+    var color = sem.color === 'sin_meta' ? '' : sem.color;
+    var frase;
+    if (!color) {
       frase = 'Su equipo aún no tiene compromiso de registros.';
-    } else if (R >= C) {
-      color = 'verde';
-      frase = '¡Su equipo ya cumplió la meta! <b>' + numero(R) + ' de ' + numero(C) + '</b> ' + registros(C) + '.';
     } else {
-      var X = Number(r.porcentaje || 0);
-      color = X < reglas.umbral_rojo ? 'rojo' : (X < reglas.umbral_verde ? 'amarillo' : 'verde');
-      var F = Math.max(0, C - R);
-      frase = 'Su equipo va en <b>' + porcentaje(X) + '</b> de la meta: <b>' + numero(R) + ' de ' + numero(C) + '</b> ' + registros(C) + '. ' +
-        (F === 1 ? 'Falta <b>1</b>.' : 'Faltan <b>' + numero(F) + '</b>.');
+      frase = '<b>' + S.textoCorte(sem) + '</b><br>' + S.textoVerificados(sem) +
+        ' (' + porcentaje(sem.porcentaje) + ')<br><small>' + S.textoSinVerificar(sem) + '</small>' +
+        (sem.color === 'rojo' && sem.motivo === S.MOTIVO_SIN_VERIFICAR ? '<br><small><b>' + sem.motivo + '</b></small>' : '') +
+        (sem.aviso ? '<br><small>' + sem.aviso + '</small>' : '');
     }
     var nombreColor = color || 'apagado';
     var luces = ['rojo', 'amarillo', 'verde'].map(function (l) { return '<i class="' + (l === color ? 'on ' + l : '') + '"></i>'; }).join('');
@@ -67,7 +62,7 @@
           '<span class="pc-n">' + numero(r.lideres_sin_registrar_7) + '</span><span>' + (r.lideres_sin_registrar_7 === 1 ? 'líder lleva' : 'líderes llevan') +
           ' 7 días o más sin registrar</span><span class="pc-ir" aria-hidden="true">›</span></a>';
       }
-      cuerpo = cuadroDeEstado(r, d.reglas) +
+      cuerpo = cuadroDeEstado(d) +
         '<div class="pc-kpis">' +
           tarjeta(numero(r.lideres_activos), (r.lideres_activos === 1 ? 'Líder activo' : 'Líderes activos') + sub) +
           tarjeta(numero(r.personas_registradas), r.personas_registradas === 1 ? 'Persona registrada' : 'Personas registradas', 'azo') +

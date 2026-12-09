@@ -414,3 +414,9 @@ html:not(.modo-app) #card-estructura .leyenda-fichas { font-size: 12.5px; }
 
 /* Por rol: la ficha no tiene alto fijo, así que WhatsApp y autorización bajan a otra línea si no caben. */
 html:not(.modo-app) #vistas-estructura .ev-mini .ev-contacto { flex-wrap: wrap; }
+
+/* ORDEN 181: líneas del semáforo por cortes */
+.ev-sem-txt { font-size: 12.5px; line-height: 1.35; color: #4a5568; margin-top: 4px; }
+.ev-sem-txt small { font-size: 12.5px; }
+.ev-leyenda-sem { font-size: 14px; color: #e8f0fd; margin: 6px 0 10px; }
+html.modo-app .ev-sem-txt, html.modo-app .ev-sem-txt small { font-size: 14px; }

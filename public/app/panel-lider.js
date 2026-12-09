@@ -28,6 +28,15 @@
   }
 
   // ------------------------------------------------------------------------------------------------ dibujo
+  /* Orden 181: el semáforo llega calculado del servidor (lib/semaforoMetas.js); aquí solo se escribe. */
+  function lineasSemaforo(sem) {
+    var S = window.SemaforoMetas;
+    if (!sem || !S || sem.color === 'sin_meta') return '';
+    return '<div class="pl-detalle"><span class="pl-sem ' + sem.color + '"></span> ' + esc(S.textoCorte(sem)) + '<br>' + esc(S.textoVerificados(sem)) +
+      ' (' + sem.porcentaje + ' %)<br><small>' + esc(S.textoSinVerificar(sem)) + '</small>' +
+      (sem.color === 'rojo' && sem.motivo === S.MOTIVO_SIN_VERIFICAR ? '<br><b>' + esc(sem.motivo) + '</b>' : '') +
+      (sem.aviso ? '<br><b>' + esc(sem.aviso) + '</b>' : '') + '</div>';
+  }
   function tarjetaMeta(d) {
     var m = d.meta;
     var porEnlace = m.por_enlace > 0
@@ -41,7 +50,7 @@
     return '<div class="pl-tarjeta"><div class="pl-titulo">Mi meta</div>' +
       '<div class="pl-cifra"><span class="pl-grande">' + numero(m.inscritos) + '</span> <span class="pl-meta">de ' + numero(m.meta) + ' inscritos</span>' +
       '<span class="pl-pct">' + m.porcentaje + '%</span></div>' +
-      '<div class="pl-barra"><div class="pl-barra-llena' + (m.porcentaje >= 100 ? ' supera' : '') + '" style="width:' + Math.min(100, m.porcentaje) + '%"></div></div>' + porEnlace + '</div>';
+      '<div class="pl-barra"><div class="pl-barra-llena' + (m.porcentaje >= 100 ? ' supera' : '') + '" style="width:' + Math.min(100, m.porcentaje) + '%"></div></div>' + lineasSemaforo(m.sem) + porEnlace + '</div>';
   }
 
   function tarjetaPosicion(d) {
@@ -104,7 +113,7 @@
       var pct = x.meta > 0 ? Math.min(100, Math.round((x.registros / x.meta) * 100)) : 0;
       return '<div class="pl-miembro"><div class="pl-miembro-fila"><span class="pl-miembro-nombre">' + esc(x.nombre) + '</span>' +
         '<span class="pl-miembro-cifra">' + numero(x.registros) + (x.meta > 0 ? ' / ' + numero(x.meta) : '') + '</span></div>' +
-        (x.meta > 0 ? '<div class="pl-barra pl-barra-fina"><div class="pl-barra-llena" style="width:' + pct + '%"></div></div>' : '') + '</div>';
+        (x.meta > 0 ? '<div class="pl-barra pl-barra-fina"><div class="pl-barra-llena" style="width:' + pct + '%"></div></div>' + (x.sem ? '<div class="pl-detalle"><span class="pl-sem ' + x.sem.color + '"></span> ' + esc(window.SemaforoMetas.textoVerificados(x.sem)) + ' · ' + esc(window.SemaforoMetas.textoSinVerificar(x.sem)) + '</div>' : '') : '') + '</div>';
     }).join('') + '</div>';
   }
 

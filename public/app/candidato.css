@@ -149,6 +149,9 @@ body.cand {
 .mini { height: 6px; background: var(--ln); border-radius: 4px; margin-top: 5px; overflow: hidden; }
 .mini i { display: block; height: 100%; background: var(--az); border-radius: 4px; }
 .mini i.rojo { background: var(--rojo); }
+.mini i.amarillo { background: #FFC300; }
+.mini i.verde { background: #2E9E5B; }
+.det-sem { font-size: var(--c-sec, 14px); color: var(--mu); margin-top: 3px; }
 .acc { display: flex; gap: 6px; flex: none; }
 .acc a, .acc span.off {
   width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 19px; text-decoration: none;

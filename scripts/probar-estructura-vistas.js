@@ -75,6 +75,8 @@ function crearApp() {
   await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${servidor.address().port}`;
   const { ids } = await sembrar(pool);
+  // Orden 181: el semáforo cuenta solo votantes VERIFICADOS; aquí todos lo están para que el avance sea el de siempre contra la meta (elección a 10 días = corte 100 %).
+  await pool.query('UPDATE votantes SET datos_verificados = 1');
   const hash = bcrypt.hashSync(CLAVE, 4);
   const rol = async (n) => (await q('SELECT id FROM roles WHERE nombre = ?', [n]))[0].id;
   await pool.query(
@@ -191,7 +193,7 @@ function crearApp() {
       ok(f.ancho >= 0.0195, 'relleno visible (mínimo 2 %)', f.ancho);
       ok(f.textoEnBarra === '' && f.cifras.length > 0, '«X de Y» (el de la Lista) fuera de la barra, en su propia columna (ORDEN 114)', f);
       ok(f.pctColor === 'rgb(8, 66, 152)' && f.pctFs === '18px', '% de 18 px (ORDEN 114) en #084298', f);
-      ok(f.punto === (f.pct < 25), 'punto rojo solo si va bajo 25 %', f);
+      ok(f.punto === (f.pct < 60), 'punto rojo solo si está en rojo (orden 181: bajo 60 % del corte; todos verificados en esta prueba)', f);
     });
     ok(d.rojos === 0, 'no queda rojo/ámbar/verde de semáforo en barras, anillos ni porcentajes', d.rojos);
     ok(d.fichaActiva === 'rgb(8, 66, 152)|rgb(255, 255, 255)', 'ficha de filtro activa en #084298 con texto blanco', d.fichaActiva);
@@ -342,7 +344,7 @@ function crearApp() {
   ok(/rgb\(11, 94, 215\)/.test(dt.coord.fondoAnillo) && /conic-gradient/.test(dt.coord.fondoAnillo) && /rgb\(232, 240, 253\)/.test(dt.coord.fondoAnillo), 'anillo conic-gradient azul sobre #e8f0fd', dt.coord.fondoAnillo);
   ok(/repeating-conic-gradient/.test(dt.sinMeta.fondoAnillo) && dt.sinMeta.pastilla === 'sin meta' && dt.sinMeta.meta === '—', 'sin meta: anillo punteado, pastilla «sin meta» y Meta «—»', dt.sinMeta);
   ok(dt.coord.pastColor === 'rgb(255, 195, 0)' && dt.coord.pastilla === '30%', 'pastilla amarilla con el %', dt.coord);
-  ok(dt.bajo.punto && dt.bajo.puntoTam === '8px/rgb(229, 72, 77)' && dt.bajo.puntoTitle === 'Menos del 25 % de su meta' && !dt.coord.punto, 'punto rojo de 8 px (#e5484d) con title solo bajo 25 %', { bajo: dt.bajo.puntoTam, titulo: dt.bajo.puntoTitle });
+  ok(dt.bajo.punto && dt.bajo.puntoTam === '8px/rgb(229, 72, 77)' && dt.bajo.puntoTitle === 'Va por debajo del 60 % del corte' && dt.coord.punto, 'punto rojo de 8 px (#e5484d) con el motivo, para quien está en rojo (orden 181: < 60 % del corte)', { bajo: dt.bajo.puntoTam, titulo: dt.bajo.puntoTitle });
   ok(dt.rojos === 0, 'Tarjetas: ningún anillo ni pastilla en rojo/ámbar/verde de semáforo', dt.rojos);
   ok(dt.coord.btnV === 'rgb(8, 66, 152)|rgb(255, 255, 255)', 'botones: Ver equipo azul oscuro con texto blanco (Editar y Eliminar son los de la Lista)', dt.coord);
   await foto('tarjetas-admin-1280-detalle');
@@ -458,7 +460,7 @@ function crearApp() {
   ok(botonesPend.eq.every((t) => t === 'Agregar equipo') && botonesPend.au.every((t) => t === 'Ver') && botonesPend.lu.every((t) => t === 'Completar') && botonesPend.av.every((t) => t === 'Ver detalle'), 'botones: Agregar equipo / Ver / Completar / Ver detalle', botonesPend);
   await ev("document.querySelector('[data-grupo=avance-bajo] button').click()"); await espera(500);
   const destino = await ev("({ v: document.querySelector('#selector-vistas-estructura .activa').dataset.vista, h3: (document.querySelector('#ev-ficha h3') || {}).textContent })");
-  ok(destino.v === 'explorador' && /Pedro|Ana|Eva/.test(destino.h3 || ''), '«Ver detalle» lleva al Explorador con esa persona', destino);
+  ok(destino.v === 'explorador' && /Marta|Pedro|Ana|Eva/.test(destino.h3 || ''), '«Ver detalle» lleva al Explorador con esa persona', destino);
   await ev("document.querySelector('#selector-vistas-estructura [data-vista=pendientes]').click()"); await espera(350);
   await ev("document.querySelector('[data-grupo=sin-equipo] [data-accion=agregar]').click()");
   ok(await esperar("document.getElementById('overlay-form').classList.contains('abierto')", 8000), '«Agregar equipo» abre el formulario de hoy');

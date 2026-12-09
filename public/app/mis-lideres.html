@@ -46,6 +46,8 @@
   .lider-item .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 12.5px; color: var(--texto-2); }
   .lider-item .cuenta { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 12.5px; color: var(--texto-2); }
   .lider-item .cuenta strong { color: var(--navy); }
+  .sem-linea { font-size: 12px; color: var(--texto-2); margin-top: 3px; }
+  .leyenda-sem { font-size: 12px; color: var(--texto-2); margin: 6px 2px 0; }
   .lider-item .ultimo { margin-top: 6px; font-size: 12.5px; color: var(--texto-2); }
   .lider-item .ultimo.alerta { color: var(--error); font-weight: 700; }
   .lider-item .flecha { color: var(--marca-azul); font-size: 1.2rem; align-self: center; }
@@ -105,6 +107,7 @@
       <span class="pct" id="res-pct"></span>
     </div>
     <div class="barra-fondo"><div class="barra-relleno" id="res-barra" style="width:0%"></div></div>
+    <p class="detalle" id="res-corte"></p>
     <p class="detalle" id="res-detalle"></p>
   </div>
 
@@ -114,11 +117,12 @@
     </div>
     <div class="chips-filtro" id="chips" role="group" aria-label="Filtrar">
       <button type="button" class="chip-filtro activo" data-filtro="todos">Todos</button>
-      <button type="button" class="chip-filtro" data-filtro="rojo">🔴 Menos de 40 %</button>
-      <button type="button" class="chip-filtro" data-filtro="amarillo">🟡 40 a 79 %</button>
-      <button type="button" class="chip-filtro" data-filtro="verde">🟢 80 % o más</button>
+      <button type="button" class="chip-filtro" data-filtro="rojo">🔴 Rojo</button>
+      <button type="button" class="chip-filtro" data-filtro="amarillo">🟡 Amarillo</button>
+      <button type="button" class="chip-filtro" data-filtro="verde">🟢 Verde</button>
       <button type="button" class="chip-filtro" data-filtro="sin7">Sin registrar hace 7+ días</button>
     </div>
+    <p class="leyenda-sem" id="leyenda-sem"></p>
     <div class="fila-orden" role="group" aria-label="Ordenar">
       <span>Orden:</span>
       <button type="button" class="chip-filtro activo" data-orden="avance">Menor avance primero</button>
@@ -150,6 +154,7 @@
 <script src="/js/es-celular.js"></script>
 <!-- Sólo por `transliterarSms`: el SMS del botón «SMS» sale sin tildes ni ñ, igual que el de «Faltan por votar». -->
 <script src="/js/segmentos-sms.js"></script>
+<script src="/js/semaforo-metas.js"></script>
 <script src="/app/app-comun.js"></script>
 <script>
 const STORE = 'panel_lider_cache';          // la misma copia sin señal que usa el panel del líder (se borra al cerrar sesión o cambiar de cuenta)
@@ -187,24 +192,34 @@ function textoUltimo(m) {
 const ROTULO_ROL = { lider: 'Líder', sublider: 'Sublíder' };
 
 // ------------------------------------------------------------------------------------------------ resumen
+function textoSemaforo(sem) {
+  if (!sem || sem.color === 'sin_meta') return '';
+  return esc(SemaforoMetas.textoCorte(sem)) + '<br><small>' + esc(SemaforoMetas.textoSinVerificar(sem)) + '</small>'
+    + (sem.color === 'rojo' && sem.motivo === SemaforoMetas.MOTIVO_SIN_VERIFICAR ? '<br><b>' + esc(sem.motivo) + '</b>' : '')
+    + (sem.aviso ? '<br><b>' + esc(sem.aviso) + '</b>' : '');
+}
 function pintarResumen() {
+  $('leyenda-sem').textContent = SemaforoMetas.LEYENDA;
   const r = datos.resumen;
   const hay = datos.miembros.length > 0;
   $('resumen-card').style.display = hay ? 'block' : 'none';
   if (!hay) return;
-  if (r.sin_meta_total) {
-    $('res-registros').textContent = numero(r.personas_registradas);
+  const sem = datos.semaforo;
+  $('res-registros').textContent = numero(r.personas_registradas);
+  if (!sem || sem.color === 'sin_meta') {
     $('res-meta').textContent = ' personas registradas';
     $('res-pct').textContent = 'Sin meta';
     $('res-barra').style.width = '0%';
     $('res-barra').className = 'barra-relleno sin_meta';
   } else {
-    $('res-registros').textContent = numero(r.personas_registradas);
-    $('res-meta').textContent = ` de ${numero(r.compromiso_total)} comprometidos`;
-    $('res-pct').textContent = porcentaje(r.porcentaje);
-    $('res-barra').style.width = Math.min(100, r.porcentaje) + '%';
-    $('res-barra').className = 'barra-relleno ' + (r.porcentaje < datos.reglas.umbral_rojo ? 'rojo' : (r.porcentaje < datos.reglas.umbral_verde ? 'amarillo' : 'verde'));
+    // Todo viene calculado del servidor (lib/semaforoMetas.js): aquí solo se escribe.
+    $('res-registros').textContent = numero(sem.verificados);
+    $('res-meta').textContent = ` verificados de ${numero(sem.meta_al_corte)} al corte`;
+    $('res-pct').textContent = porcentaje(sem.porcentaje);
+    $('res-barra').style.width = Math.min(100, sem.porcentaje) + '%';
+    $('res-barra').className = 'barra-relleno ' + sem.color;
   }
+  $('res-corte').innerHTML = textoSemaforo(sem);
   $('res-detalle').textContent = `${numero(r.lideres_activos)} ${r.lideres_activos === 1 ? 'líder' : 'líderes'}`
     + (r.sublideres ? ` · ${numero(r.sublideres)} ${r.sublideres === 1 ? 'sublíder' : 'sublíderes'}` : '')
     + ` · ${numero(r.registros_7_dias)} ${r.registros_7_dias === 1 ? 'registro' : 'registros'} en 7 días`;
@@ -232,8 +247,8 @@ function visibles() {
 function filaLider(m) {
   const ancho = m.sin_meta ? 0 : Math.min(100, m.porcentaje);
   const cuenta = m.sin_meta
-    ? `<span><strong>${numero(m.registros)}</strong> ${m.registros === 1 ? 'registro' : 'registros'}</span><span>Sin meta</span>`
-    : `<span><strong>${numero(m.registros)}</strong> de ${numero(m.meta)} registrados</span><span><strong>${porcentaje(m.porcentaje)}</strong></span>`;
+    ? `<span><strong>${numero(m.registros)}</strong> ${m.registros === 1 ? 'registro' : 'registros'}</span><span>Sin meta asignada</span>`
+    : `<span><strong>${numero(m.verificados)}</strong> verificados de ${numero(m.meta_al_corte)} al corte</span><span><strong>${porcentaje(m.porcentaje)}</strong></span>`;
   return `
     <button type="button" class="lider-item" data-id="${m.id}">
       <span class="avatar-lista" aria-hidden="true">${esc(inicialesDe(m.nombre))}</span>
@@ -241,6 +256,7 @@ function filaLider(m) {
         <span class="nombre">${esc(m.nombre)}</span>
         <div class="sub"><span class="pildora neutra">${ROTULO_ROL[m.rol]}</span>${m.barrio ? `<span>${esc(m.barrio)}</span>` : ''}</div>
         <div class="cuenta">${cuenta}</div>
+        ${(m.sin_meta || !m.sem) ? '' : `<div class="sem-linea">${esc(SemaforoMetas.textoCorte(m.sem))}</div><div class="sem-linea">${esc(SemaforoMetas.textoSinVerificar(m.sem))}${m.semaforo === 'rojo' && m.motivo === SemaforoMetas.MOTIVO_SIN_VERIFICAR ? ' · ' + esc(m.motivo) : ''}</div>`}
         <div class="barra-fondo" role="progressbar" aria-label="Avance de ${esc(m.nombre)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ancho)}">
           <div class="barra-relleno ${m.semaforo}" style="width:${ancho}%"></div>
         </div>
@@ -334,7 +350,7 @@ function pintarContacto(m) {
 function bloqueAvance(m) {
   const cifra = m.sin_meta
     ? `<span class="grande">${numero(m.registros)}</span><span class="meta">${m.registros === 1 ? 'registro' : 'registros'} · sin meta</span>`
-    : `<span class="grande">${numero(m.registros)}</span><span class="meta">de ${numero(m.meta)} comprometidos</span><span class="pct">${porcentaje(m.porcentaje)}</span>`;
+    : `<span class="grande">${numero(m.verificados)}</span><span class="meta">verificados de ${numero(m.meta_al_corte)} al corte</span><span class="pct">${porcentaje(m.porcentaje)}</span>`;
   const barra = m.sin_meta ? '' : `<div class="barra-fondo"><div class="barra-relleno ${m.semaforo}" style="width:${Math.min(100, m.porcentaje)}%"></div></div>`;
   const max = Math.max(1, ...m.semanas.map((s) => s.n));
   const semanas = m.semanas.map((s, i) => {
@@ -346,7 +362,7 @@ function bloqueAvance(m) {
   return `
     <div class="bloque">
       <h3>Su avance</h3>
-      <div class="cifra-ficha">${cifra}</div>${barra}
+      <div class="cifra-ficha">${cifra}</div>${barra}${(m.sin_meta || !m.sem) ? '' : `<div class="sem-linea">${esc(SemaforoMetas.textoCorte(m.sem))}</div><div class="sem-linea">${esc(SemaforoMetas.textoSinVerificar(m.sem))}${m.motivo === SemaforoMetas.MOTIVO_SIN_VERIFICAR && m.semaforo === 'rojo' ? ' · <b>' + esc(m.motivo) + '</b>' : ''}</div>`}
       <div class="linea" style="margin-top:10px;"><span>Último registro</span><span class="${m.sin_registrar_7 ? 'rojo' : ''}">${esc(textoUltimo(m).replace('Último registro: ', ''))}</span></div>
     </div>
     <div class="bloque"><h3>Registrados por semana</h3><div class="semanas">${semanas}</div></div>`;

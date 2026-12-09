@@ -226,7 +226,7 @@ const pideNombre = (texto, nombre) => texto.includes(nombre);
   ok(porFecha[hoy] === 1 && porFecha[await haceDias(1)] === 1 && porFecha[await haceDias(3)] === 2 && porFecha[await haceDias(2)] === 0, 'por día: hoy 1, ayer 1, hace 3 días 2, y los días sin registros en cero', porFecha);
   ok(P.ultimos_7_dias.total === 4, 'el total de la semana es 4 (la ficha de hace 9 días no entra)', P.ultimos_7_dias.total);
   ok(P.pendientes.sin_telefono === 2 && P.pendientes.sin_puesto === 2 && P.pendientes.sin_verificar === 4, 'pendientes: 2 sin teléfono, 2 sin puesto, 4 sin verificar', P.pendientes);
-  ok(JSON.stringify(P.equipo) === JSON.stringify([{ nombre: 'Sublider De Alfa', registros: 2, meta: 10 }]), 'equipo: solo nombre, registros y meta de su sublíder', P.equipo);
+  ok(JSON.stringify(P.equipo.map(({ sem, ...resto }) => resto)) === JSON.stringify([{ nombre: 'Sublider De Alfa', registros: 2, meta: 10 }]) && !!P.equipo[0].sem, 'equipo: solo nombre, registros y meta de su sublíder (más su semáforo, orden 181)', P.equipo);
   ok(P.posicion.lugar === 1 && P.posicion.de === 3, 'posición 1 de 3');
   ok(P.dia_d && P.dia_d.total === 5 && P.dia_d.votaron === 2 && P.dia_d.faltan === 3 && P.dia_d.pct === 40 && P.dia_d.modo_prueba === true, 'Día D (modo prueba): 5 de los suyos, 2 votaron, faltan 3, 40 %', P.dia_d);
   ok(!nombresAjenosDeA.some((x) => pideNombre(r.texto, x)) && !telefonosAjenos.some((x) => r.texto.includes(x)), 'no aparece ningún nombre, teléfono ni cédula de otra persona');

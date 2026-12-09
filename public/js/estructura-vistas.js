@@ -25,7 +25,7 @@
    presente aunque venga vacía) para que el mismo dato quede a la misma altura y en la misma columna en todas. Los tamaños y las plantillas de grid
    están en css/estructura-vistas.css. No cambia qué se muestra, ni los datos, reglas o permisos.
 
-   Colores del avance: «Por rol», «Explorador» y «Pendientes» usan rojo < 25 %, ámbar 25–59 %, verde ≥ 60 %. «Tarjetas» y «Ranking»
+   Colores del avance (ORDEN 181): vienen del servidor (`f.sem`, lib/semaforoMetas.js); aquí ya no hay umbrales. Antes: rojo < 25 %, ámbar 25–59 %, verde ≥ 60 %. «Tarjetas» y «Ranking»
    (ORDEN 107) pintan todo avance en azul y marcan a quien va bajo 25 % solo con un punto rojo de 8 px junto al %.
    La cifra es la de la lista (incluye a su equipo, la del Σ).
    ========================================================================== */
@@ -76,11 +76,17 @@
     lider: 'Líder', usuario: 'Sublíder', testigo: 'Testigo',
   };
 
-  function semaforo(pctReal) {
-    if (pctReal == null) return GRIS;
-    if (pctReal < 25) return ROJO;
-    if (pctReal < 60) return AMBAR;
-    return VERDE;
+  /* ORDEN 181: el color de CADA PERSONA lo calcula el servidor (lib/semaforoMetas.js) y llega en `f.sem`; aquí no hay umbrales. */
+  const COLOR_SEM = { rojo: ROJO, amarillo: AMBAR, verde: VERDE, sin_meta: GRIS };
+  const colorSem = (i) => COLOR_SEM[(i.sem && i.sem.color) || 'sin_meta'] || GRIS;
+  /** Las tres líneas del semáforo: corte, verificados y sin verificar (más el motivo en rojo y el aviso de fecha). */
+  function textoSemaforo(i) {
+    const s = i.sem;
+    if (!s || s.color === 'sin_meta') return '';
+    const S = global.SemaforoMetas;
+    return `<div class="ev-sem-txt">${esc(S.textoCorte(s))}<br>${esc(S.textoVerificados(s))}<br><small>${esc(S.textoSinVerificar(s))}</small>`
+      + (s.color === 'rojo' && s.motivo === S.MOTIVO_SIN_VERIFICAR ? `<br><b>${esc(s.motivo)}</b>` : '')
+      + (s.aviso ? `<br><b>${esc(s.aviso)}</b>` : '') + '</div>';
   }
   const pctTexto = (pctReal) => (pctReal == null ? '—' : Math.round(pctReal) + ' %');
   /* ORDEN 109 — TAMAÑO DEL EQUIPO. UNA SOLA CUENTA para Tarjetas, Por rol y Explorador: los DIRECTOS de la persona sobre TODA la estructura
@@ -111,7 +117,10 @@
       f, categoria, grupo, color: COLOR_ROL[grupo],
       etiqueta: ETIQUETA_CORTA[categoria] || f.cargo,
       area: t.areaValor, zona: t.zonaTexto, hoja: t.hojaTexto, lugar,
-      meta: a.meta, registros: a.registros, pct: a.pct, pctReal: a.pctReal,
+      meta: a.meta, registros: a.registros, sem: f.sem,
+      // El % es el del semáforo: verificados contra la meta AL CORTE (null sin meta), no registros contra la meta total.
+      pctReal: f.sem && f.sem.color !== 'sin_meta' ? f.sem.porcentaje : null,
+      pct: f.sem && f.sem.color !== 'sin_meta' ? Math.min(100, f.sem.porcentaje) : 0,
       equipo: (hijosPorJefe.get(f.usuario_id) || []).length,
     };
   }
@@ -132,7 +141,7 @@
   const textoRolLugar = (i) => `${esc(i.etiqueta)}${i.lugar ? ' · ' + esc(i.lugar) : ''}`;
   // «X de Y» de la Lista + el porcentaje con el color de la vista.
   // (ORDEN 114: `modo` = 'semaforo' pinta el % con el color del avance; 'azul' lo deja en #084298 y solo marca con un punto rojo a quien va bajo 25 %.)
-  const cifraPct = (i, p, modo) => `<div class="ev-cifra-pct">${p.cifra}${i.meta > 0 ? `<b class="ev-pct-txt"${modo === 'semaforo' ? ` style="color:${semaforo(i.pctReal)}"` : ''}>${modo === 'azul' ? puntoBajo(i) : ''}${Math.round(i.pctReal)} %</b>` : ''}</div>`;
+  const cifraPct = (i, p, modo) => `<div class="ev-cifra-pct">${p.cifra}${i.meta > 0 ? `<b class="ev-pct-txt"${modo === 'semaforo' ? ` style="color:${colorSem(i)}"` : ''}>${modo === 'azul' ? puntoBajo(i) : ''}${Math.round(i.pctReal)} %</b>` : ''}</div>${i.meta > 0 ? textoSemaforo(i) : ''}`;
   const avatar = (i, extra) => `<span class="ev-av ${extra || ''}" style="background:${i.color.c}" aria-hidden="true">${inicial(i.f)}</span>`;
   const chipRol = (i) => `<span class="ev-chip" style="color:${i.color.c};background:${i.color.bg}">${esc(i.etiqueta)}</span>`;
   const chipArea = (i) => (i.area ? `<span class="ev-chip ev-chip-${i.area}">${i.area === 'urbano' ? 'URBANO' : 'RURAL'}</span>` : '');
@@ -149,8 +158,7 @@
   const ROL_OTROS = { c: '#5b6b86', t: '#fff' };
   const colorRol = (i) => ROL_NUEVO[i.categoria] || ROL_OTROS;
   const estiloRol = (i) => { const r = colorRol(i); return `background:${r.c};color:${r.t}`; };
-  const TEXTO_BAJO = 'Menos del 25 % de su meta';
-  const puntoBajo = (i) => (i.meta > 0 && i.pctReal < 25 ? `<i class="ev-punto-rojo" title="${TEXTO_BAJO}"></i>` : '');
+  const puntoBajo = (i) => (i.sem && i.sem.color === 'rojo' ? `<i class="ev-punto-rojo" title="${esc(i.sem.motivo)}"></i>` : '');
   const avatarNuevo = (i) => `<span class="ev-av-n" style="${estiloRol(i)}" aria-hidden="true">${inicial(i.f)}</span>`;
 
   function textoJefe(i) {
@@ -165,7 +173,7 @@
   const barraAzul = (i) => `<div class="ev-barra"><i style="width:${i.pct.toFixed(1)}%;background:#0B5ED7"></i></div>`;
   function barra(i, grosor) {
     if (!(i.meta > 0)) return `<div class="ev-sin-meta">Sin meta asignada</div>`;
-    return `<div class="ev-barra ${grosor || ''}"><i style="width:${i.pct.toFixed(1)}%;background:${semaforo(i.pctReal)}"></i></div>`;
+    return `<div class="ev-barra ${grosor || ''}"><i style="width:${i.pct.toFixed(1)}%;background:${colorSem(i)}"></i></div>`;
   }
 
   /* ---------- Tarjetas · «Avatar con anillo» (ORDEN 107; ORDEN 112: todos los datos de la Lista dentro de la tarjeta) ---------- */
@@ -358,7 +366,7 @@
       .sort((a, b) => (PESO[ctx.categoria(a)] ?? 9) - (PESO[ctx.categoria(b)] ?? 9) || (a.nombre || '').localeCompare(b.nombre || '', 'es'));
     const catEquipo = ctx.categoriaDelEquipo(i.categoria);
     const puedeAgregar = catEquipo && ctx.puedeAgregar(catEquipo);
-    const col = semaforo(i.pctReal);
+    const col = colorSem(i);
     const lugarV = lugarVotacionTexto(f);
     return `
       <div class="ev-ficha-cab">
@@ -384,7 +392,7 @@
       <div class="ev-indicadores">
         <div class="ev-ind"><span>Registros del equipo</span><b>${millares(i.registros)}</b></div>
         <div class="ev-ind"><span>Meta del equipo</span><b>${i.meta > 0 ? millares(i.meta) : '—'}</b></div>
-        <div class="ev-ind"><span>Avance</span><b style="color:${col}">${pctTexto(i.pctReal)}</b></div>
+        <div class="ev-ind"><span>Avance</span><b style="color:${col}">${pctTexto(i.pctReal)}</b>${textoSemaforo(i)}</div>
         <div class="ev-ind"><span>Personas a cargo</span><b>${millares(i.equipo)}</b></div>
       </div>
       <h4 class="ev-subtitulo">Su equipo</h4>
@@ -428,7 +436,7 @@
           : '<span class="ev-triangulo-hueco"></span>'}
         <button type="button" class="ev-nodo-btn" data-accion="seleccionar" data-uid="${f.usuario_id}">
           ${avatar(i, 'ev-av-chico')}<span class="ev-nodo-nombre">${esc(f.nombre)}</span>${i.equipo > 0 ? `<span class="ev-nodo-n" title="Personas a cargo">(${millares(i.equipo)})</span>` : ''}
-          <span class="ev-nodo-pct" style="color:${semaforo(i.pctReal)}">${i.meta > 0 ? Math.round(i.pctReal) + '%' : ''}</span>
+          <span class="ev-nodo-pct" style="color:${colorSem(i)}">${i.meta > 0 ? Math.round(i.pctReal) + '%' : ''}</span>
         </button>
       </div>`;
     }).join('');
@@ -475,16 +483,16 @@
         accion: (i) => botonEditar(i, 'Completar'),
       },
       {
-        clave: 'avance-bajo', tono: 'rojo', titulo: 'Avance bajo (menos de 25 %)',
-        texto: 'Tienen meta y van por debajo de la cuarta parte.',
-        lista: gente.filter((i) => i.meta > 0 && i.pctReal < 25),
-        detalle: (i) => `${millares(i.registros)} de ${millares(i.meta)} · ${Math.round(i.pctReal)} %`,
+        clave: 'avance-bajo', tono: 'rojo', titulo: 'En rojo',
+        texto: 'Menos de 60 % de la meta al corte, o con más del 20 % de su lista sin verificar.',
+        lista: gente.filter((i) => i.sem && i.sem.color === 'rojo'),
+        detalle: (i) => `${millares(i.sem.verificados)} verificados de ${millares(i.sem.meta_al_corte)} al corte · ${Math.round(i.pctReal)} %${i.sem.motivo === global.SemaforoMetas.MOTIVO_SIN_VERIFICAR ? ' · ' + esc(i.sem.motivo) : ''}`,
         accion: (i) => `<button type="button" class="btn-neutro" data-accion="explorar" data-uid="${i.f.usuario_id}">Ver detalle</button>`,
       },
       {
         clave: 'al-dia', tono: 'verde', titulo: 'Al día',
-        texto: 'Autorización firmada, lugar de votación completo, meta asignada y avance de 50 % o más.',
-        lista: gente.filter((i) => autorizado(i) && ctx.tieneLugarVotacion(i.f) && i.meta > 0 && i.pctReal >= 50),
+        texto: 'Autorización firmada, lugar de votación completo, meta asignada y semáforo en verde.',
+        lista: gente.filter((i) => autorizado(i) && ctx.tieneLugarVotacion(i.f) && i.sem && i.sem.color === 'verde'),
         detalle: (i) => `${Math.round(i.pctReal)} %`,
         accion: () => '',
       },

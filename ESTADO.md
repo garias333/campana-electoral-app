@@ -4125,3 +4125,39 @@ Rama: auditoria-fable | Commit: 225895b ESTADO: orden 161 ya instalada y verific
 <!-- cierre automático -->
 Sesión cerrada: 2026-11-29 13:50 UTC desde srv1807015
 Rama: auditoria-fable | Commit: 225895b ESTADO: orden 161 ya instalada y verificada; quitar los «FALTA» viejos y anotar lo que sigue pendiente | Sin commitear: 1 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-09 12:40 UTC desde srv1807015
+Rama: auditoria-fable | Commit: 5cba845 ESTADO: parche 394 publicado, registrado y con push; la Base ya sirve el código nuevo | Sin commitear: 0 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-09 12:40 UTC desde srv1807015
+Rama: auditoria-fable | Commit: 5cba845 ESTADO: parche 394 publicado, registrado y con push; la Base ya sirve el código nuevo | Sin commitear: 1 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-09 12:40 UTC desde srv1807015
+Rama: auditoria-fable | Commit: 5cba845 ESTADO: parche 394 publicado, registrado y con push; la Base ya sirve el código nuevo | Sin commitear: 1 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-09 12:40 UTC desde srv1807015
+Rama: auditoria-fable | Commit: 5cba845 ESTADO: parche 394 publicado, registrado y con push; la Base ya sirve el código nuevo | Sin commitear: 1 archivo(s)
+
+---
+## Orden 181 — Semáforo de líderes y coordinadores por cortes de tiempo y votantes verificados (9 de diciembre de 2026; COMMIT LOCAL EN LA BASE; SIN PARCHE: el 395 queda reservado para la Orden 185; SIN PUSH)
+
+**Dónde viven las reglas (un solo módulo):** `lib/semaforoMetas.js`, con copia idéntica para el navegador en `public/js/semaforo-metas.js` (la prueba compara el md5). Constantes con nombre: `UMBRAL_VERDE` 90, `UMBRAL_AMARILLO` 60, `MAX_PCT_SIN_VERIFICAR` 20, `MIN_VOTANTES_PARA_VERIFICAR` 5. `lib/semaforoCorte.js` solo lee `configuracion_campana.fecha_eleccion` y llama al módulo.
+
+**Votante verificado (UNA definición, para cambiarla después):** `sqlVotanteVerificado(alias)` / `esVotanteVerificado(v)` = `datos_verificados = 1` **o** (`puesto_votacion` no vacío **y** `mesa_votacion` > 0). No cambia la BD (no hubo `init-db`).
+
+**Cortes:** meses calendario COMPLETOS entre hoy (Bogotá) y la elección; 10 m → 10 %, 9 → 20 … 2 → 90 %, ≤ 1 mes (fecha límite = elección − 30 días) o ya pasada → 100 %; más de 10 meses → 10 %. Meta al corte = ceil(meta × %). Sin fecha → 100 % de la meta y aviso. Meta 0 → `sin_meta` (gris).
+**Discrepancia de la orden:** la regla 3 (ejemplo: 7 meses y 24 días → 40 %) manda sobre la línea de pruebas «9,5 meses → 10 %»: con meses completos 9,5 meses son 9 → 20 %. Se probó el ejemplo, no la línea.
+
+**Servidor (ya calculado; la pantalla no recalcula):** `/api/coordinador/mis-lideres` (cada miembro: `sem`, `semaforo`, `verificados`, `sin_verificar`, `meta_al_corte`, `motivo`, `corte`; más `semaforo` y `corte` del coordinador y `reglas.leyenda`), `/api/territorial/estructura` (`f.sem` por fila, con CTE de pares verificados), `/api/candidato/equipo` y `/equipo/:id`, `/api/panel-lider` (Mi meta y Mi equipo). El `porcentaje` de cada miembro de Mis líderes pasó a ser verificados / meta al corte.
+**Pantallas:** celular: Inicio del coordinador (`panel-coordinador.js`), Mis líderes (chips Rojo/Amarillo/Verde + leyenda), Inicio del líder (`panel-lider.js`), candidato-equipo; escritorio: `estructura-vistas.js` (tarjetas, ranking, árbol, pendientes: «En rojo» y «Al día» ahora son por color) + leyenda. NO se tocó Día D, cobertura de admin-votantes ni el punto de actividad del candidato. La fecha de elecciones ya se edita en Configuración → Datos de la campaña → «Campaña y meta» (`campo-fecha-eleccion`); se le agregó una línea de ayuda sobre el semáforo. Service worker v262 (precachea `semaforo-metas.js`).
+
+**Pruebas nuevas:** `scripts/probar-semaforo-metas.js` (unitarias, sin BD) y `scripts/probar-semaforo-metas-pantallas.js` (HTTP: coordinador con líderes, sublíder, estructura, corte 40 %, sin fecha). **Suites existentes que asertaban los umbrales viejos (40/80, 25/60, 50) y se actualizaron:** `probar-coordinadores-celular.js`, `probar-coordinadores-celular-cdp.js` (marca votantes verificados), `probar-panel-lider.js` (el equipo ahora trae `sem`), `probar-estructura-vistas.js`. `probar-estructura-114.js` y `probar-candidato.js` fallaron por letra menor del mínimo (11–12 px en mis líneas nuevas) → corregido (14 px en la app del candidato, 12,5 en escritorio). No se corrió HEAD limpio para comparar; cada fallo era una aserción de los umbrales viejos o de la letra de mis líneas nuevas, no un fallo previo. `probar-mi-equipo-diseno.js` no corrió: pide `CARPETA_ANTES` (comparación contra HEAD).
+**Reinicio (como root):** `scripts/reiniciar-instancia.sh` de la Base.
