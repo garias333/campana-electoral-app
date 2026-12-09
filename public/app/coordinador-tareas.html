@@ -179,6 +179,16 @@ function etiquetaDe(t) {
   if (t.estado === 'hecha') return '<span class="etiqueta ambar">Hecha: por verificar</span>';
   return `<span class="etiqueta">${t.estado === 'en_curso' ? 'En curso' : 'Pendiente'}</span>`;
 }
+/* Orden 194: «32 de 50 registros · faltan 18 · vence el 20 dic» (o «Logró 32 de 50» si ya venció; «Cumplida» si ya llegó). */
+function avanceMeta(t) {
+  const a = t.avance;
+  if (!a || a.actual === null || a.actual === undefined) return '';
+  const lleno = a.actual >= a.meta || a.cumplida;
+  const barra = `<div style="background:#EEF0F3;border-radius:6px;height:10px;overflow:hidden;margin:6px 0 2px"><div style="height:100%;width:${Math.min(100, a.pct || 0)}%;background:${lleno ? '#1e7b4f' : '#4A78C2'}"></div></div>`;
+  const ver = a.verificados ? ` · de ellos verificados: ${a.verificados}` : '';
+  const txt = lleno ? `Cumplida: ${a.actual} de ${a.meta} registros` : (a.vencida ? `Logró ${a.actual} de ${a.meta} registros · venció el ${diaCorto(t.fecha_limite)}` : `${a.actual} de ${a.meta} registros · faltan ${a.faltan} · vence el ${diaCorto(t.fecha_limite)}`);
+  return `${barra}<div class="meta">${esc(txt)}${esc(ver)}</div>`;
+}
 function pintarTareas() {
   const cuenta = { pendientes: 0, vencidas: 0, hechas: 0 };
   datos.tareas.forEach((t) => { cuenta[t.grupo]++; });
@@ -192,6 +202,7 @@ function pintarTareas() {
   $('lista-tareas').innerHTML = lista.length ? lista.map((t) => `<div class="caja-tar" data-tarea="${t.id}">
       <div class="nombre">${esc(t.titulo)}</div>
       <div class="meta">${esc(t.lider.nombre)}${t.zona ? ' · ' + esc(t.zona) : ''}</div>
+      ${t.tipo === 'meta_registros' ? avanceMeta(t) : ''}
       <div class="meta">${t.grupo === 'hechas' ? 'Hecha el ' + esc(diaCorto(t.hecha_el)) : 'Fecha límite: ' + esc(diaCorto(t.fecha_limite))} ${etiquetaDe(t)}</div>
       ${t.grupo === 'hechas' ? '' : contacto(t.lider)}</div>`).join('') : `<p class="vacio-app">${VACIO[grupo]}</p>`;
 }

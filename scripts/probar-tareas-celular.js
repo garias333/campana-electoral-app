@@ -313,7 +313,7 @@ async function tarea(o) {
     await ir('/app/mis-tareas.html', 3000);
     await abrirTarea(tMeta);
     const cajaMeta = await texto(`[data-tarea="${tMeta}"]`) || '';
-    ok(/Llevas 3 de 10 registros \(30 %\)/.test(cajaMeta), 'la meta muestra su avance: «Llevas 3 de 10 registros (30 %)»', cajaMeta.slice(0, 200));
+    ok(/3 de 10 registros · faltan 7 · vence el \d+ de \w+/.test(cajaMeta), "la meta muestra su avance: «3 de 10 registros · faltan 7 · vence el …»", cajaMeta.slice(0, 200));
     ok(!(await p.ev(`!!document.querySelector('[data-accion="termine"][data-id="${tMeta}"]')`)) && await p.ev(`!!document.querySelector('[data-accion="empece"][data-id="${tMeta}"]')`), 'y NO ofrece «Terminé» (se cumple sola), solo «Empecé» y «No pude»');
     ok(/no cuentan las personas que se anotaron por tu enlace/i.test(cajaMeta), 'avisa que las fichas por enlace sin confirmar no cuentan');
     for (let i = 3; i < 10; i++) await pool.query(`INSERT INTO votantes (nombre, cedula, categoria, lider_id, sublider_id) VALUES (?, ?, 'votante', ?, ?)`, [`Persona ${i}`, `2000000${i}`, jefa, ana]);

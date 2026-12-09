@@ -238,7 +238,7 @@ async function votante(o) {
   ok(await M.cerrarMetasAlcanzadas({ tareaId: tFalta }) === 0 && (await q('SELECT estado FROM tareas WHERE id = ?', [tFalta]))[0].estado === 'pendiente', 'una meta que no se ha alcanzado sigue pendiente');
   const cerradas = await M.cerrarMetasAlcanzadas();
   const fm = (await q('SELECT estado, hecha_en, hecha_nota FROM tareas WHERE id = ?', [tMeta]))[0];
-  ok(cerradas === 1 && fm.estado === 'hecha' && fm.hecha_en && /Llegó a la meta: 17 de 17/.test(fm.hecha_nota), 'al llegar a la meta pasa sola a «hecha» (solo esa)', fm);
+  ok(cerradas === 1 && fm.estado === 'hecha' && fm.hecha_en && /Cumplida automáticamente el \d{4}-\d{2}-\d{2}: 17 de 17 registros/.test(fm.hecha_nota), 'al llegar a la meta pasa sola a «hecha» (solo esa)', fm);
   const hm = await q(`SELECT usuario_id, usuario_nombre, nota FROM tarea_historial WHERE tarea_id = ? AND tipo = 'hecha'`, [tMeta]);
   ok(hm.length === 1 && hm[0].usuario_id === null && hm[0].usuario_nombre === 'Automático', 'queda en el historial, sin usuario: la hizo el sistema', hm);
   ok(await M.cerrarMetasAlcanzadas() === 0 && (await q(`SELECT COUNT(*) n FROM tarea_historial WHERE tarea_id = ? AND tipo = 'hecha'`, [tMeta]))[0].n === 1, 'una segunda pasada no la vuelve a cerrar ni duplica el apunte');
@@ -247,7 +247,7 @@ async function votante(o) {
   ok(fl.requiere_verificacion === false && fl.avance.actual === 17 && lst.datos.por_verificar === 0, 'la lista dice que no requiere verificación, trae el avance y no cuenta como «por verificar»', [fl.requiere_verificacion, lst.datos.por_verificar]);
   const acc = (u, id, accion, campos = {}, fotos = []) => pedir('POST', '/accion', { usuario: u, form: formDe({ tarea_id: id, accion, cliente_uuid: uuid(), ...campos }, fotos) });
   const intentoManual = await acc(l1, tFalta, 'termine');
-  ok(intentoManual.status === 409 && /se cumple sola/.test(intentoManual.datos.error), 'el responsable no puede «terminarla» a mano: se cumple sola (409)', intentoManual.datos);
+  ok(intentoManual.status === 422 && /^Faltan \d+ registros para cumplir la tarea \(lleva \d+ de 34 desde el /.test(intentoManual.datos.error), 'el responsable no puede «terminarla» a mano: 422 «Faltan N registros…» (Orden 194)', intentoManual.datos);
   ok((await acc(l1, tFalta, 'empece')).status === 201 && (await acc(l1, tFalta, 'no_pude', { nota: 'Falta tiempo' })).status === 201, 'pero sí puede decir que empezó o que no pudo');
   ok((await pedir('POST', `/${tMeta}/devolver`, { usuario: admin, json: { nota: 'falta algo' } })).status === 409, 'no se devuelve (ya cumplió la meta)');
   ok((await pedir('POST', `/${tMeta}/verificar`, { usuario: admin, json: {} })).status === 200, 'verificarla es opcional pero se puede (200)');

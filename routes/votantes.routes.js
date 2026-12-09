@@ -942,7 +942,7 @@ router.post('/importar-excel', requireRole('admin', 'coordinador'), requiereImpo
               cadena de mando con una CTE recursiva. */
            await ramaMemorizada(liderId || req.session.usuario.id)]
         );
-        insertados++;
+        insertados++; require('../lib/tareasMetas').programarRevision();
         if (cedula) cedulaVistaEnFila.set(cedula, i + 2);
         geocodificarYGuardarVotante(result.insertId, direccion, territorioId, departamentoResidenciaImport, ciudadResidenciaImport)
           .catch(err => console.error(`Error geocodificando la fila importada (votante id ${result.insertId}):`, err));
@@ -1858,7 +1858,7 @@ router.post('/', requireRole(...ROLES_QUE_REGISTRAN), async (req, res) => {
          sublider_id: b.sublider_id || null
        })]
     );
-    votanteId = result.insertId;
+    votanteId = result.insertId; require('../lib/tareasMetas').programarRevision();
     /* Si en el formulario dijo que SÍ al WhatsApp, queda la fecha y por dónde lo dijo (parche 393): el WhatsApp masivo solo escribe a quien consta que aceptó. */
     if (b.consentimiento_autorizado && b.consentimiento_whatsapp) {
       await pool.query(
@@ -2596,7 +2596,7 @@ router.post('/importar', requireRole('admin', 'coordinador'), requiereImportarEx
             coincidir con lo que `recalcularTodas()` calcularia despues. */
          await ramaDeVotante(pool, { cedula: b.cedula || null })]
       );
-      insertados++;
+      insertados++; require('../lib/tareasMetas').programarRevision();
       if (b.cedula) vistaEnFila.set(b.cedula, i + 1);
     } catch (err) {
       errores.push({ fila: i + 1, error: err.code === 'ER_DUP_ENTRY' ? 'Cédula duplicada' : 'Error al insertar' });

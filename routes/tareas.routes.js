@@ -188,16 +188,21 @@ router.get('/coordinador', exigir('ver'), async (req, res) => {
     const [filas] = await pool.query(
       `SELECT t.id, t.tipo, t.titulo, t.estado, t.asignada_a, au.nombre AS asignado, COALESCE(t.zona_texto, tz.nombre) AS zona,
               DATE_FORMAT(t.fecha_limite, '%Y-%m-%d') AS fecha_limite, DATE_FORMAT(t.hecha_en, '%Y-%m-%d') AS hecha_el,
-              (t.fecha_limite IS NOT NULL AND t.fecha_limite < CURDATE()) AS vencida
+              (t.fecha_limite IS NOT NULL AND t.fecha_limite < CURDATE()) AS vencida,
+              t.territorio_id, t.meta_n, DATE_FORMAT(t.desde, '%Y-%m-%d') AS desde, DATE_FORMAT(t.creada_en, '%Y-%m-%d') AS creada_en
          FROM tareas t JOIN usuarios au ON au.id = t.asignada_a LEFT JOIN territorios tz ON tz.id = t.territorio_id
         WHERE t.creada_por = ? AND t.estado IN ('pendiente','en_curso','hecha','verificada') AND t.rama_aspirante_id IS NULL
         ORDER BY t.id DESC LIMIT 300`, [u.id]);
     const porId = new Map(lideres.map((l) => [l.id, l]));
+    for (const t of filas) {                                   // Orden 194: el avance de las metas de registros, también aquí
+      if (t.tipo !== 'meta_registros') continue;
+      try { t.avance = await M.avanceRegistros(t); } catch (e) { console.error('[tareas] No se pudo medir el avance:', e.code || e.message); }
+    }
     const tareas = filas.map((t) => {
       const abierta = ['pendiente', 'en_curso'].includes(t.estado);
       const l = porId.get(Number(t.asignada_a));
       return {
-        id: t.id, tipo: t.tipo, titulo: t.titulo, estado: t.estado, zona: t.zona || null, fecha_limite: t.fecha_limite, hecha_el: t.hecha_el,
+        id: t.id, tipo: t.tipo, titulo: t.titulo, estado: t.estado, zona: t.zona || null, fecha_limite: t.fecha_limite, hecha_el: t.hecha_el, avance: t.avance || null,
         grupo: abierta ? (Number(t.vencida) ? 'vencidas' : 'pendientes') : 'hechas',
         lider: { id: t.asignada_a, nombre: t.asignado, telefono: l ? l.telefono : null, no_contactar: l ? l.no_contactar : false },
       };
@@ -429,12 +434,12 @@ router.put('/:id', exigir('editar'), express.json(), async (req, res) => {
   } catch (e) { responder(res, e); }
 });
 
-for (const [accion, evento] of [['verificar', 'verificada'], ['devolver', 'devuelta'], ['cancelar', null]]) {
+for (const [accion, evento] of [['verificar', 'verificada'], ['devolver', 'devuelta'], ['cancelar', null], ['dar_por_cumplida', null]]) {
   router.post(`/:id/${accion}`, exigir('editar'), express.json(), async (req, res) => {
     try {
       const u = req.session.usuario;
       const { t } = await T.resolver({ id: req.params.id, accion, nota: req.body && req.body.nota, usuario: u, gestion: gestionTareas(req.alcance, 't') });
-      await registrarAuditoria(u.id, `tarea_${accion}`, 'tareas', t.id, `Tarea #${t.id}: ${accion === 'verificar' ? 'verificada' : (accion === 'devolver' ? 'devuelta a su responsable' : 'cancelada')}.`, req.ip);
+      await registrarAuditoria(u.id, `tarea_${accion}`, 'tareas', t.id, `Tarea #${t.id}: ${accion === 'verificar' ? 'verificada' : (accion === 'devolver' ? 'devuelta a su responsable' : (accion === 'dar_por_cumplida' ? 'dada por cumplida por el administrador' : 'cancelada'))}.`, req.ip);
       let aviso = { enviado: false };
       if (evento) aviso = await Avisos.avisar(evento, t, t.asignada_a, u);
       res.json({ ok: true, aviso_enviado: aviso.enviado });

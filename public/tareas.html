@@ -356,7 +356,13 @@ function avanceTexto(t) {
   if (a.actual === null || a.actual === undefined) return 'Sin medir (la cuenta del responsable no está activa)';
   const barra = a.meta > 0 ? `<div class="tar-barra" style="width:140px;display:inline-block;vertical-align:middle"><i class="${a.actual >= a.meta ? 'lleno' : ''}" style="width:${a.pct}%"></i></div> ` : '';
   if (t.tipo === 'reunion') return `${barra}Asistieron ${a.actual} de ${a.meta} (${a.pct}%) · ${esc(a.evento ? a.evento.titulo : '')}`;
-  return `${barra}${a.actual} de ${a.meta} registros (${a.pct}%)`;
+  // Orden 194: «32 de 50 registros · faltan 18 · vence el 20 dic»; vencida: «Logró X de Y»; cumplida: sin «faltan».
+  const abierta = ['pendiente', 'en_curso'].includes(t.estado);
+  const dia = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? `${Number(m[3])} ${['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][Number(m[2]) - 1]}` : ''; };
+  const ver = a.verificados ? ` · de ellos verificados: ${a.verificados}` : '';
+  if (!abierta || a.cumplida) return `${barra}Cumplida: ${a.actual} de ${a.meta} registros${ver}`;
+  if (a.vencida || t.vencida) return `${barra}Logró ${a.actual} de ${a.meta} registros · venció el ${dia(t.fecha_limite)}${ver}`;
+  return `${barra}${a.actual} de ${a.meta} registros · faltan ${a.faltan} · vence el ${dia(t.fecha_limite)}${ver}`;
 }
 async function cargarEventos() {
   try {
@@ -608,8 +614,11 @@ async function abrir(id) {
         <label for="e-fecha">Fecha límite</label><input type="date" id="e-fecha" value="${esc(d.fecha_limite || '')}">
         ${d.puede_asignar && ['pendiente', 'en_curso'].includes(d.estado) ? `<label for="e-asignada">Responsable</label><select id="e-asignada" data-sin-ordenar>${paraCambiar.map((u) => `<option value="${esc(u.id)}" ${u.id === d.asignada_a ? 'selected' : ''}>${esc(d.territorio_id ? textoDeResponsable(u) : `${u.nombre} — ${u.rol}`)}</option>`).join('')}${paraCambiar.some((u) => u.id === d.asignada_a) ? '' : `<option value="${esc(d.asignada_a)}" selected>${esc(d.asignado || 'Actual')}</option>`}</select>${d.territorio_id && !paraCambiar.length ? '<span class="tar-sub">Ningún líder tiene gente en este barrio o vereda: no hay a quién pasarla.</span>' : ''}` : ''}
         <button type="button" class="btn-secundario btn-sm" id="e-guardar" style="margin-top:8px">Guardar los cambios</button><div id="m-editar" class="tar-msg"></div></div>
-      <div class="caja"><b>Cancelar la tarea</b><label for="a-cancelar-nota">Motivo</label><textarea id="a-cancelar-nota" rows="2" maxlength="255"></textarea>
-        <button type="button" class="btn-peligro btn-sm" id="a-cancelar" style="margin-top:8px">Cancelar la tarea</button><div id="m-cancelar" class="tar-msg"></div></div>
+      ${d.tipo === 'meta_registros' && ['pendiente', 'en_curso'].includes(d.estado) && usuarioActual && usuarioActual.rol === 'admin' ? `<div class="caja"><b>Dar por cumplida</b><div class="tar-sub">Esta meta se cumple sola al llegar a la cantidad. Como administrador puedes darla por cumplida sin llegar; el motivo queda en el historial. Para cerrarla sin cumplir, usa «Cerrar sin cumplir».</div>
+        <label for="a-cumplida-nota">Motivo (obligatorio)</label><textarea id="a-cumplida-nota" rows="2" maxlength="255"></textarea>
+        <button type="button" class="btn-primario btn-sm" id="a-cumplida" style="margin-top:8px">Dar por cumplida</button><div id="m-cumplida" class="tar-msg"></div></div>` : ''}
+      <div class="caja"><b>${d.tipo === 'meta_registros' ? 'Cerrar sin cumplir' : 'Cancelar la tarea'}</b><label for="a-cancelar-nota">Motivo</label><textarea id="a-cancelar-nota" rows="2" maxlength="255"></textarea>
+        <button type="button" class="btn-peligro btn-sm" id="a-cancelar" style="margin-top:8px">${d.tipo === 'meta_registros' ? 'Cerrar sin cumplir' : 'Cancelar la tarea'}</button><div id="m-cancelar" class="tar-msg"></div></div>
     </div>` : '<div id="m-estado" class="tar-msg"></div>'}
     <h4 style="margin:16px 0 0">Historial</h4>
     <ul class="tar-historial">${d.historial.map((h) => `<li>${linea(h)}<br><small>${esc(fechaHora(h.creado_en))}${h.usuario_nombre ? ' · ' + esc(h.usuario_nombre) : ''}</small></li>`).join('')}</ul>
@@ -617,6 +626,7 @@ async function abrir(id) {
   const on = (i, f) => { const e = $(i); if (e) e.addEventListener('click', f); };
   on('a-verificar', () => cambiar(id, 'verificar', {}, 'm-estado', 'Verificada.'));
   on('a-devolver', () => cambiar(id, 'devolver', { nota: $('a-devolver-nota').value }, 'm-estado', 'Devuelta.'));
+  on('a-cumplida', () => { if (confirm('¿Dar por cumplida esta meta sin que llegue a la cantidad?')) cambiar(id, 'dar_por_cumplida', { nota: $('a-cumplida-nota').value }, 'm-cumplida', 'Dada por cumplida.'); });
   on('a-cancelar', () => { if (confirm('¿Cancelar esta tarea?')) cambiar(id, 'cancelar', { nota: $('a-cancelar-nota').value }, 'm-cancelar', 'Cancelada.'); });
   on('e-guardar', () => editar(id));
   $('tar-detalle').querySelectorAll('.tar-fotos img').forEach((im) => im.addEventListener('click', () => { $('visor-foto').querySelector('img').src = im.src; $('visor-foto').style.display = 'flex'; }));

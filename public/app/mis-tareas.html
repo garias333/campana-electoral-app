@@ -134,10 +134,18 @@ function avanceHtml(t) {
   if (!a) return t.tipo === 'reunion' ? '<div class="meta">El avance de la reunión no se muestra: no puedes ver ese evento.</div>' : '';
   if (a.actual === null || a.actual === undefined) return '<div class="meta">Sin medir: tu cuenta no está activa.</div>';
   const lleno = a.meta > 0 && a.actual >= a.meta;
-  const texto = t.tipo === 'reunion' ? `Asistieron ${esc(a.actual)} de ${esc(a.meta)} (${esc(a.pct)} %)${a.evento ? ' · ' + esc(a.evento.titulo) : ''}`
-    : `Llevas ${esc(a.actual)} de ${esc(a.meta)} registros (${esc(a.pct)} %)`;
-  return `<div style="margin:8px 0"><div style="background:#EEF0F3;border-radius:6px;height:10px;overflow:hidden"><div style="height:100%;width:${Math.min(100, a.pct || 0)}%;background:${lleno ? '#1e7b4f' : '#4A78C2'}"></div></div><div class="meta">${texto}</div>
-    ${t.tipo === 'meta_registros' ? '<div class="meta">Se cumple sola cuando llegas a la meta. No cuentan las personas que se anotaron por tu enlace y aún no confirman.</div>' : ''}</div>`;
+  const ver = a.verificados ? ` · de ellos verificados: ${esc(a.verificados)}` : '';
+  let texto;
+  if (t.tipo === 'reunion') texto = `Asistieron ${esc(a.actual)} de ${esc(a.meta)} (${esc(a.pct)} %)${a.evento ? ' · ' + esc(a.evento.titulo) : ''}`;
+  else if (a.cumplida || lleno) texto = `Cumplida: ${esc(a.actual)} de ${esc(a.meta)} registros${ver}`;
+  else if (a.vencida || t.vencida) texto = `Venció el ${esc(fecha(t.fecha_limite))}: lograste ${esc(a.actual)} de ${esc(a.meta)} registros${ver}`;
+  else texto = `${esc(a.actual)} de ${esc(a.meta)} registros · faltan ${esc(a.faltan)} · vence el ${esc(fechaCorta(t.fecha_limite))}${ver}`;
+  return `<div style="margin:8px 0"><div style="background:#EEF0F3;border-radius:6px;height:10px;overflow:hidden"><div style="height:100%;width:${Math.min(100, a.pct || 0)}%;background:${lleno ? '#1e7b4f' : '#4A78C2'}"></div></div><div class="meta" data-avance>${texto}</div>
+    ${t.tipo === 'meta_registros' ? `<div class="meta">Cuentan los registros nuevos tuyos y de tus sublíderes, del ${esc(fecha(a.desde))} al ${esc(fecha(a.hasta))}. Se cumple sola al llegar a la cantidad. No cuentan las personas que se anotaron por tu enlace y aún no confirman.</div>` : ''}</div>`;
+}
+function fechaCorta(v) {
+  const d = new Date(String(v || '').slice(0, 10) + 'T12:00:00');
+  return isNaN(d) ? '' : d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }).replace('.', '');
 }
 
 function formularioTermine(t) {
@@ -179,7 +187,7 @@ function cajaDe(t) {
       ${edicion && edicion.tareaId === t.id ? (edicion.accion === 'termine' ? formularioTermine(t) : formularioNoPude()) : ''}
       ${puedeActuar ? `<div class="acciones">
         ${t.estado === 'pendiente' ? `<button type="button" class="btn-app btn-app-secundario" data-accion="empece" data-id="${esc(t.id)}">Empecé</button>` : ''}
-        ${t.requiere_verificacion === false ? '' : `<button type="button" class="btn-app btn-app-primario" data-accion="termine" data-id="${esc(t.id)}">Terminé</button>`}
+        ${t.tipo === 'meta_registros' ? `<button type="button" class="btn-app btn-app-primario" data-cumplida="${esc(t.id)}">Cumplida</button>` : (t.requiere_verificacion === false ? '' : `<button type="button" class="btn-app btn-app-primario" data-accion="termine" data-id="${esc(t.id)}">Terminé</button>`)}
         <button type="button" class="btn-app btn-app-secundario" data-accion="no_pude" data-id="${esc(t.id)}">No pude</button></div>` : ''}
     </div>`;
   }
@@ -233,6 +241,7 @@ function pintar() {
   const L = $('lista-servidor');
   L.querySelectorAll('[data-abrir]').forEach((el) => el.addEventListener('click', () => { abierta = abierta === Number(el.dataset.abrir) ? null : Number(el.dataset.abrir); if (edicion && edicion.tareaId !== abierta) liberarEdicion(); pintar(); }));
   L.querySelectorAll('[data-accion]').forEach((b) => b.addEventListener('click', () => accionar(Number(b.dataset.id), b.dataset.accion)));
+  L.querySelectorAll('[data-cumplida]').forEach((b) => b.addEventListener('click', () => pedirCumplida(Number(b.dataset.cumplida))));
   const t = edicion && tareas.find((x) => x.id === edicion.tareaId);
   document.body.classList.toggle('con-barra-fija', !!edicion);      // con el formulario abierto hay barra fija: deja sitio abajo
   if (edicion) {
@@ -261,6 +270,18 @@ async function encolar(t, accion, payload, fotosBlob) {
   return true;
 }
 
+/* Orden 194: «Cumplida» en una meta de registros NO se encola: el servidor decide. Si faltan registros, responde 422 con el mensaje. */
+async function pedirCumplida(id) {
+  aviso('');
+  try {
+    const fd = new FormData(); fd.append('tarea_id', id); fd.append('accion', 'termine');
+    await api('/tareas/accion', { method: 'POST', body: fd });
+    aviso('Listo: la meta quedó cumplida.', 'exito');
+    await refrescar(false);
+  } catch (e) {
+    aviso(e.esErrorDeRed ? 'Sin señal: no se puede comprobar la meta ahora. Inténtalo de nuevo con conexión.' : (e.message || 'No se pudo marcar.'));
+  }
+}
 function accionar(id, accion) {
   const t = tareas.find((x) => x.id === id);
   if (!t) return;
