@@ -131,6 +131,8 @@
 <script src="/js/cuentas-dispositivo.js"></script>
 <script src="/js/es-celular.js"></script>
 <script src="/js/zona-campo.js"></script>
+<script src="/js/nombre-propio.js"></script>
+<script src="/js/dictado.js"></script>
 <script src="/app/app-comun.js"></script>
 <script>
 const STORE = 'solicitudes_pendientes';
@@ -259,7 +261,7 @@ async function guardar() {
       descripcion: $('f-descripcion').value.trim(), barrio_texto: coincide ? coincide.nombre : barrio, territorio_id: coincide ? coincide.id : '',
       latitud: ubicacion ? ubicacion.latitud : '', longitud: ubicacion ? ubicacion.longitud : '', precision_m: ubicacion ? ubicacion.precision_m : '',
       autoriza_datos: autoriza ? 1 : 0,
-      ciudadano_nombre: autoriza ? $('f-nombre').value.trim() : '', ciudadano_telefono: autoriza ? $('f-telefono').value : '',
+      ciudadano_nombre: autoriza ? $('f-nombre').value.trim() : '', ciudadano_telefono: autoriza ? $('f-telefono').value.replace(/\D/g, '') : '',
       politica_version: autoriza ? politica.version : '',
     },
   };
@@ -342,6 +344,16 @@ async function cargarReferencias() {
     ubicacion = await pedirUbicacion();
     $('estado-ubicacion').textContent = ubicacion ? `Ubicación guardada (±${ubicacion.precision_m} m).` : 'No se pudo obtener la ubicación. No pasa nada: el problema se guarda igual.';
   });
+  // El celular se ve como en el registro de votantes («310 471 2806»); un 57 delante sobra (los celulares empiezan por 3).
+  $('f-telefono').addEventListener('input', (e) => { e.target.value = formatoTelefonoColombia(e.target.value.replace(/\D/g, '').replace(/^57(?=3)/, '')); });
+  // El mismo micrófono del registro de votantes (js/dictado.js). Sin soporte del navegador no dibuja nada.
+  if (typeof activarDictado === 'function') {
+    activarDictado([
+      { selector: '#f-descripcion', tipo: 'texto', etiqueta: 'texto' },
+      { selector: '#f-nombre', tipo: 'nombreEnlaces', etiqueta: 'nombre' },
+      { selector: '#f-telefono', tipo: 'digitos', etiqueta: 'teléfono' }
+    ]);
+  }
   $('f-autoriza').addEventListener('change', () => { $('datos-ciudadano').style.display = $('f-autoriza').checked ? 'block' : 'none'; });
   $('btn-atras').addEventListener('click', () => mostrarPaso(Math.max(1, paso - 1)));
   $('btn-siguiente').addEventListener('click', () => {

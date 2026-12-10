@@ -91,7 +91,25 @@
     return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
   }
 
-  const TRANSFORMA = { digitos: aDigitos, nombre: aNombre, correo: aCorreo, direccion: aDireccion };
+  /** Nombre con la regla de js/nombre-propio.js (de, del, y, e, en, a en minúscula). Sin ese archivo cargado, el formato de siempre. */
+  function aNombreEnlaces(texto) {
+    const limpio = aNombre(texto);
+    return typeof window.nombrePropio === 'function' ? window.nombrePropio(limpio) : limpio;
+  }
+
+  /** Texto largo: lo que se oyó, tal cual. Se AGREGA a lo escrito (ver agregarA). */
+  function aTexto(texto) { return String(texto).replace(/\s+/g, ' ').trim(); }
+
+  function agregarA(campo, nuevo) {
+    const antes = campo.value.replace(/\s+$/, '');
+    // Mayúscula solo al empezar el campo o después de un punto; a mitad de frase se deja como llegó.
+    const trozo = !antes || /[.!?]$/.test(antes) ? nuevo.charAt(0).toUpperCase() + nuevo.slice(1) : nuevo;
+    const junto = antes ? antes + ' ' + trozo : trozo;
+    // Poner `.value` salta el `maxlength` del campo: se recorta aquí.
+    return campo.maxLength > 0 ? junto.slice(0, campo.maxLength) : junto;
+  }
+
+  const TRANSFORMA = { digitos: aDigitos, nombre: aNombre, nombreEnlaces: aNombreEnlaces, correo: aCorreo, direccion: aDireccion, texto: aTexto };
 
   function escribirEn(campo, valor) {
     campo.value = valor;
@@ -104,7 +122,7 @@
   /**
    * Pone un micrófono junto a un campo.
    * @param {string} selector  el campo
-   * @param {'digitos'|'nombre'} tipo  qué hacer con lo que se oyó
+   * @param {'digitos'|'nombre'|'nombreEnlaces'|'correo'|'direccion'|'texto'} tipo  qué hacer con lo que se oyó ('texto' se agrega a lo escrito)
    * @param {string} etiqueta  cómo se llama el campo, para los avisos
    */
   function dictarEn(selector, tipo, etiqueta) {
@@ -169,7 +187,7 @@
           decir('No se entendió un ' + etiqueta + '. Se oyó: «' + oido + '»', 'malo');
           return;
         }
-        escribirEn(campo, valor);
+        escribirEn(campo, tipo === 'texto' ? agregarA(campo, valor) : valor);
         decir('');
       };
 

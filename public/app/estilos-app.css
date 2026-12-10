@@ -326,7 +326,9 @@ body.inicio-con-cifras #panel-lider > .pl-tarjeta:first-child {
    360px. `align-items: stretch`: el boton crece hasta la altura del input,
    sea cual sea. */
 .campo-con-dictado { display: flex; gap: 8px; align-items: stretch; }
-.campo-con-dictado input { flex: 1; min-width: 0; }
+.campo-con-dictado input, .campo-con-dictado textarea { flex: 1; min-width: 0; }
+/* En un texto largo (orden 196) el micrófono no se estira a la altura del campo: conserva el cuadrado de siempre, arriba. */
+.campo-con-dictado > .btn-dictado:has(+ textarea) { align-self: flex-start; height: 52px; }
 /* PLANO (parche 323): sin borde azul ni sombra ni relieve. Mismo fondo que el campo (--campo), mismo radio, la misma altura
    (52px, que es la del campo; `align-items: stretch` de arriba lo mantiene igual si el campo creciera), el ícono centrado y,
    con el foco, el mismo halo azul de 4px que un campo. */
