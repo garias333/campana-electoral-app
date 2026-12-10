@@ -78,6 +78,12 @@ const PAGINAS = {
   '/app/alertas-dia-d.html': 'alertas_dia_d',
   '/app/logistica.html': 'logistica_dia_d',
   '/app/faltantes.html': 'faltan_por_votar',
+  // Orden 201: las pantallas propias del complemento «Día D».
+  '/dia-d.html': 'dia_d',
+  '/testigos.html': 'dia_d',
+  '/reportes-puesto.html': 'dia_d',
+  '/app/dia-d.html': 'dia_d',
+  '/app/ranking-dia-d.html': 'dia_d',
   '/app/enviar-whatsapp.html': 'whatsapp_celular',
   '/enviar-whatsapp-masivo.html': 'whatsapp_masivo',
   '/finanzas.html': 'finanzas',
@@ -92,6 +98,8 @@ async function paginasDeComplementos(req, res, next) {
   try { activo = await C.complementoActivo(clave); } catch (err) { console.error(`[complementos] ${clave}:`, err.code || err.message); }
   if (activo) return next();
   const usuario = req.session && req.session.usuario;
+  // El testigo solo tiene esa pantalla: la recibe y ella misma dice que el Día D no está activo y le deja «Cerrar sesión».
+  if (String(req.path).toLowerCase() === '/app/dia-d.html' && usuario && usuario.rol === 'testigo') return next();
   const def = C.CATALOGO.find((c) => c.clave === clave);
   res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
   return res.status(403).type('html').send(paginaInactiva({

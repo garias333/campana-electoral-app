@@ -40,7 +40,7 @@ const {
 } = require('../lib/coberturaTestigos');
 
 const router = express.Router();
-router.use(requireAuth, requireRole('admin', 'coordinador', 'aspirante'), calcularAlcance);
+router.use(requireAuth, require('../middleware/complemento').requiereComplemento('dia_d'), requireRole('admin', 'coordinador', 'aspirante'), calcularAlcance);
 
 const TOPE_LIMITE = 20;
 

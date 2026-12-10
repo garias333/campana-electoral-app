@@ -69,3 +69,6 @@ body.cand-app .modal-header h3 { min-width: 0; flex: 1; overflow-wrap: anywhere;
 body.cand-app select, body.cand-app input:not([type=checkbox]):not([type=radio]), body.cand-app textarea { max-width: 100%; }   /* con la letra grande un <select> largo se salía de su tarjeta */
 body.cand-app .wz-num, body.cand-app .encabezado-form, body.cand-app .dictado-aviso, body.cand-app #overlay-form .campo small, body.cand-app #overlay-form label small { font-size: var(--c-sec); }   /* formulario «Agregar a la estructura» */
 body.cand-app #chips-cargo-persona .chip-form { flex: 1 1 100%; overflow-wrap: normal; word-break: normal; }   /* una categoría por renglón: con la letra grande «Coordinador» se partía en dos */
+
+/* Orden 201: «Salir» con el amarillo del botón «Cerrar sesión» (la misma regla de estilos-app.css, para las pantallas de escritorio que no la cargan). */
+.btn-salir.btn-cerrar-sesion { background: linear-gradient(rgba(255, 195, 0, .30), rgba(255, 195, 0, .30)), #fff !important; border: 1.5px solid #FFC300 !important; color: #084298 !important; font-weight: 700 !important; }

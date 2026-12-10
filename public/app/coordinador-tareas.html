@@ -26,6 +26,10 @@
   .lider-fila .sub { display: block; font-size: 13px; color: var(--texto-2); margin-top: 2px; }
   .lider-fila .abiertas { flex: none; font-size: 12.5px; font-weight: 700; color: var(--navy); background: var(--campo); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
   .lider-fila .abiertas.hay { background: var(--aviso-fondo); color: var(--aviso); }
+  .av-sem { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; }
+  .av-sem .barra-fondo { flex: 1; display: block; height: 8px; background: #E9ECF1; border-radius: 999px; overflow: hidden; }
+  .av-sem .barra-relleno { display: block; height: 100%; border-radius: 999px; }
+  .av-sem strong { white-space: nowrap; }
   .leyenda-sem { font-size: 12px; color: var(--texto-2); margin: 6px 2px 0; }
   .btn-nueva { margin: 14px 0 4px; min-height: 52px; font-size: 17px; }
   .caja-tar { background: #fff; border-radius: var(--radio); box-shadow: var(--sombra); padding: 14px; margin-bottom: 12px; }
@@ -148,9 +152,13 @@ function filaLider(l) {
   const sinSem = l.rol === 'sublider' || !l.semaforo;
   const sem = sinSem ? '' : ((!l.sin_meta && l.sem && window.SemaforoMetas) ? SemaforoMetas.textoVerificados(l.sem) : 'Sin meta asignada');
   const n = l.abiertas;
-  return `<button type="button" class="lider-fila" data-lider="${l.id}">
+  /* Orden 201: franja, porcentaje y barra del color del semáforo (viene del servidor). El sublíder, sin nada. */
+  const conMeta = !sinSem && !l.sin_meta && l.porcentaje !== null && l.porcentaje !== undefined;
+  const avance = conMeta ? `<span class="av-sem"><span class="barra-fondo"><span class="barra-relleno sem-barra ${esc(l.semaforo)}" style="width:${Math.min(100, Number(l.porcentaje) || 0)}%"></span></span>`
+    + `<strong class="sem-pct ${esc(l.semaforo)}">${Number(l.porcentaje).toLocaleString('es-CO', { maximumFractionDigits: 1 })} %</strong></span>` : '';
+  return `<button type="button" class="lider-fila${sinSem ? '' : ' sem-franja ' + esc(l.semaforo)}" data-lider="${l.id}">
     <span class="punto ${esc(l.semaforo || 'sin_meta')}" aria-hidden="true"${sinSem ? ' style="visibility:hidden"' : ''}></span>
-    <span class="datos"><span class="nombre">${esc(l.nombre)}</span><span class="sub">${ROTULO_ROL[l.rol] || ''}${sem ? ' · ' + esc(sem) : ''}</span></span>
+    <span class="datos"><span class="nombre">${esc(l.nombre)}</span><span class="sub">${ROTULO_ROL[l.rol] || ''}${sem ? ' · ' + esc(sem) : ''}</span>${avance}</span>
     <span class="abiertas${n ? ' hay' : ''}">${n} ${n === 1 ? 'abierta' : 'abiertas'}</span></button>`;
 }
 function pintarLideres() {

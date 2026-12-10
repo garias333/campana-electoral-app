@@ -239,6 +239,7 @@ const HREF_DE_COMPLEMENTO = {
   '/dia-d.html#transporte': 'transporte_dia_d',
   '/dia-d.html#logistica': 'logistica_dia_d', '/app/logistica.html': 'logistica_dia_d',
   '/app/faltantes.html': 'faltan_por_votar',
+  '/dia-d.html': 'dia_d', '/testigos.html': 'dia_d', '/app/ranking-dia-d.html': 'dia_d', '/configuracion.html#diad': 'dia_d',
 };
 async function aplicarComplementos({ modulos, permisos, hrefs }) {
   const C = require('../lib/complementos');

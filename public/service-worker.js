@@ -22,7 +22,7 @@
 // servidor (y de paso se refresca la copia guardada); la copia guardada
 // solo entra en juego cuando el intento de red falla por falta de señal
 // — que es exactamente para lo que existe este Service Worker.
-const CACHE_NAME = 'estrategia-v278';
+const CACHE_NAME = 'estrategia-v279';
 const ARCHIVOS_CASCARON = [
   // Compartido / login (para poder cambiar de cuenta guardada sin conexión)
   '/login.html',
@@ -84,11 +84,9 @@ const ARCHIVOS_CASCARON = [
   // El formulario de registro, paso a paso: sin estos dos, sin señal se vería el formulario largo (o sin estilos).
   '/app/pasos-formulario.js',
   '/app/pasos-formulario.css',
-  '/app/dia-d.html',
   // Día D, fase 2: el ranking. («Faltan por votar» es un complemento que puede estar apagado: va en PANTALLAS_DE_COMPLEMENTOS.)
   // Lo usa Faltantes para quitarle las tildes al SMS del botón «SMS» (se usa sin señal).
   '/js/segmentos-sms.js',
-  '/app/ranking-dia-d.html',
   // Día D, fase 4: el cuadro de alertas (con copia sin señal), el «Llegué a mi puesto» del testigo y lo que dibuja las alertas.
   '/app/checkin.js',
   '/js/alertas-dia-d.js',
@@ -179,6 +177,9 @@ const ARCHIVOS_CASCARON = [
    Por eso van aparte y una por una: la que está encendida se guarda, la apagada se salta sin hacer ruido. (Si el complemento se enciende después, la pantalla
    se guarda la primera vez que se abre con señal, como cualquier otra: la estrategia «red primero» de más abajo guarda toda respuesta 2xx.) */
 const PANTALLAS_DE_COMPLEMENTOS = [
+  // Orden 201: las dos pantallas del complemento «Día D».
+  '/app/dia-d.html',
+  '/app/ranking-dia-d.html',
   // Problemas comunitarios (parche 303): se registran y se consultan sin señal (la cola vive en IndexedDB).
   '/app/solicitud-nueva.html',
   '/app/mis-solicitudes.html',

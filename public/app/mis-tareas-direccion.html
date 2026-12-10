@@ -26,6 +26,7 @@
 <main class="app-cuerpo">
   <div id="aviso" class="aviso-app"></div>
   <div id="cargando" class="vacio-app">Cargando sus tareas…</div>
+  <div id="sin-tareas" class="vacio-app" style="display:none;">La dirección no le ha asignado tareas</div>
   <div id="contenido" style="display:none;">
     <p class="grupo-titulo" style="margin-top:4px;" id="tit-pendientes">Pendientes</p>
     <div id="lista-pendientes"></div>
@@ -53,7 +54,9 @@ async function cargar() {
     $('lista-pendientes').innerHTML = d.pendientes.length ? d.pendientes.map((t) => TareasMias.fila(t, d.hoy, { boton: false })).join('') : '<p class="tm-vacio">No tiene tareas pendientes.</p>';
     $('tit-hechas').textContent = 'Hechas (' + d.hechas.length + ')';
     $('lista-hechas').innerHTML = d.hechas.length ? d.hechas.map((t) => TareasMias.fila(t, d.hoy, { boton: false })).join('') : '<p class="tm-vacio">Todavía no hay tareas hechas.</p>';
-    $('contenido').style.display = 'block'; aviso('');
+    const ninguna = !d.pendientes.length && !d.hechas.length;
+    $('sin-tareas').style.display = ninguna ? 'block' : 'none';
+    $('contenido').style.display = ninguna ? 'none' : 'block'; aviso('');
   } catch (err) {
     $('cargando').style.display = 'none';
     aviso(err && err.esErrorDeRed ? 'Sin señal: esta lista necesita conexión.' : 'No se pudieron cargar sus tareas.');

@@ -3771,7 +3771,7 @@ async function main() {
      esto otra vez NO apaga lo que ya se encendió ni cambia quién lo encendió. Los datos de un complemento apagado no se tocan. */
   await connection.query(`
     CREATE TABLE IF NOT EXISTS complementos_campana (
-      clave VARCHAR(40) NOT NULL PRIMARY KEY COMMENT 'solicitudes, tareas, puerta_a_puerta, puerta_panel, alertas_dia_d, resultados_dia_d, transporte_dia_d, logistica_dia_d, faltan_por_votar, finanzas, boton_testigos_celular',
+      clave VARCHAR(40) NOT NULL PRIMARY KEY COMMENT 'dia_d, solicitudes, tareas, puerta_a_puerta, puerta_panel, alertas_dia_d, resultados_dia_d, transporte_dia_d, logistica_dia_d, faltan_por_votar, finanzas, boton_testigos_celular',
       activo TINYINT NOT NULL DEFAULT 0 COMMENT '1 = encendido para toda la campaña; 0 = apagado para TODOS los roles (también administrador y superadministrador)',
       actualizado_por INT NULL COMMENT 'Quién lo encendió o lo apagó por última vez',
       actualizado_en DATETIME NULL
@@ -3780,10 +3780,11 @@ async function main() {
   // `boton_testigos_celular` se sumó en el parche 347 (orden 69): mismo trato, nace APAGADA y no se toca lo que ya se encendió.
   // `faltan_por_votar` se sumó en el parche 319: INSERT IGNORE, así que las campañas que ya tenían las nueve filas la reciben APAGADA y no se toca lo que ya se encendió.
   // `whatsapp_masivo` se sumó en el parche 393 (orden 178): mismo trato, nace APAGADA y no se toca lo que ya se encendió.
-  for (const clave of ['solicitudes', 'tareas', 'puerta_a_puerta', 'puerta_panel', 'alertas_dia_d', 'resultados_dia_d', 'transporte_dia_d', 'logistica_dia_d', 'faltan_por_votar', 'finanzas', 'boton_testigos_celular', 'whatsapp_celular', 'whatsapp_masivo']) {
-    await connection.query('INSERT IGNORE INTO complementos_campana (clave, activo) VALUES (?, 0)', [clave]);
+  for (const clave of ['solicitudes', 'tareas', 'puerta_a_puerta', 'puerta_panel', 'alertas_dia_d', 'resultados_dia_d', 'transporte_dia_d', 'logistica_dia_d', 'faltan_por_votar', 'finanzas', 'boton_testigos_celular', 'whatsapp_celular', 'whatsapp_masivo', 'dia_d']) {
+    /* Orden 201: «Día D» nace ENCENDIDO en todas las campañas (las nuevas y las que ya existían). La fila es la marca: con INSERT IGNORE, si el administrador lo apaga después, esto no lo vuelve a encender. */
+    await connection.query('INSERT IGNORE INTO complementos_campana (clave, activo) VALUES (?, ?)', [clave, clave === 'dia_d' ? 1 : 0]);
   }
-  console.log('Tabla de los complementos lista (los trece apagados de fábrica; no se pisa lo que ya se encendió).');
+  console.log('Tabla de los complementos lista («Día D» encendido y los demás apagados de fábrica; no se pisa lo que ya se cambió).');
 
   await sembrarPermisosPorDefecto(connection);
 

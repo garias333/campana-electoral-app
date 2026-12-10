@@ -362,7 +362,7 @@
     <a class="btn-app btn-app-secundario btn-app-espaciado" href="/ayuda.html" style="display:block; text-align:center; text-decoration:none; box-sizing:border-box;">Ayuda: mi manual</a>
     <!-- Cambiar mi clave (orden 66): el testigo no pasa por el menú de inicio, así que la opción vive aquí. Solo la ve quien entra por un botón (un testigo). -->
     <a class="btn-app btn-app-secundario" id="enlace-cambiar-clave" href="/app/cambiar-clave.html" style="display:none; text-align:center; text-decoration:none; box-sizing:border-box;">🔑 Cambiar mi clave</a>
-    <button class="btn-app btn-app-secundario" id="btn-cerrar-sesion">Cerrar sesión</button>
+    <button class="btn-app btn-app-secundario btn-cerrar-sesion" id="btn-cerrar-sesion">Cerrar sesión</button>
   </div>
 </main>
 
@@ -1370,6 +1370,22 @@ document.getElementById('form-reporte').addEventListener('submit', async (e) => 
     enlaceClave.hidden = false;
     enlaceClave.style.display = 'block';
   }
+
+  /* Orden 201: con el complemento «Día D» apagado esta pantalla solo lo dice y deja la ayuda, la clave y «Cerrar sesión». No se intenta subir nada (lo pendiente sigue en el celular).
+     Sin señal o sin respuesta se sigue como siempre. */
+  try {
+    const p = await api('/permisos/mios');
+    if (p && p.complementos && p.complementos.dia_d === false) {
+      const caja = document.getElementById('pantalla-contenido');
+      const msg = document.createElement('p');
+      msg.id = 'dia-d-apagado'; msg.style.cssText = 'text-align:center; padding:30px 12px;';
+      msg.textContent = 'El Día D no está activo en esta campaña.';
+      caja.replaceChildren(msg, ...['a[href="/ayuda.html"]', '#enlace-cambiar-clave', '#btn-cerrar-sesion'].map((s) => caja.querySelector(s)).filter(Boolean));
+      document.getElementById('pantalla-carga').style.display = 'none';
+      caja.style.display = 'block';
+      return;
+    }
+  } catch (_) { /* sin señal */ }
 
   // El aviso de pendientes y el reintento al recuperar señal se activan de
   // una vez, sin depender de que el resto de la pantalla haya cargado —

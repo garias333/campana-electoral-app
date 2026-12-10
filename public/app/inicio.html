@@ -63,7 +63,7 @@
        navegador y todavía no la tiene instalada, la instala de un toque. -->
   <div id="zona-instalar-app" style="display:none; margin-top:18px;"></div>
 
-  <button class="btn-app btn-app-secundario btn-app-espaciado" id="btn-cerrar-sesion">Cerrar sesión</button>
+  <button class="btn-app btn-app-secundario btn-app-espaciado btn-cerrar-sesion" id="btn-cerrar-sesion">Cerrar sesión</button>
 </main>
 
 <script src="/js/api-core.js"></script>
@@ -120,7 +120,7 @@ const MENU_LIDER = [
   { href: '/app/faltantes.html', icono: '🗳️', titulo: 'Faltan por votar', subtitulo: 'Tus votantes del día de la elección', modulo: 'rescate_votos', complemento: 'faltan_por_votar' },
   // El aspirante (rol «lider» con sublicencia) también ve el ranking de SU rama. Un líder
   // corriente no: por eso `soloAspirante`. El coordinador ya lo tiene en su menú.
-  { href: '/app/ranking-dia-d.html', icono: '🏁', titulo: 'Ranking Día D', subtitulo: 'Cómo va cada líder de tu equipo', modulo: 'rescate_votos', soloAspirante: true },
+  { href: '/app/ranking-dia-d.html', icono: '🏁', titulo: 'Ranking Día D', subtitulo: 'Cómo va cada líder de tu equipo', modulo: 'rescate_votos', complemento: 'dia_d', soloAspirante: true },
   { href: '/app/biografia.html', icono: '👤', titulo: 'Biografía del candidato', subtitulo: 'Conoce su trayectoria' },
   { href: '/app/informacion.html?modo=informacion', icono: '📚', titulo: 'Información para compartir', subtitulo: 'Materiales y contenidos de apoyo' },
   { href: '/app/puesto-votacion.html', icono: '🗳️', titulo: 'Consultar puesto de votación', subtitulo: 'Página oficial de la Registraduría' },
@@ -158,9 +158,11 @@ const MENU_COORDINADOR = [
   // ORDEN 182: asignar y seguir tareas a sus líderes desde el celular. Con «Ver» en `tareas` y el complemento «Tareas» encendido.
   { href: '/app/coordinador-tareas.html', icono: '📝', titulo: 'Tareas de mis líderes', subtitulo: 'Asignarles tareas y seguirlas', modulo: 'tareas', complemento: 'tareas' },
   { href: '/app/alertas-dia-d.html', icono: '🚨', titulo: 'Alertas Día D', subtitulo: 'Mesas sin testigo, llegadas, E-14 y baja votación', modulo: 'alertas_dia_d', complemento: 'alertas_dia_d' },
-  { href: '/app/ranking-dia-d.html', icono: '🏁', titulo: 'Ranking Día D', subtitulo: 'Cómo va cada líder el día de la elección', modulo: 'rescate_votos' },
+  { href: '/app/ranking-dia-d.html', icono: '🏁', titulo: 'Ranking Día D', subtitulo: 'Cómo va cada líder el día de la elección', modulo: 'rescate_votos', complemento: 'dia_d' },
   { href: '/dia-d.html#transporte', icono: '🚐', titulo: 'Transporte Día D', subtitulo: 'Vehículos, conductores y recogidas', modulo: 'transporte_dia_d', complemento: 'transporte_dia_d' },
   { href: '/app/logistica.html', icono: '🥪', titulo: 'Logística Día D', subtitulo: 'Refrigerios y kits por puesto', modulo: 'logistica_dia_d', complemento: 'logistica_dia_d' },
+  // ORDEN 201: lo que la DIRECCIÓN le asignó (por coordinador o por su nodo del organigrama). No es «Mis tareas», que son las de campo.
+  { href: '/app/mis-tareas-direccion.html', icono: '📌', titulo: 'Mis tareas de dirección', subtitulo: 'Lo que la dirección le asignó', globoDireccionMias: true },
   ...MENU_LIDER.filter((it) => !OCULTAS_AL_COORDINADOR.includes(it.href)),
 ];
 
@@ -200,7 +202,7 @@ const MENU_ADMIN = [
   // Día D (fase 2): van DESPUÉS de las nueve del orden pedido.
   { href: '/app/alertas-dia-d.html', icono: '🚨', titulo: 'Alertas Día D', subtitulo: 'Mesas sin testigo, llegadas, E-14 y baja votación', modulo: 'alertas_dia_d', complemento: 'alertas_dia_d' },
   { href: '/app/faltantes.html', icono: '🗳️', titulo: 'Faltan por votar', subtitulo: 'Los votantes que aún no han votado', modulo: 'rescate_votos', complemento: 'faltan_por_votar' },
-  { href: '/app/ranking-dia-d.html', icono: '🏁', titulo: 'Ranking Día D', subtitulo: 'Cómo va cada líder el día de la elección', modulo: 'rescate_votos' },
+  { href: '/app/ranking-dia-d.html', icono: '🏁', titulo: 'Ranking Día D', subtitulo: 'Cómo va cada líder el día de la elección', modulo: 'rescate_votos', complemento: 'dia_d' },
   { href: '/dia-d.html#transporte', icono: '🚐', titulo: 'Transporte Día D', subtitulo: 'Vehículos, conductores y recogidas', modulo: 'transporte_dia_d', complemento: 'transporte_dia_d' },
   { href: '/app/logistica.html', icono: '🥪', titulo: 'Logística Día D', subtitulo: 'Refrigerios y kits por puesto', modulo: 'logistica_dia_d', complemento: 'logistica_dia_d' },
   { href: '/ayuda.html', icono: '❔', titulo: 'Ayuda', subtitulo: 'Los manuales de cada rol, y el de instalación' },
@@ -284,15 +286,16 @@ const ORDEN_MENU_APP = {
 const GRUPO_APP_SIN_LUGAR = 45;
 
 /* ORDEN 200 — SOLO el coordinador: su primer grupo se llama «Líderes» (Agregar líder · Mis líderes · Tareas de mis líderes) y «Mis tareas» pasa a un grupo
-   propio justo debajo, «Tareas de dirección». Su grupo «Registro» queda sin entradas y por eso no se pinta. Los demás roles usan ORDEN_MENU_APP tal cual.
+   propio justo debajo (ORDEN 201: ese grupo, «Tareas de dirección», lleva «Mis tareas de dirección»; las de campo van debajo, en «Tareas de campo»). Su grupo «Registro» queda sin entradas y por eso no se pinta. Los demás roles usan ORDEN_MENU_APP tal cual.
    El orden de las tres es fijo: sin «Agregar líder» (orden 184) las otras dos se corren a la izquierda. */
 const ORDEN_MENU_COORDINADOR = {
   [HREF_AGREGAR_LIDER]: [0, 0],
   '/app/mis-lideres.html': [0, 1],
   '/app/coordinador-tareas.html': [0, 2],
-  '/app/mis-tareas.html': [0.5, 0]
+  '/app/mis-tareas-direccion.html': [0.5, 0],
+  '/app/mis-tareas.html': [0.6, 0]
 };
-const TITULOS_GRUPO_COORDINADOR = { 0: 'Líderes', 0.5: 'Tareas de dirección' };
+const TITULOS_GRUPO_COORDINADOR = { 0: 'Líderes', 0.5: 'Tareas de dirección', 0.6: 'Tareas de campo' };
 
 /** Ordena las entradas ya filtradas y las parte en grupos. Un grupo vacío para este rol no existe: no deja línea doble ni al principio ni al final.
     Una misma entrada no sale dos veces (Orden 50): el coordinador que además es aspirante recibía «Ranking Día D» por su menú y por el del aspirante.
@@ -324,7 +327,8 @@ const TITULOS_GRUPO_APP = {
   0: 'Resumen', 1: 'Registro', 2: 'Problemas comunitarios', 3: 'Eventos y Día D',
   4: 'Material de apoyo', 45: 'Más', 5: 'Mi cuenta y ayuda'
 };
-function tituloGrupoMenuApp(g, rol) {
+function tituloGrupoMenuApp(g, rol, items) {
+  if (g === 3 && items && items.every((it) => it.href === '/app/eventos.html')) return 'Eventos';   // orden 201: sin botones de Día D
   return (rol === 'coordinador' && TITULOS_GRUPO_COORDINADOR[g]) || TITULOS_GRUPO_APP[g] || 'Más';
 }
 
@@ -336,6 +340,7 @@ function tarjetaMenuApp(it) {
       ${it.insigniaAvisos ? '<span id="insignia-avisos" class="insignia-menu" hidden></span>' : ''}
       ${it.globoTareas ? '<span id="globo-tareas" class="globo-tareas" hidden></span>' : ''}
       ${it.globoMisTareas ? '<span id="globo-mis-tareas" class="globo-tareas" hidden></span>' : ''}
+      ${it.globoDireccionMias ? '<span id="globo-direccion-mias" class="globo-tareas" hidden></span>' : ''}
       <div class="flecha" aria-hidden="true">›</div>
     </a>`;
 }
@@ -353,12 +358,24 @@ function pintarMenu(rol, modulosPermitidos, esAspirante, complementos) {
                               && (!it.soloDireccion || window.__tareasDireccion === true)
                               && (!it.soloSiPuedeAgregarLideres || window.__puedeAgregarLideres !== false));   // orden 184: la dirección puede no habilitarlo
   document.getElementById('menu-app').innerHTML = agruparMenuApp(items, rol)
-    .map(grupo => `<section class="menu-grupo"><h2 class="menu-grupo-titulo">${tituloGrupoMenuApp(grupo.g, rol)}</h2>`
+    .map(grupo => `<section class="menu-grupo"><h2 class="menu-grupo-titulo">${tituloGrupoMenuApp(grupo.g, rol, grupo.items)}</h2>`
       + `<div class="menu-grid">${grupo.items.map(tarjetaMenuApp).join('')}</div></section>`)
     .join('');
   pintarInsigniaAvisos();
   if (window.__tareasDireccion === true) pintarGloboTareas();
   pintarGloboMisTareas();
+  pintarGloboDireccionMias();
+}
+
+/* ORDEN 201: el globo de «Mis tareas de dirección» (pendientes, que ya incluyen las vencidas). Sin señal o con error no hay globo. */
+async function pintarGloboDireccionMias() {
+  const el = document.getElementById('globo-direccion-mias');
+  if (!el) return;
+  try {
+    const r = await api('/tareas-direccion/mias');
+    const n = Number(r && r.total_pendientes) || 0;
+    if (n > 0) { el.textContent = n > 99 ? '99+' : String(n); el.setAttribute('aria-label', n + ' tareas de dirección por atender'); el.hidden = false; }
+  } catch (_) { /* sin señal: sin globo */ }
 }
 
 /* ORDEN 120: el globo rojo de «Tareas de dirección» con las vencidas. Sin señal o con error no hay globo: la tarjeta se ve igual. */

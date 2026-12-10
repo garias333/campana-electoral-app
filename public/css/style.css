@@ -2673,3 +2673,9 @@ html[data-sin-editar~="alertas_dia_d"] [data-acc="atendida"], html[data-sin-edit
 html[data-sin-editar~="resultados_dia_d"] #of-guardar, html[data-sin-editar~="resultados_dia_d"] #btn-paquete,
 html[data-sin-editar~="resultados_dia_d"] #rev-guardar, html[data-sin-editar~="resultados_dia_d"] #tbody-dif .dif-marca { display: none !important; }
 html[data-sin-editar~="resultados_dia_d"] #modal-revision select, html[data-sin-editar~="resultados_dia_d"] #modal-revision textarea { pointer-events: none; opacity: .65; }
+
+
+/* Orden 201: las pantallas de escritorio abiertas en el celular: «Cerrar sesión» del menú con el mismo amarillo de la app (ver app/estilos-app.css). */
+@media (max-width: 768px) {
+  #btn-logout { background: linear-gradient(rgba(255, 195, 0, .30), rgba(255, 195, 0, .30)), #fff !important; border: 1.5px solid #FFC300 !important; color: #084298 !important; font-weight: 700 !important; }
+}

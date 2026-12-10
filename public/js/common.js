@@ -220,9 +220,9 @@ const NAV_ITEMS = [
   {
     grupo: 'Día D', iconoGrupo: '⏱️',
     items: [
-      { href: '/configuracion.html#diad', texto: 'Puestos de votación y candidatos', modulo: 'configuracion', roles: ['admin'] },
-      { href: '/testigos.html', texto: 'Testigos electorales', modulo: 'testigos', roles: ['admin', 'coordinador'] },
-      { href: '/dia-d.html', texto: 'Jornada electoral', modulo: 'dia_d', roles: ['admin', 'coordinador'] },
+      { href: '/configuracion.html#diad', texto: 'Puestos de votación y candidatos', modulo: 'configuracion', complemento: 'dia_d', roles: ['admin'] },
+      { href: '/testigos.html', texto: 'Testigos electorales', modulo: 'testigos', complemento: 'dia_d', roles: ['admin', 'coordinador'] },
+      { href: '/dia-d.html', texto: 'Jornada electoral', modulo: 'dia_d', complemento: 'dia_d', roles: ['admin', 'coordinador'] },
       { href: '/dia-d.html#alertas', texto: 'Alertas del Día D', modulo: 'alertas_dia_d', complemento: 'alertas_dia_d', roles: ['admin', 'coordinador'] },
       { href: '/dia-d.html#resultados', texto: 'Resultados y reclamaciones', modulo: 'resultados_dia_d', complemento: 'resultados_dia_d', roles: ['admin', 'coordinador'] },
     ]

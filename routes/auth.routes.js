@@ -249,6 +249,7 @@ async function tieneDobleRolTestigo(usuario) {
   // Mismo motivo que en capacidadesDe: aquí el rol llega SIN traducir, y un
   // aspirante que además sea testigo tiene que poder elegir con cuál entra.
   if (!['lider', 'sublider', 'aspirante_concejo'].includes(usuario.rol)) return false;
+  if (!(await require('../lib/complementos').complementoActivo('dia_d'))) return false;   // orden 201: sin Día D no hay sombrero de testigo
   const [[fila]] = await pool.query(
     `SELECT 1 FROM estructura WHERE usuario_id = ? AND cargo = 'testigo' LIMIT 1`,
     [usuario.id]
@@ -289,7 +290,7 @@ async function capacidadesDe(usuario) {
 
   const [[testigo]] = await pool.query(
     `SELECT 1 FROM estructura WHERE usuario_id = ? AND cargo = 'testigo' LIMIT 1`, [usuario.id]);
-  if (testigo) opciones.push({ valor: 'testigo', texto: 'Como Testigo electoral' });
+  if (testigo && await require('../lib/complementos').complementoActivo('dia_d')) opciones.push({ valor: 'testigo', texto: 'Como Testigo electoral' });
 
   /* YA NO SE PREGUNTA POR EL SOMBRERO DE ASPIRANTE: LO DICE LA PUERTA.
      Entrar por la torre —correo o celular y codigo— con sublicencia activa ES

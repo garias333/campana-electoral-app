@@ -635,3 +635,26 @@ body.con-nav-admin main.app-cuerpo { padding-bottom: calc(96px + env(safe-area-i
 .nota-territorio[hidden], .opciones-territorio[hidden] { display: none; }
 .opciones-territorio { margin-top: 8px; }
 .opciones-territorio .nota-territorio { margin: 0 0 8px; }
+
+/* ===== ORDEN 201 ============================================================
+   «Cerrar sesión» (o «Salir») en TODA la app del celular: una sola clase. Con !important porque la misma pieza vive dentro de botones, tarjetas del menú,
+   la barra del administrador y el encabezado del candidato, cada uno con su estilo. (candidato-letra.css y /css/style.css repiten la regla para las
+   pantallas de escritorio abiertas en el celular, que no cargan esta hoja.) */
+.btn-cerrar-sesion { background: rgba(255, 195, 0, .30) !important; border: 1.5px solid #FFC300 !important; color: #084298 !important; font-weight: 700 !important; }
+.btn-cerrar-sesion strong, .btn-cerrar-sesion .txt { color: #084298; font-weight: 700; }
+/* Sobre el encabezado azul: el mismo amarillo, con blanco debajo para que se lea. */
+.btn-cerrar-sesion.sobre-azul { background: linear-gradient(rgba(255, 195, 0, .30), rgba(255, 195, 0, .30)), #fff !important; }
+.nav-admin a.btn-cerrar-sesion { border-radius: 12px; }
+
+/* El semáforo en las tarjetas de líderes («Mis líderes» y «Tareas de mis líderes»). El color lo calcula el servidor (orden 181). */
+.sem-franja.rojo { border-left: 8px solid #d63a3a; }
+.sem-franja.amarillo { border-left: 8px solid #e0a800; }
+.sem-franja.verde { border-left: 8px solid #1f9d55; }
+.sem-franja.sin_meta { border-left: 8px solid #9aa6b8; }
+.sem-pct { font-weight: 800; }
+body strong.sem-pct.rojo { color: #b42318; }
+body strong.sem-pct.amarillo { color: #8a6d00; }
+body strong.sem-pct.verde { color: #17703f; }
+.barra-relleno.sem-barra.rojo { background: #d63a3a; }
+.barra-relleno.sem-barra.amarillo { background: #e0a800; }
+.barra-relleno.sem-barra.verde { background: #1f9d55; }

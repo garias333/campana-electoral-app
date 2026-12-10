@@ -60,7 +60,7 @@ async function seccionesEncendidas(req) {
     registro: await puedeRegistrar(req),
     solicitudes: await complementoActivo('solicitudes') && await moduloPermitido(req, 'solicitudes'),
     tareas: await complementoActivo('tareas') && await moduloPermitido(req, 'tareas'),
-    dia_d: await moduloPermitido(req, 'rescate_votos'),
+    dia_d: await complementoActivo('dia_d') && await moduloPermitido(req, 'rescate_votos'),
     // Puerta a puerta: el panel de solo conteos existe solo con sus DOS complementos encendidos (puerta_a_puerta y puerta_panel).
     puerta: await complementoActivo('puerta_a_puerta') && await complementoActivo('puerta_panel') && await moduloPermitido(req, 'puerta_listas'),
     legislacion: await moduloPermitido(req, 'legislacion'),

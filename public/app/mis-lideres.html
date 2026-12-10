@@ -255,9 +255,9 @@ function filaLider(m) {
     ? `<span><strong>${numero(m.registros)}</strong> ${m.registros === 1 ? 'registro' : 'registros'}</span>`
     : m.sin_meta
     ? `<span><strong>${numero(m.registros)}</strong> ${m.registros === 1 ? 'registro' : 'registros'}</span><span>Sin meta asignada</span>`
-    : `<span><strong>${numero(m.verificados)}</strong> verificados de ${numero(m.meta_al_corte)} al corte</span><span><strong>${porcentaje(m.porcentaje)}</strong></span>`;
+    : `<span><strong>${numero(m.verificados)}</strong> verificados de ${numero(m.meta_al_corte)} al corte</span><span><strong class="sem-pct ${m.semaforo}">${porcentaje(m.porcentaje)}</strong></span>`;
   return `
-    <button type="button" class="lider-item" data-id="${m.id}">
+    <button type="button" class="lider-item${m.sin_semaforo || !m.semaforo ? '' : ' sem-franja ' + m.semaforo}" data-id="${m.id}">
       <span class="avatar-lista" aria-hidden="true">${esc(inicialesDe(m.nombre))}</span>
       <div class="datos">
         <span class="nombre">${esc(m.nombre)}</span>
@@ -265,7 +265,7 @@ function filaLider(m) {
         <div class="cuenta">${cuenta}</div>
         ${(m.sin_meta || !m.sem) ? '' : `<div class="sem-linea">${esc(SemaforoMetas.textoCorte(m.sem))}</div><div class="sem-linea">${esc(SemaforoMetas.textoSinVerificar(m.sem))}${m.semaforo === 'rojo' && m.motivo === SemaforoMetas.MOTIVO_SIN_VERIFICAR ? ' · ' + esc(m.motivo) : ''}</div>`}
         ${m.sin_semaforo ? '' : `<div class="barra-fondo" role="progressbar" aria-label="Avance de ${esc(m.nombre)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(ancho)}">
-          <div class="barra-relleno ${m.semaforo}" style="width:${ancho}%"></div>
+          <div class="barra-relleno sem-barra ${m.semaforo}" style="width:${ancho}%"></div>
         </div>`}
         <div class="ultimo${m.sin_registrar_7 ? ' alerta' : ''}">${textoUltimo(m)}</div>
       </div>

@@ -41,7 +41,7 @@ const router = express.Router();
    `/transporte`. La puerta va ANTES de `requiereVerModulo` (que deja pasar al administrador sin mirar nada): apagado es para TODOS los roles. */
 const faltanPorVotarActivo = requiereComplemento('faltan_por_votar');
 const esDeFaltanPorVotar = (req) => req.path === '/faltantes' || req.path === '/transporte' || req.path === '/marcar' || req.path.startsWith('/marcar/');
-router.use(requireAuth, calcularAlcance,
+router.use(requireAuth, requiereComplemento('dia_d'), calcularAlcance,
   (req, res, next) => (esDeFaltanPorVotar(req) ? faltanPorVotarActivo(req, res, next) : next()),
   requiereVerModulo('rescate_votos', { aspirante: true }));
 

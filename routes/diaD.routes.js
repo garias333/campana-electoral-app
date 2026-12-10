@@ -163,6 +163,14 @@ async function ordenDeLosBloques(req, conexion = pool) {
 
 const router = express.Router();
 router.use(requireAuth);
+/* Complemento «Día D» (orden 201): apagado, todo responde 403 `complemento_inactivo`. Salvo las tres LISTAS de puestos y mesas que usan los formularios de
+   registro de votantes, estructura y mensajería, que no son del día de la elección. */
+const LISTAS_DE_REGISTRO = ['/puestos-con-mesas', '/puestos-para-reporte', '/mesas-ocupadas'];
+const cerrarSiDiaDApagado = require('../middleware/complemento').requiereComplemento('dia_d');
+router.use((req, res, next) => {
+  const ruta = String(req.path).toLowerCase().replace(/\/+$/, '');
+  return req.method === 'GET' && LISTAS_DE_REGISTRO.includes(ruta) ? next() : cerrarSiDiaDApagado(req, res, next);
+});
 
 // Base del Catálogo Territorial de Colombia. Se deja configurable por si
 // algún día vive en otro servidor (mismo criterio que catalogo.routes.js).

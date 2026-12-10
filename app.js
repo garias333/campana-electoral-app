@@ -197,7 +197,7 @@ app.use('/c', express.urlencoded({ extended: false }), require('./routes/confirm
 
 // Enlace «Ya voté» del Día D. Junto a /b y /c y por lo mismo: sin sesión, antes del
 // candado de licencia y fuera de /api (sin CSRF). Ver routes/yaVoto.routes.js.
-app.use('/v', express.urlencoded({ extended: false }), require('./routes/yaVoto.routes'));
+app.use('/v', express.urlencoded({ extended: false }), require('./middleware/complemento').requiereComplementoPublico('dia_d'), require('./routes/yaVoto.routes'));
 
 // Autorización de datos por enlace de WhatsApp (parche 325): la persona lee la política, marca lo que autoriza y firma con el dedo. Junto a
 // /b, /c y /v y por lo mismo: sin sesión, antes del candado de licencia y fuera de /api (el token del enlace es la credencial). Ver

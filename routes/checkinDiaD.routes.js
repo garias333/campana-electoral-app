@@ -30,7 +30,7 @@ const jornada = require('../lib/jornadaDiaD');
 const { cargarTestigos, repartirPorPuesto } = require('../lib/coberturaTestigos');
 
 const router = express.Router();
-router.use(requireAuth);
+router.use(requireAuth, require('../middleware/complemento').requiereComplemento('dia_d'));   // orden 201
 
 const DISTANCIA_LEJOS_M = 500;
 const UUID = /^[A-Za-z0-9_-]{8,64}$/;

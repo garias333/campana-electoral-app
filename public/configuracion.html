@@ -1212,9 +1212,17 @@ SUBTABS_DIAD.forEach((x) =>
    pestañas fuera, el `#` es la unica navegacion que queda, asi que esa
    diferencia dejo de ser teorica. */
 function pestanasPermitidas() {
-  return (usuarioActual && usuarioActual.es_aspirante)
+  const lista = (usuarioActual && usuarioActual.es_aspirante)
     ? ['campana', 'diad', 'usuarios']
     : ['campana', 'diad', 'usuarios', 'permisos', 'complementos', 'eliminar', 'backup', 'recordatorios'];
+  // Orden 201: sin el complemento «Día D» su pestaña no existe.
+  return complementoActivo(usuarioActual, 'dia_d') ? lista : lista.filter((p) => p !== 'diad');
+}
+/** El botón de la pestaña «Día D» sigue al complemento (también al encenderlo o apagarlo desde esta misma pantalla). */
+function ajustarPestanaDiaD(activo) {
+  if (usuarioActual && usuarioActual.complementos) usuarioActual.complementos.dia_d = activo;
+  const boton = document.getElementById('btn-tab-diad');
+  if (boton) boton.style.display = activo ? '' : 'none';
 }
 
 // Esta página cambia de pestaña por el ancla: el menú lateral no recarga al tocar uno de sus ítems (common.js).
@@ -2488,8 +2496,8 @@ function pintarComplementos() {
   const { complementos, transporte_sin_cerrar: sinCerrar } = complementosPantalla;
   const porClave = new Map(complementos.map(c => [c.clave, c]));
   document.getElementById('complementos-lista').innerHTML = complementos.map(c => {
-    const dep = c.depende ? porClave.get(c.depende) : null;
-    const bloqueado = !!(dep && !dep.activo);
+    const dep = porClave.get(c.depende || c.bajo) || null;
+    const bloqueado = !!(dep && !dep.efectivo);
     const encendido = !!c.efectivo;
     const nota = dep ? `Requiere «${escaparHtml(dep.nombre)}»` : '';
     const quien = c.actualizado_en
@@ -2539,6 +2547,10 @@ function avisoDeApagar(c, sinCerrar) {
     lineas.push('Los enlaces de conductores dejarán de funcionar.');
     if (Number(sinCerrar) > 0) lineas.push(`Hoy hay ${sinCerrar} ${Number(sinCerrar) === 1 ? 'asignación de transporte' : 'asignaciones de transporte'} sin cerrar.`);
   }
+  if (c.clave === 'dia_d') {
+    lineas.push('Desaparecen el menú Día D del computador y los botones del Día D del celular, y se detienen sus avisos. Los testigos no podrán reportar y los enlaces «Ya voté» y de conductores dejarán de funcionar.');
+    if (Number(sinCerrar) > 0) lineas.push(`Hoy hay ${sinCerrar} ${Number(sinCerrar) === 1 ? 'asignación de transporte' : 'asignaciones de transporte'} sin cerrar.`);
+  }
   if (c.clave === 'puerta_a_puerta') lineas.push('«Puerta a puerta panel» también se apagará.');
   lineas.push('Los datos no se borran: al volver a encenderlo, todo sigue donde estaba.');
   return lineas.join('\n\n');
@@ -2560,6 +2572,7 @@ async function cambiarComplemento(chk, sinCerrar) {
     const r = await api(`/complementos/${encodeURIComponent(clave)}`, { method: 'PUT', body: { activo: quiere } });
     complementosPantalla.complementos = r.complementos;
     pintarComplementos();
+    if (clave === 'dia_d') ajustarPestanaDiaD(quiere);
     ok.textContent = clave === 'boton_testigos_celular'
       ? (quiere ? 'El botón «Acceso a Testigos Electorales» ya se ve en la pantalla de ingreso del celular.' : 'El botón «Acceso a Testigos Electorales» ya no se ve en la pantalla de ingreso del celular.')
       : (quiere
@@ -3676,6 +3689,7 @@ document.getElementById('input-importar-candidatos').addEventListener('change', 
      El servidor no depende de esto: sus rutas son de `admin` y él no lo es,
      salvo las de cuentas, que comprueban una por una que la cuenta sea de su
      equipo. Esto solo evita ofrecerle botones que le responderían 403. */
+  ajustarPestanaDiaD(complementoActivo(usuarioActual, 'dia_d'));   // orden 201
   const soyAspirante = !!usuarioActual.es_aspirante;
   if (usuarioActual.rol !== 'admin' && !soyAspirante) {
     document.getElementById('vacio-sin-permiso').style.display = 'block';

@@ -42,7 +42,7 @@
     nav.setAttribute('aria-label', 'Secciones de administrador');
     nav.innerHTML = ITEMS.map(function (it) {
       var on = it.id === activo;
-      return '<a href="' + it.href + '"' + (on ? ' class="activo" aria-current="page"' : '') + (it.accion ? ' data-accion="' + it.accion + '" role="button"' : '') + '>'
+      return '<a href="' + it.href + '"' + (on ? ' class="activo" aria-current="page"' : '') + (it.accion === 'salir' ? ' class="btn-cerrar-sesion"' : '') + (it.accion ? ' data-accion="' + it.accion + '" role="button"' : '') + '>'
         + '<span class="ico" aria-hidden="true">' + it.icono + '</span>'
         + '<span class="txt">' + it.texto + '</span></a>';
     }).join('');

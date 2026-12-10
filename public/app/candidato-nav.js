@@ -188,7 +188,7 @@
   function botonSalir(extra) {
     var b = document.createElement('button');
     b.type = 'button';
-    b.className = 'btn-salir' + (extra ? ' ' + extra : '');
+    b.className = 'btn-salir btn-cerrar-sesion sobre-azul' + (extra ? ' ' + extra : '');
     b.setAttribute('aria-label', 'Cerrar sesión');
     b.innerHTML = SVG_SALIR + '<span>Salir</span>';
     b.addEventListener('click', global.cPedirSalir);
