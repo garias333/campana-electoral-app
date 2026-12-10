@@ -378,7 +378,7 @@ async function votante(nombre, liderId) {
         const pasos = (t) => (destinoDelError(t) || {}).paso;
         return { firma: pasos('Falta la firma de la persona. Pásale el teléfono para que firme.'), autoriz: pasos('Falta la autorización de tratamiento de datos.'), tel: pasos('El teléfono no es válido.'), cedula: pasos('Cédula ya registrada.') };
       })()`);
-      ok(res2.firma === 4 && res2.autoriz === 4, '«Falta la firma» (que nombra el teléfono) y «autorización» llevan al paso 4, el de la firma', res2);
+      ok(res2.firma === 5 && res2.autoriz === 5, '«Falta la firma» (que nombra el teléfono) y «autorización» llevan al paso 5, el de la firma', res2);
       ok(res2.tel === 3 && res2.cedula === 2, 'y el teléfono y la cédula siguen yendo a su paso (3 y 2)', res2);
     }
     ok(p.avisos.length === 0, 'sin errores de JavaScript en las pantallas probadas', p.avisos);

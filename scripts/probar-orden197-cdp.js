@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// scripts/probar-orden197-cdp.js — ORDEN 197: la barra de «Agregar a la estructura» (Siguiente/Guardar) se ve ENTERA en los 5 pasos, y la del registro de votantes en sus 4.
+// scripts/probar-orden197-cdp.js — ORDEN 197: la barra de «Agregar a la estructura» (Siguiente/Guardar) se ve ENTERA en los 5 pasos, y la del registro de votantes en sus 5 (orden 199).
 // La barra del sistema y el teclado se SIMULAN (headless no los tiene): se achica `visualViewport.height` SIN achicar la página, que es como se comportan cuando tapan el borde inferior.
 // USO: DB_HOST=127.0.0.1 DB_PORT=33099 DB_USER=root DB_PASSWORD= DB_NAME=simulada197 SALIDA=~/capturas-orden197 node scripts/probar-orden197-cdp.js
 require('dotenv').config();
@@ -105,9 +105,9 @@ const CASOS = [['sin nada', () => 0, false], ['barra del sistema 48 px (la pági
     ok(!pc.app && !pc.alto && !/cover/.test(pc.meta), 'sin viewport-fit ni altura puesta por JS', pc);
 
     // Votantes usa zona segura y --teclado (que ignora recortes de menos de 80 px): el caso «48 px sin achicar ni zona segura» no se le exige.
-    console.log('\n[6] Registro de votantes (4 pasos)');
+    console.log('\n[6] Registro de votantes (5 pasos)');
     ok(await entrar('login', { email: 'admin.ej@ejemplo.co', password: CLAVE_ADMIN }) === 200, 'entra');
-    await recorrer({ quien: 'votantes', sinTapar: true, ruta: '/app/registro-votante.html', listo: "!!document.querySelector('.pf-pie button')", pie: '.pf-pie', pasos: 4,
+    await recorrer({ quien: 'votantes', sinTapar: true, ruta: '/app/registro-votante.html', listo: "!!document.querySelector('.pf-pie button')", pie: '.pf-pie', pasos: 5,
       avance: "[...document.querySelectorAll('.pf-pie button')].filter((b) => b.offsetParent !== null).pop().click()", numPaso: "(document.body.innerText.match(/paso \\d de \\d/i) || [''])[0]" });
     ok(!p.avisos.length, 'sin excepciones de JavaScript', p.avisos);
   } finally { nav.cerrar(); srv.kill(); licencias.close(); await pool.end(); }

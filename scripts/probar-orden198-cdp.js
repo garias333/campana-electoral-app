@@ -166,6 +166,7 @@ const TAMANOS = [[360, 740], [390, 844]];
       }
       await p.ev("elegirArea('urbano'); (() => { const b = document.getElementById('f-barrio'); b.value = 'Barrio Los Ejemplos'; b.dispatchEvent(new Event('input', { bubbles: true })); b.dispatchEvent(new Event('change', { bubbles: true })); })()");
       await espera(400);
+      await clic('.pf-sig');   // orden 199: la autorización es el paso 5
     };
     const filaVot = (cedula) => q(`SELECT v.id, v.categoria, v.lider_id, v.consentimiento_autorizado AS aut, v.consentimiento_metodo AS metodo, v.consentimiento_email AS email, v.consentimiento_sms AS sms, v.consentimiento_whatsapp AS wa, v.consentimiento_version AS version,
       (SELECT LENGTH(f.firma) FROM votante_firmas f WHERE f.votante_id = v.id) AS firma, a.estado, a.canal_envio FROM votantes v LEFT JOIN autorizaciones_datos a ON a.persona_tipo = 'votante' AND a.persona_id = v.id WHERE v.cedula = ?`, [cedula]);

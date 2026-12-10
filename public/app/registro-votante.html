@@ -37,9 +37,9 @@
   <form id="form-registro" style="display:none;">
     <div class="aviso-app error" id="aviso-error"></div>
 
-    <div class="referido-caja" id="caja-referido" style="display:none;"></div>
+    <div data-paso="1" class="referido-caja" id="caja-referido" style="display:none;"></div>
 
-    <div class="campo-app">
+    <div data-paso="1" class="campo-app">
       <label>Categoría</label>
       <div class="chips-app" role="group" aria-label="Categoría">
         <button type="button" class="chip-app activo" id="chip-votante" aria-pressed="true" onclick="elegirCategoria('votante')">Votante</button>
@@ -47,7 +47,7 @@
       </div>
       <small id="nota-categoria-subalterno">Si marcas "Sublíder", se le crea automáticamente una cuenta de acceso (su Número de identificación como usuario y contraseña) — para eso, completa el Número de identificación.</small>
     </div>
-    <div class="campo-app" id="campo-meta-votos" style="display:none;">
+    <div data-paso="1" class="campo-app" id="campo-meta-votos" style="display:none;">
       <label for="f-meta-votos">Meta de votos del sublíder</label>
       <input id="f-meta-votos" type="number" min="0" value="0">
     </div>
@@ -56,18 +56,18 @@
          primero el Número de identificación, luego el botón «Consultar lugar de votación» y después
          Departamento, Municipio, Puesto y Mesa. La cédula NO va en «Datos personales».
          El botón copia la cédula (solo los dígitos) antes de abrir la Registraduría: ver js/consulta-censo.js. -->
-    <div class="seccion-titulo acento">Lugar de votación</div>
-    <div class="campo-app">
+    <div data-paso="2" class="seccion-titulo acento">Lugar de votación</div>
+    <div data-paso="2" class="campo-app">
       <label for="f-cedula">Número de identificación</label>
       <input id="f-cedula" inputmode="numeric" autocomplete="off" placeholder="Solo números">
       <small id="cedula-estado" style="font-size:0.75rem;"></small>
     </div>
-    <div id="bloque-consulta-lugar" class="boton-bajo-campo" style="margin:0 0 16px;">
+    <div data-paso="2" id="bloque-consulta-lugar" class="boton-bajo-campo" style="margin:0 0 16px;">
       <a class="btn-mini" id="btn-consultar-lugar" href="https://consultacenso.registraduria.gov.co/" target="_blank" rel="noopener"><span aria-hidden="true">🗳️</span> Consultar lugar de votación</a>
       <small style="display:block; margin-top:8px; font-size:0.76rem; color:var(--muted); line-height:1.45;">Tu cédula queda copiada: pégala en la Registraduría y luego copia acá Departamento, Municipio, Puesto y Mesa.</small>
       <small id="aviso-consulta-lugar" role="status" style="display:none;"></small>
     </div>
-    <div class="fila-app">
+    <div data-paso="2" class="fila-app">
       <div class="campo-app">
         <label for="f-depto-votacion">Departamento</label>
         <input id="f-depto-votacion" list="lista-deptos-votacion" autocomplete="off">
@@ -79,7 +79,7 @@
         <datalist id="lista-municipios-votacion"></datalist>
       </div>
     </div>
-    <div class="fila-app">
+    <div data-paso="2" class="fila-app">
       <div class="campo-app">
         <label for="f-puesto-votacion">Puesto</label>
         <select id="f-puesto-votacion">
@@ -94,10 +94,10 @@
       </div>
     </div>
 
-    <div class="seccion-titulo">Datos personales</div>
-    <div class="campo-app"><label for="f-nombre">Nombres y apellidos</label><input id="f-nombre" required autocomplete="off" placeholder="Escribe nombres y apellidos"></div>
-    <small id="duplicado-estado" style="display:block; margin:-10px 0 14px; color:#A93226;"></small>
-    <div class="fila-app">
+    <div data-paso="3" class="seccion-titulo">Datos personales</div>
+    <div data-paso="3" class="campo-app"><label for="f-nombre">Nombres y apellidos</label><input id="f-nombre" required autocomplete="off" placeholder="Escribe nombres y apellidos"></div>
+    <small data-paso="3" id="duplicado-estado" style="display:block; margin:-10px 0 14px; color:#A93226;"></small>
+    <div data-paso="3" class="fila-app">
       <div class="campo-app">
         <label for="f-genero">Género</label>
         <select id="f-genero">
@@ -113,27 +113,27 @@
 
     <!-- Las opciones salen de Configuración → Datos de la campaña →
          Activar apoyos. Sin apoyos activos, esta sección no se muestra. -->
-    <div id="bloque-apoya-a-app" style="display:none;">
+    <div data-paso="3" id="bloque-apoya-a-app" style="display:none;">
       <div class="seccion-titulo">Apoya a</div>
       <div class="campo-app">
         <div id="casillas-apoya-a-app" style="display:flex; flex-wrap:wrap; gap:14px;"></div>
       </div>
     </div>
 
-    <div class="seccion-titulo">Datos de contacto</div>
+    <div data-paso="3" class="seccion-titulo">Datos de contacto</div>
     <!-- Uno debajo del otro y no en dos columnas: con el micrófono delante, cada
          campo pierde 48px, y a media pantalla un correo se queda sin sitio para
          verse entero mientras se dicta. -->
-    <div class="campo-app"><label for="f-telefono">Teléfono</label><input id="f-telefono" type="tel" placeholder="300 123 4567" inputmode="tel" autocomplete="off"></div>
-    <div class="campo-app"><label for="f-email">Correo <span class="opc">(opcional)</span></label><input id="f-email" type="email" autocomplete="off"></div>
-    <div class="campo-app">
+    <div data-paso="3" class="campo-app"><label for="f-telefono">Teléfono</label><input id="f-telefono" type="tel" placeholder="300 123 4567" inputmode="tel" autocomplete="off"></div>
+    <div data-paso="3" class="campo-app"><label for="f-email">Correo <span class="opc">(opcional)</span></label><input id="f-email" type="email" autocomplete="off"></div>
+    <div data-paso="3" class="campo-app">
       <label for="f-direccion">Dirección de residencia</label>
       <input id="f-direccion" placeholder="Ej. Calle 10 #5-20" autocomplete="off">
     </div>
-    <div class="boton-bajo-campo">
+    <div data-paso="3" class="boton-bajo-campo">
       <button type="button" class="btn-mini" id="btn-gps"><span aria-hidden="true">📍</span> GPS</button>
     </div>
-    <div class="fila-app">
+    <div data-paso="3" class="fila-app">
       <div class="campo-app">
         <label for="f-depto-residencia">Departamento de residencia</label>
         <input id="f-depto-residencia" list="lista-deptos-residencia" autocomplete="off">
@@ -146,19 +146,19 @@
       </div>
     </div>
 
-    <div class="seccion-titulo" id="titulo-influencia" style="display:none;">Territorio o área de influencia</div>
-    <div class="campo-app" id="campo-influencia-tipo" style="display:none;">
+    <div data-paso="4" class="seccion-titulo" id="titulo-influencia" style="display:none;">Territorio o área de influencia</div>
+    <div data-paso="4" class="campo-app" id="campo-influencia-tipo" style="display:none;">
       <div class="chips-app" role="group" aria-label="Tipo de influencia">
         <button type="button" class="chip-app activo" id="chip-influencia-territorio" aria-pressed="true" onclick="elegirTipoInfluencia('territorio')">Territorio</button>
         <button type="button" class="chip-app" id="chip-influencia-organizacion" aria-pressed="false" onclick="elegirTipoInfluencia('organizacion')">Organización</button>
       </div>
     </div>
-    <div class="campo-app" id="campo-organizacion" style="display:none;">
+    <div data-paso="4" class="campo-app" id="campo-organizacion" style="display:none;">
       <label for="f-organizacion">Nombre de la organización</label>
       <input id="f-organizacion" placeholder="Ej. Asociación de trabajadores informales del sur">
     </div>
 
-    <div class="campo-app" id="campo-area">
+    <div data-paso="4" class="campo-app" id="campo-area">
       <label>Área <span class="opc">(opcional)</span></label>
       <div class="chips-app" role="group" aria-label="Área">
         <button type="button" class="chip-app" id="chip-urbano" aria-pressed="false" onclick="elegirArea(areaActual === 'urbano' ? '' : 'urbano')">Urbano</button>
@@ -166,7 +166,7 @@
       </div>
     </div>
 
-    <div class="fila-app" id="fila-urbano" data-fila="urbano" style="display:none;">
+    <div data-paso="4" class="fila-app" id="fila-urbano" data-fila="urbano" style="display:none;">
       <div class="campo-app" id="campo-comuna-app" data-campo="comuna">
         <label for="f-comuna">Comuna</label>
         <input id="f-comuna" list="lista-comunas" autocomplete="off" placeholder="Escribe o elija la comuna">
@@ -180,7 +180,7 @@
         <div class="opciones-territorio" id="opciones-comuna-barrio" aria-live="polite" hidden></div>
       </div>
     </div>
-    <div class="fila-app" id="fila-rural" data-fila="rural" style="display:none;">
+    <div data-paso="4" class="fila-app" id="fila-rural" data-fila="rural" style="display:none;">
       <div class="campo-app" data-campo="corregimiento">
         <label for="f-corregimiento">Corregimiento</label>
         <input id="f-corregimiento" list="lista-corregimientos" autocomplete="off" placeholder="Escribe o elija el corregimiento">
@@ -195,20 +195,20 @@
       </div>
     </div>
 
-    <div class="seccion-titulo">Referido y observaciones</div>
-    <div class="campo-app">
+    <div data-paso="4" class="seccion-titulo">Referido y observaciones</div>
+    <div data-paso="4" class="campo-app">
       <label for="f-observaciones">Observaciones <span class="opc">(opcional)</span></label>
       <textarea id="f-observaciones" rows="3"></textarea>
     </div>
 
     <!-- AUTORIZACIÓN DE LA PERSONA (orden 198): el bloque lo pinta app/autorizacion-persona.js, el mismo de «Agregar a la estructura».
          Parche 325: «Firmar aquí ahora» (la persona firma en ESTE teléfono) o por WhatsApp (queda SIN autorización hasta que firme el enlace). -->
-    <div class="campo-app bloque-consentimiento"></div>
+    <div data-paso="5" class="campo-app bloque-consentimiento"></div>
 
     <button type="submit" class="btn-app btn-app-primario" id="btn-guardar">Guardar registro</button>
     <!-- Cambiar mi clave (orden 66): el invitado entra directo a esta pantalla y no pasa por el menú de inicio. Solo lo ve quien tiene clave del celular. -->
-    <a class="btn-app btn-app-secundario" id="enlace-cambiar-clave" href="/app/cambiar-clave.html" style="display:none; text-align:center; text-decoration:none; box-sizing:border-box; margin-top:14px;">🔑 Cambiar mi clave</a>
-    <button type="button" class="btn-app btn-app-secundario btn-app-espaciado" id="btn-cerrar-sesion">Cerrar sesión</button>
+    <a data-paso="1" class="btn-app btn-app-secundario" id="enlace-cambiar-clave" href="/app/cambiar-clave.html" style="display:none; text-align:center; text-decoration:none; box-sizing:border-box; margin-top:14px;">🔑 Cambiar mi clave</a>
+    <button data-paso="1" type="button" class="btn-app btn-app-secundario btn-app-espaciado" id="btn-cerrar-sesion">Cerrar sesión</button>
   </form>
 </main>
 
@@ -829,6 +829,20 @@ document.getElementById('form-registro').addEventListener('submit', async (e) =>
     mostrarError(identificacionEsMia ? 'Esta persona ya está en su lista: búsquela y ábrala para editarla.' : 'Ya registrado por otro líder.');
     return;
   }
+  if (!validarTelefonoCampo(document.getElementById('f-telefono'))) {
+    mostrarError('Error de digitación: el teléfono debe tener 10 dígitos.');
+    return;
+  }
+  const celularWa = document.getElementById('f-telefono').value.replace(/\D/g, '');
+  if (porWhatsapp && !copiarEnlace && !/^\d{10}$/.test(celularWa)) {
+    mostrarError('Para enviar la autorización por WhatsApp escriba el celular de 10 dígitos de la persona.');
+    return;
+  }
+  const resuelto = resolverTerritorio();
+  if (resuelto.error) {
+    mostrarError(resuelto.error);
+    return;
+  }
   if (!porWhatsapp && !autPersona.autoriza()) {
     autPersona.abrir('firmar');
     mostrarError('Debes confirmar que la persona autorizó el uso de sus datos.');
@@ -843,20 +857,6 @@ document.getElementById('form-registro').addEventListener('submit', async (e) =>
     autPersona.abrir('firmar');
     mostrarError('Falta la firma de la persona. Pásele el teléfono para que firme.');
     document.getElementById('lienzo-firma').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    return;
-  }
-  if (!validarTelefonoCampo(document.getElementById('f-telefono'))) {
-    mostrarError('Error de digitación: el teléfono debe tener 10 dígitos.');
-    return;
-  }
-  const celularWa = document.getElementById('f-telefono').value.replace(/\D/g, '');
-  if (porWhatsapp && !copiarEnlace && !/^\d{10}$/.test(celularWa)) {
-    mostrarError('Para enviar la autorización por WhatsApp escriba el celular de 10 dígitos de la persona.');
-    return;
-  }
-  const resuelto = resolverTerritorio();
-  if (resuelto.error) {
-    mostrarError(resuelto.error);
     return;
   }
   /* La ventana de WhatsApp se abre YA, dentro del toque (el navegador solo lo permite mientras dura): guardar y pedir el enlace tarda. */
@@ -1125,14 +1125,15 @@ document.getElementById('btn-registrar-otro').addEventListener('click', () => {
   <script src="/js/listas-desplegables.js"></script>
 
 <script>
-/* EL FORMULARIO, PASO A PASO. Reorganiza el formulario de arriba en cuatro pasos (app/pasos-formulario.js) SIN
+/* EL FORMULARIO, PASO A PASO. Reorganiza el formulario de arriba en cinco pasos (app/pasos-formulario.js) SIN
    tocar su lógica: mismas validaciones, mismo POST a /votantes, misma cola sin señal y mismo dictado. Solo se
-   MUEVEN los nodos a cuatro secciones y se muestra una a la vez.
+   MUEVEN los nodos a cinco secciones y se muestra una a la vez.
 
      1 Categoría (Votante o Sublíder, su ayuda y su meta)
      2 Lugar de votación e identificación: cédula → botón de consulta → Departamento, Municipio, Puesto, Mesa
      3 Datos personales y contacto
-     4 Territorio, observaciones y autorización (con la firma)
+     4 Territorio (y observaciones)
+     5 Autorización de datos (con la firma)
 
    Si pasos-formulario.js no cargó (actualización a medias), el formulario se queda largo y funciona igual.
    La pantalla la usan líder, sublíder, coordinador y administrador: nada de aquí depende del rol. */
@@ -1149,25 +1150,8 @@ document.getElementById('btn-consultar-lugar').addEventListener('click', () => {
 (function () {
   if (!window.PasosFormulario) return;
   const form = document.getElementById('form-registro');
-  const H = (sel) => PasosFormulario.hijoDe(form, sel);
-  const anterior = (el) => (el ? el.previousElementSibling : null);   // el título de sección que va delante
-
-  /* Todo se busca por id ANTES de mover nada: los títulos de sección se encuentran por su vecino. */
-  const nombre = H('#f-nombre');
-  const telefono = H('#f-telefono');
-  const observaciones = H('#f-observaciones');
-  const grupos = [
-    // 1 · Categoría. «Cerrar sesión» queda aquí: el Invitado y el Sublíder entran directo a esta pantalla.
-    [H('#caja-referido'), H('#chip-votante'), H('#campo-meta-votos'), H('#btn-cerrar-sesion')],
-    // 2 · La regla de la campaña: la cédula, el botón de consulta (copia la cédula) y luego los campos de votación.
-    [H('.seccion-titulo.acento'), H('#f-cedula'), H('#bloque-consulta-lugar'), H('#f-depto-votacion'), H('#f-puesto-votacion')],
-    // 3 · Datos personales y de contacto.
-    [anterior(nombre), nombre, H('#duplicado-estado'), H('#f-genero'), H('#bloque-apoya-a-app'),
-      anterior(telefono), telefono, H('#f-email'), H('#f-direccion'), H('#btn-gps'), H('#f-depto-residencia')],
-    // 4 · Territorio de influencia, observaciones y la autorización con su firma.
-    [H('#titulo-influencia'), H('#campo-influencia-tipo'), H('#campo-organizacion'), H('#campo-area'),
-      H('#fila-urbano'), H('#fila-rural'), anterior(observaciones), observaciones, H('.bloque-consentimiento')]
-  ];
+  /* Cada hijo directo del formulario dice en su HTML a qué paso va (data-paso). Un campo nuevo sin él cae en el último. */
+  const grupos = [1, 2, 3, 4, 5].map((n) => Array.from(form.querySelectorAll(`:scope > [data-paso="${n}"]`)));
 
   /* Cada error —del envío o del servidor— se lleva al paso del campo. Son los mensajes de la propia pantalla y de
      routes/votantes.routes.js (POST /votantes). */
@@ -1175,22 +1159,25 @@ document.getElementById('btn-consultar-lugar').addEventListener('click', () => {
   function destinoDelError(texto) {
     const m = String(texto || '').toLowerCase();
     /* LA FIRMA Y LA AUTORIZACIÓN VAN PRIMERO (parche 330). «Falta la firma de la persona. Pásele el teléfono para que firme» nombra el teléfono, y la
-       regla de abajo —evaluada antes— lo llevaba al paso 3 y marcaba el Teléfono en vez del lienzo de la firma (paso 4). El orden importa: la
+       regla de abajo —evaluada antes— lo llevaba al paso 3 y marcaba el Teléfono en vez del lienzo de la firma (paso 5). El orden importa: la
        palabra «teléfono» no debe ganarle a «firma». */
     if (/celular de 10 d/.test(m)) return { paso: 3, campo: campo('f-telefono') };
-    if (/firma/.test(m)) return { paso: 4, campo: campo('lienzo-firma') };
-    if (/autoriz/.test(m)) return { paso: 4, campo: campo('f-consentimiento') };
+    if (/firma/.test(m)) return { paso: 5, campo: campo('lienzo-firma') };
+    if (/autoriz/.test(m)) return { paso: 5, campo: campo('f-consentimiento') };
     if (/ya registrado|c[eé]dula|identificaci/.test(m)) return { paso: 2, campo: campo('f-cedula') };
     if (/tel[eé]fono|d[ií]gitos/.test(m)) return { paso: 3, campo: campo('f-telefono') };
     if (/nombres y apellidos/.test(m)) return { paso: 3, campo: campo('f-nombre') };
     if (/votante o subl/.test(m)) return { paso: 1 };
-    if (/organizaci|barrio|comuna|vereda|corregimiento|[aá]rea|territorio/.test(m)) return { paso: 4 };
+    // El orden importa: «Selecciona un barrio de la lista, o deja el área…» marca el Barrio.
+    const deTerritorio = [[/organizaci/, 'f-organizacion'], [/barrio/, 'f-barrio'], [/comuna/, 'f-comuna'], [/vereda/, 'f-vereda'], [/corregimiento/, 'f-corregimiento']].find((r) => r[0].test(m));
+    if (deTerritorio) return { paso: 4, campo: campo(deTerritorio[1]) };
+    if (/[aá]rea|territorio/.test(m)) return { paso: 4 };
     return undefined;     // cualquier otro (p. ej. «no hay señal y no se pudo guardar»): donde esté la persona
   }
 
   const ctl = PasosFormulario.crear({
     form,
-    titulos: ['Categoría', 'Lugar de votación e identificación', 'Datos personales y contacto', 'Territorio y autorización'],
+    titulos: ['Categoría', 'Lugar de votación e identificación', 'Datos personales y contacto', 'Territorio', 'Autorización de datos'],
     grupos,
     botonGuardar: campo('btn-guardar'),
     cajaError: campo('aviso-error'),
@@ -1199,8 +1186,9 @@ document.getElementById('btn-consultar-lugar').addEventListener('click', () => {
     /* «Siguiente» valida SOLO su paso, con las mismas reglas del envío:
          2 → la cédula no puede estar ya registrada (identificacionVotanteDisponible, que verifica el servidor
              mientras se teclea);
-         3 → el nombre y el teléfono de 10 dígitos (validarTelefonoCampo).
-       Lo del último paso (autorización, firma, territorio) lo valida el envío de siempre, que se ejecuta al guardar. */
+         3 → el nombre y el teléfono de 10 dígitos (validarTelefonoCampo);
+         4 → el territorio (resolverTerritorio).
+       Lo del último paso (autorización y firma) lo valida el envío de siempre, que se ejecuta al guardar. */
     validarPaso(n, c) {
       if (n === 2 && !identificacionVotanteDisponible) {
         c.senalar(2, identificacionEsMia ? 'Esta persona ya está en su lista: búsquela y ábrala para editarla.' : 'Ya registrado por otro líder.', campo('f-cedula'));
@@ -1212,6 +1200,10 @@ document.getElementById('btn-consultar-lugar').addEventListener('click', () => {
           c.senalar(3, 'Error de digitación: el teléfono debe tener 10 dígitos.', campo('f-telefono'));
           return false;
         }
+      }
+      if (n === 4) {
+        const r = resolverTerritorio();
+        if (r.error) { c.senalar(4, r.error, destinoDelError(r.error).campo); return false; }
       }
       return true;
     }
