@@ -61,14 +61,15 @@ const SIN_VOZ = 'delete window.SpeechRecognition; delete window.webkitSpeechReco
         await espera(500); await p.ev("document.querySelector('.wz-sig').click()"); await espera(500);
       }
     };
-    const leerSeccion = () => p.ev(`(() => { const t = document.getElementById('titulo-autorizacion-datos-persona'); const b = document.getElementById('bloque-autorizacion-datos-persona'); const v = (e) => !!e && e.offsetParent !== null;
+    // Orden 198: la sección es ahora el bloque «Autorización de la persona»; el envío por WhatsApp está dentro de su panel.
+    const leerSeccion = () => p.ev(`(() => { if (document.getElementById('aut-bloque-wa').hidden) document.getElementById('aut-modo-wa').click(); const t = document.querySelector('.ap-titulo'); const b = document.getElementById('bloque-autorizacion-datos-persona'); const v = (e) => !!e && e.offsetParent !== null;
       return { paso: document.getElementById('wz-num').innerText, titulo: v(t) ? t.innerText : null, estado: v(b) ? b.querySelector('[data-aut=estado]').innerText : null,
         botones: [...b.querySelectorAll('button')].filter(v).map((x) => x.innerText.trim()), ancho: document.documentElement.scrollWidth <= 391 }; })()`);
     p.respuestas.length = 0; p.avisos.length = 0;
     await llenar('1099000096', 'Lina Con Autorizacion', '3104712806');
     const s = await leerSeccion();
-    ok(/paso 5 de 5/i.test(s.paso) && /autorización de datos/i.test(s.titulo || ''), 'en el último paso se ve «Autorización de datos»', s);
-    ok(/Sin autorización/.test(s.estado || '') && s.botones.some((x) => /Enviar autorización por WhatsApp/.test(x)) && s.botones.includes('Copiar enlace'), 'con el estado y los botones del formulario completo', s);
+    ok(/paso 5 de 5/i.test(s.paso) && /autorización de la persona/i.test(s.titulo || ''), 'en el último paso se ve «Autorización de la persona»', s);
+    ok(/Pendiente de firma/.test(s.estado || '') && s.botones.some((x) => /Abrir WhatsApp y enviar/.test(x)) && s.botones.includes('Copiar enlace'), 'con el estado y los botones del formulario completo', s);
     ok(s.ancho, 'sin desplazamiento horizontal');
     await p.ev("document.getElementById('bloque-autorizacion-datos-persona').scrollIntoView({ block: 'end' })"); await espera(400);
     await p.foto('1-coordinador-autorizacion-390.jpg');

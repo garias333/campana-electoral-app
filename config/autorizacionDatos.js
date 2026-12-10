@@ -81,8 +81,9 @@ async function crearEnlace({ req, tipo, personaId, usuario, canal = 'whatsapp' }
                      WHERE persona_tipo = ? AND persona_id = ? AND estado = 'pendiente'`, [tipo, personaId]);
     await cx.query(
       `INSERT INTO autorizaciones_datos (persona_tipo, persona_id, token_hash, canal_envio, expira_en, enviada_en, enviado_por, enviado_por_nombre)
-       VALUES (?, ?, ?, ?, ?, NOW(), ?, ?)`,
-      [tipo, personaId, huellaDeToken(token), canal === 'copiado' ? 'copiado' : 'whatsapp', expira,
+       VALUES (?, ?, ?, ?, ?, ${canal === 'pantalla' ? 'NULL' : 'NOW()'}, ?, ?)`,
+      // `pantalla` (orden 198): no se envía nada, por eso `enviada_en` queda en NULL — es lo que la distingue de un enlace (el ENUM no cambia).
+      [tipo, personaId, huellaDeToken(token), canal === 'whatsapp' ? 'whatsapp' : 'copiado', expira,
        (usuario && usuario.id) || null, String((usuario && usuario.nombre) || '').slice(0, 150) || null]);
     await cx.commit();
   } catch (err) {
@@ -102,10 +103,10 @@ async function crearEnlace({ req, tipo, personaId, usuario, canal = 'whatsapp' }
  */
 async function estadoDePersona(tipo, personaId, cx = pool) {
   const [[firmada]] = await cx.query(
-    `SELECT firmada_en, politica_version, autoriza_whatsapp, autoriza_sms, autoriza_email
+    `SELECT firmada_en, enviada_en, politica_version, autoriza_whatsapp, autoriza_sms, autoriza_email
        FROM autorizaciones_datos WHERE persona_tipo = ? AND persona_id = ? AND estado = 'firmada'
       ORDER BY firmada_en DESC LIMIT 1`, [tipo, personaId]);
-  if (firmada) return { estado: 'firmada', firmada_en: firmada.firmada_en, politica_version: firmada.politica_version, via: 'enlace' };
+  if (firmada) return { estado: 'firmada', firmada_en: firmada.firmada_en, politica_version: firmada.politica_version, via: firmada.enviada_en ? 'enlace' : 'pantalla' };
   if (tipo === 'votante') {
     const [[v]] = await cx.query(
       `SELECT v.consentimiento_autorizado AS aut, v.consentimiento_fecha AS fecha, v.consentimiento_version AS version,
@@ -183,6 +184,22 @@ async function firmar({ fila, firma, autoriza, canales, politica, ip, agente }) 
   return { ok: true };
 }
 
+/**
+ * FIRMA EN PANTALLA de una persona de la estructura (orden 198): la persona firma en el teléfono de quien la registra. La estructura no
+ * tiene columnas de consentimiento, así que queda en la misma tabla y con las mismas reglas que la firma por enlace (`firmar`).
+ * Todo se comprueba ANTES de crear la fila, y si `firmar` no entra la fila se anula: nunca queda un «pendiente» de algo que no se envió.
+ */
+async function firmarEnPantalla({ req, personaId, firma, autoriza, canales, politica, usuario }) {
+  if (!autoriza) return { ok: false, motivo: 'falta_autorizacion' };
+  if (!validarFirma(firma).ok) return { ok: false, motivo: 'firma' };
+  if (!politica || !politica.huella) return { ok: false, motivo: 'sin_politica' };
+  const { token } = await crearEnlace({ req, tipo: 'estructura', personaId, usuario, canal: 'pantalla' });
+  const fila = await buscarPorToken(token);
+  const r = await firmar({ fila, firma, autoriza, canales, politica, ip: req.ip, agente: req.get('user-agent') });
+  if (!r.ok) await pool.query(`UPDATE autorizaciones_datos SET estado = 'anulada' WHERE id = ? AND estado = 'pendiente'`, [fila.id]);
+  return r;
+}
+
 function esc(t) {
   return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -209,7 +226,7 @@ async function constanciaHtml(tipo, personaId) {
     [tipo, personaId]);
   let datos = null;
   if (a) {
-    datos = { metodo: 'Firma por enlace enviado por WhatsApp', fecha: a.firmada_en, ip: a.firma_ip, agente: a.firma_agente,
+    datos = { metodo: a.enviada_en ? 'Firma por enlace enviado por WhatsApp' : 'Firma en pantalla al registrar', fecha: a.firmada_en, ip: a.firma_ip, agente: a.firma_agente,
               version: a.politica_version, ok: a.politica_version_ok, wa: a.autoriza_whatsapp, sms: a.autoriza_sms, email: a.autoriza_email,
               firma: a.firma_png, enviada: a.enviada_en, enviadoPor: a.enviado_por_nombre };
   } else if (tipo === 'votante') {
@@ -259,6 +276,6 @@ ${datos.enviada ? `<tr><td>Enlace enviado</td><td>${esc(fmt(datos.enviada))}${da
 
 module.exports = {
   DIAS_DE_VIGENCIA, TIPOS, PATRON_TOKEN,
-  datosDePersona, mascaraCedula, primerNombre, mensajeWhatsapp,
+  datosDePersona, mascaraCedula, primerNombre, mensajeWhatsapp, firmarEnPantalla,
   crearEnlace, estadoDePersona, buscarPorToken, firmar, constanciaHtml,
 };

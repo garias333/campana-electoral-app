@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/css/fichas.css">
 <link rel="stylesheet" href="/css/estructura-vistas.css">
 <link rel="stylesheet" href="/css/controles-uniformes.css">
+<link rel="stylesheet" href="/app/autorizacion-persona.css">
 <!-- MODO APP. Esta pantalla es de escritorio, pero el administrador la abre desde el menú de la
      app del celular (public/app/inicio.html) con `?app=1`. En ese caso —o con la app instalada
      (modo standalone) en una pantalla de celular o tableta chica, hasta 820 px— se esconde el
@@ -49,8 +50,7 @@
   #barra-volver-app { display: none; }
   /* Parche 325 / ORDEN 196: en el formulario por pasos del modo app la autorización de datos la ve el COORDINADOR («Agregar líder», paso 5); los demás roles siguen sin ella allí. */
   html.modo-app body:not(.coord-solo-lideres) #titulo-autorizacion-datos-persona, html.modo-app body:not(.coord-solo-lideres) #bloque-autorizacion-datos-persona { display: none !important; }
-  html.modo-app #bloque-autorizacion-datos-persona .aut-botones button { width: 100%; min-height: 52px; font-size: 18px; white-space: normal; }
-  html.modo-app #bloque-autorizacion-datos-persona .aut-ayuda { display: block; }
+  html.modo-app #titulo-autorizacion-datos-persona { display: none !important; }   /* orden 198: el bloque compartido trae su propio título */
   html.modo-app .sidebar { display: none !important; }
   /* EL COORDINADOR SOLO AGREGA LÍDERES (órdenes 83 y 85). `coord-solo-lideres` la pone el JS a todo coordinador (celular y computador): se esconden las cinco categorías (queda el texto «Categoría: Líder»),
      «Reporta a» (queda «Reporta a: <su nombre>») y «Es también testigo». `coord-celular` solo en modo app (celular): además no se ve la lista de la estructura. El servidor decide lo mismo: esto solo evita ofrecer lo que rechaza. */
@@ -713,6 +713,8 @@
 <script src="/js/nombre-propio.js"></script>
 <script src="/js/common.js"></script>
 <script src="/js/autorizacion-datos.js"></script>
+<script src="/js/firma.js"></script>
+<script src="/app/autorizacion-persona.js"></script>
 <script src="/js/consulta-censo.js"></script>
 <script src="/js/apoyos.js"></script>
 <script src="/js/marcadores-whatsapp.js"></script>
@@ -3760,6 +3762,15 @@ async function enviarFormularioEstructura(e) {
     return;
   }
 
+  /* ORDEN 198 — firma en este teléfono (coordinador, celular). Se lee ANTES de guardar: crear la persona limpia el formulario.
+     No es obligatoria (igual que antes); a medias no se acepta. */
+  const firmaAqui = edicionId ? null : leerFirmaEnPantalla();
+  if (firmaAqui && firmaAqui.error) {
+    autorizacionAqui.abrir('firmar');
+    reportarErrorEstructura(firmaAqui.error, null, errorBox);
+    return;
+  }
+
   const datos = {
     nombre: form.nombre.value,
     numero_identificacion: form.numero_identificacion.value,
@@ -3856,6 +3867,7 @@ async function enviarFormularioEstructura(e) {
               ? 'Registro creado. Entra a la app con su cédula y una clave: los últimos 6 dígitos de su cédula.'
               : 'Registro creado. Su usuario y contraseña inicial son su Número de identificación (deberá cambiarla en su primer ingreso).')) +
         (datos.direccion ? (r.geocodificado ? ' · Dirección georreferenciada ✓' : ' · No se pudo georreferenciar la dirección (verifíquela).') : '');
+      if (firmaAqui) okBox.textContent += await guardarFirmaEnPantalla(idEstructuraGuardada, firmaAqui);
       okBox.classList.add('visible');
       cargarEstructura();
       form.reset();
@@ -3863,6 +3875,11 @@ async function enviarFormularioEstructura(e) {
       document.getElementById('fila-rural-persona').style.display = 'none';
     }
   } catch (err) {
+    if (!edicionId && err && err.esErrorDeRed && firmaAqui) {
+      // La firma no se guarda en la cola sin conexión: mejor decirlo que perderla.
+      reportarErrorEstructura('No hay señal y la firma no se puede guardar. Intente cuando haya señal, o borre la firma y desmarque la casilla para guardar sin autorización.', null, errorBox);
+      return;
+    }
     if (!edicionId && err && err.esErrorDeRed) {
       // Captura sin conexión: se guarda en este computador y se sube solo
       // más adelante — ver sincronizarColaOfflineEstructura().
@@ -3880,6 +3897,29 @@ async function enviarFormularioEstructura(e) {
     reportarErrorEstructura(err.message, null, errorBox);
   }
 }
+/* ORDEN 198 — el bloque «Autorización de la persona» del celular (se monta al final del archivo; en el computador queda en null). */
+let autorizacionAqui = null;
+function leerFirmaEnPantalla() {
+  const a = autorizacionAqui;
+  if (!a || !document.body.classList.contains('coord-solo-lideres') || a.modo() !== 'aqui') return null;
+  const canales = a.canales();
+  if (!a.autoriza() && !a.hayFirma() && !canales.email && !canales.sms && !canales.whatsapp) return null;
+  if (!a.autoriza()) return { error: 'Debes confirmar que la persona autorizó el uso de sus datos.' };
+  if (a.hayModuloFirma() && !a.hayFirma()) return { error: 'Falta la firma de la persona. Pásele el teléfono para que firme.' };
+  if (!a.hayModuloFirma()) return { error: 'No se pudo cargar la firma. Cierre y vuelva a abrir la app.' };
+  return { autoriza: true, firma: a.firmaPNG(), huella: a.version(), ...canales };
+}
+/* La persona ya quedó creada: si la firma falla se dice con todas las letras, sin deshacer el registro. */
+async function guardarFirmaEnPantalla(id, cuerpo) {
+  try {
+    if (!id) throw new Error('no se recibió el número del registro');
+    await api(`/territorial/estructura/${id}/autorizacion/firma`, { method: 'POST', body: cuerpo });
+    return ' · Autorización firmada y guardada ✓';
+  } catch (err) {
+    return ' · OJO: la firma NO quedó guardada (' + (err.message || 'sin conexión') + '). Avise a la dirección para que le envíe la autorización por WhatsApp.';
+  }
+}
+
 document.getElementById('form-estructura').addEventListener('submit', async (e) => {
   guardarEstructuraParaEnlace = false;
   await enviarFormularioEstructura(e);
@@ -4314,6 +4354,7 @@ document.getElementById('input-importar-estructura').addEventListener('change', 
   function destinoDelError(msg) {
     const m = String(msg || '').toLowerCase();
     const q = (s) => form.querySelector(s);
+    if (/firma|autoriz/.test(m) && !/celular/.test(m)) return { paso: TOTAL, campo: q(/firma/.test(m) ? '#lienzo-firma' : '#f-consentimiento') };
     if (/contrase/.test(m)) return { paso: actual };
     if (/nombre de usuario|ya registrado|identificaci/.test(m)) return { paso: 2, campo: q('#input-numero-persona') };
     if (/email|correo/.test(m)) return { paso: 3, campo: q('[name="email"]') };
@@ -4424,8 +4465,20 @@ if (!document.documentElement.classList.contains('modo-app')) {
 /* La pestaña «Autorización de datos»: estado del enlace y botones (js/autorizacion-datos.js). Fuera del `if`: también la usa el
    coordinador en el formulario por pasos del celular (orden 196). */
 {
+  /* En el celular (modo app) el envío por WhatsApp va DENTRO del bloque «Autorización de la persona» (orden 198); en el computador,
+     la pestaña de siempre. */
+  const enApp = document.documentElement.classList.contains('modo-app');
+  let contenedorEnlace = document.getElementById('bloque-autorizacion-datos-persona');
+  if (enApp && typeof montarAutorizacionPersona === 'function') {
+    autorizacionAqui = montarAutorizacionPersona({ contenedor: contenedorEnlace, whatsapp: (caja) => { contenedorEnlace = caja; } });
+  }
   const autorizacionPersona = typeof montarAutorizacionDatos !== 'function' ? null : montarAutorizacionDatos({
-    tipo: 'estructura', contenedor: document.getElementById('bloque-autorizacion-datos-persona'), ruta: '/territorial/estructura',
+    tipo: 'estructura', contenedor: contenedorEnlace, ruta: '/territorial/estructura',
+    ...(autorizacionAqui ? {
+      textoEnviar: 'Abrir WhatsApp y enviar',
+      textoEstado: (s) => (s.estado === 'firmada' ? 'Autorizado el ' + new Date(s.firmada_en).toLocaleDateString('es-CO', { dateStyle: 'long' }) : 'Pendiente de firma'),
+      alFaltarCelular: () => reportarErrorEstructura('Escriba el celular de 10 dígitos de la persona para enviarle el enlace por WhatsApp.', null, document.getElementById('form-error'))
+    } : {}),
     obtenerId: () => (typeof edicionId !== 'undefined' && edicionId) ? edicionId : null,
     obtenerCelular: () => document.getElementById('campo-telefono').value,
     campoCelular: () => document.getElementById('campo-telefono'),

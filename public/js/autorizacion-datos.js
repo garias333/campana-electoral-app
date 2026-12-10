@@ -61,10 +61,11 @@
     let ocupado = false;
 
     function pintar() {
-      q('estado').innerHTML = pildora(estado.estado) + ' <span class="aut-texto">' + escapar(textoDeEstado(estado)) + '</span>';
+      q('estado').innerHTML = op.textoEstado ? escapar(op.textoEstado(estado))
+        : pildora(estado.estado) + ' <span class="aut-texto">' + escapar(textoDeEstado(estado)) + '</span>';
       const firmada = estado.estado === 'firmada';
       const reenvio = estado.estado === 'pendiente' || estado.estado === 'vencida';
-      btnEnviar.textContent = reenvio ? '↻ Reenviar por WhatsApp' : '💬 Enviar autorización por WhatsApp';
+      btnEnviar.textContent = reenvio ? '↻ Reenviar por WhatsApp' : (op.textoEnviar || '💬 Enviar autorización por WhatsApp');
       btnEnviar.style.display = firmada ? 'none' : '';
       btnCopiar.style.display = firmada ? 'none' : '';
       const puedeConstancia = typeof op.puedeConstancia === 'function' ? op.puedeConstancia() : !!op.puedeConstancia;
@@ -94,6 +95,7 @@
     function celularValido() {
       const c = String(op.obtenerCelular() || '').replace(/\D/g, '');
       if (/^\d{10}$/.test(c)) return c;
+      if (op.alFaltarCelular) { op.alFaltarCelular(); return null; }
       mostrarErrorCampo(op.campoCelular(), 'Escribe el celular de 10 dígitos de la persona (en Contacto) para enviarle el enlace por WhatsApp.');
       return null;
     }

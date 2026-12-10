@@ -1,0 +1,64 @@
+/* «Autorización de la persona» — un solo bloque en el celular (orden 198, app/autorizacion-persona.js).
+   Hoja propia porque «Agregar a la estructura» (territorial.html) no carga estilos-app.css. Todo cuelga de #ap-raiz.ap para ganarle a
+   las reglas de formulario de las dos pantallas (`html.modo-app #form-estructura label`, `.campo-app label`…). */
+#ap-raiz.ap { display: block; text-align: left; }
+#ap-raiz.ap * { box-sizing: border-box; }
+#ap-raiz.ap [hidden] { display: none !important; }
+#ap-raiz.ap .ap-titulo { margin: 0 0 10px; font-size: 19px; font-weight: 800; color: #084298; line-height: 1.25; text-transform: none; letter-spacing: 0; }
+
+/* Los tres botones: mismo ancho y mismo alto. */
+#ap-raiz.ap .ap-botones { display: flex; flex-direction: column; gap: 10px; }
+#ap-raiz.ap button.ap-btn {
+  display: flex; align-items: center; justify-content: flex-start; gap: 12px;
+  width: 100%; height: 62px; min-height: 62px; margin: 0; padding: 0 12px 0 20px;
+  border: 0; border-radius: 14px; box-shadow: none;
+  font-family: inherit; font-size: 17px; font-weight: 700; line-height: 1.2; text-align: left; white-space: normal; cursor: pointer;
+}
+#ap-raiz.ap button.ap-btn svg { flex: none; width: 26px; height: 26px; }
+#ap-raiz.ap button.ap-firmar { background: #FFC300; color: #1d2433; }
+#ap-raiz.ap button.ap-wa { background: #25D366; color: #fff; }
+#ap-raiz.ap button.ap-politica { background: #fff; color: #0B5ED7; border: 1.5px solid #b9cdf0; }
+#ap-raiz.ap button.ap-btn.activo { box-shadow: inset 0 0 0 3px #084298; }
+#ap-raiz.ap.ap-con-panel button.ap-btn:not(.activo) { opacity: .55; }
+#ap-raiz.ap .ap-guia { margin: 10px 0 0; text-align: center; font-size: 15px; color: #5B6472; }
+#ap-raiz.ap.ap-con-panel .ap-guia { display: none; }
+
+#ap-raiz.ap .ap-panel { margin-top: 12px; padding: 14px; border: 1px solid #e1e6ef; border-radius: 14px; background: #fafbfd; }
+#ap-raiz.ap label.ap-casilla { display: flex; align-items: flex-start; gap: 12px; margin: 0; font-size: 17px; font-weight: 400; line-height: 1.35; color: #1d2433; cursor: pointer; }
+#ap-raiz.ap label.ap-casilla input[type="checkbox"] { flex: none; width: 26px; height: 26px; min-height: 0; margin: 1px 0 0; padding: 0; }
+#ap-raiz.ap .ap-sub { margin: 16px 0 8px; font-size: 15px; font-weight: 700; color: #1d2433; }
+#ap-raiz.ap .ap-nota { margin: 8px 0 0; font-size: 13.5px; font-weight: 400; line-height: 1.45; color: #5B6472; }
+
+/* Medios: tres rectángulos iguales; toda la caja se toca. */
+#ap-raiz.ap .ap-medios { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#ap-raiz.ap label.ap-medio {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  height: 64px; margin: 0; padding: 4px; border: 1.5px solid #c9d3e3; border-radius: 12px; background: #fff;
+  font-size: 15px; font-weight: 600; line-height: 1.1; text-align: center; color: #1d2433; cursor: pointer;
+}
+#ap-raiz.ap label.ap-medio input[type="checkbox"] { flex: none; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; }
+#ap-raiz.ap label.ap-medio:has(input:checked) { border-color: #0B5ED7; background: #e7effc; }
+
+/* La firma. `touch-action: none` no es cosmético: sin él, el trazo desplaza la página en vez de dibujar. */
+#ap-raiz.ap canvas.ap-lienzo { display: block; width: 100%; height: 150px; border: 1.5px dashed #084298; border-radius: 12px; background: #fff; touch-action: none; cursor: crosshair; }
+#ap-raiz.ap canvas.ap-lienzo.firmado { border-style: solid; }
+/* Alto fijo de dos líneas: al pasar a «Firmado.» el bloque no puede encogerse (movía el lienzo 19 px mientras se dibujaba). */
+#ap-raiz.ap #firma-estado { min-height: 2.9em; }
+#ap-raiz.ap #firma-estado.lista { color: #1E7245; font-weight: 600; }
+#ap-raiz.ap .ap-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+#ap-raiz.ap button.ap-chico { width: 100%; height: 44px; min-height: 44px; margin: 0; padding: 0 8px; border: 1.5px solid #b9cdf0; border-radius: 12px; background: #fff; color: #084298; box-shadow: none; font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+
+/* La política. */
+#ap-raiz.ap .ap-texto-politica { max-height: 230px; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px; border: 1px solid #e1e6ef; border-radius: 12px; background: #fff; font-size: 14px; line-height: 1.5; color: #1d2433; white-space: pre-wrap; overflow-wrap: anywhere; }
+#ap-raiz.ap button.ap-volver { width: 100%; min-height: 52px; margin: 12px 0 0; border: 0; border-radius: 14px; background: #0B5ED7; color: #fff; box-shadow: none; font-family: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+
+/* Panel de WhatsApp: explicación · botón verde · copiar · estado. En Estructura el contenido lo pinta js/autorizacion-datos.js
+   (que lo da en otro orden): de ahí el `order`. */
+#ap-raiz.ap #aut-bloque-wa:not([hidden]), #ap-raiz.ap #aut-bloque-wa .aut-botones { display: flex !important; flex-direction: column; gap: 10px; }
+#ap-raiz.ap #aut-bloque-wa .aut-ayuda, #ap-raiz.ap #aut-bloque-wa .ap-explica { order: 1; display: block; margin: 0; font-size: 14.5px !important; line-height: 1.45; color: #3b465a; }
+#ap-raiz.ap #aut-bloque-wa .aut-botones { order: 2; margin: 0; }
+#ap-raiz.ap #aut-bloque-wa .aut-estado { order: 3; display: block; margin: 0; padding: 0; background: none; border: 0; text-align: center; font-size: 15px; font-weight: 600; color: #3b465a; }
+#ap-raiz.ap #aut-bloque-wa button[data-aut] { width: 100%; min-height: 52px; margin: 0; padding: 8px 12px; border-radius: 14px; box-shadow: none; font-family: inherit; font-size: 17px; font-weight: 700; white-space: normal; cursor: pointer; }
+#ap-raiz.ap #aut-bloque-wa button[data-aut="enviar"] { min-height: 58px; border: 0; background: #25D366; color: #fff; }
+#ap-raiz.ap #aut-bloque-wa button[data-aut="copiar"], #ap-raiz.ap #aut-bloque-wa button[data-aut="constancia"] { background: #fff; color: #084298; border: 1.5px solid #b9cdf0; }
+#ap-raiz.ap #aut-bloque-wa button:disabled { opacity: .6; }

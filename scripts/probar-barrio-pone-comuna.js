@@ -144,7 +144,7 @@ const PAGINA = path.join(__dirname, '..', 'public', 'app', '_antes134.html');
 
   /** Firma, autoriza y guarda con el botón real; devuelve cuando la pantalla de éxito aparece (o el aviso de error). */
   async function guardar() {
-    await ev("document.getElementById('f-consentimiento').click()"); await espera(500);
+    await ev("document.getElementById('aut-modo-aqui').click(); document.getElementById('f-consentimiento').click()"); await espera(500);
     const c = await ev("(() => { const b = document.getElementById('lienzo-firma'); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()");
     await espera(300);
     const c2 = await ev("(() => { const r = document.getElementById('lienzo-firma').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; })()");
