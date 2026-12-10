@@ -238,7 +238,8 @@ async function modulosPermitidosApp() {
      1. Registro de votantes y sublíderes · Mi enlace de inscripción · Consultar puesto de votación · Estructura territorial · Agregar coordinadores o líderes
      2. Problemas comunitarios (antes «Trabajo de campo y solicitudes»; Orden 49 y 188): Puerta a puerta · Reportar un problema · Mis problemas reportados · Mis tareas · Tareas · Problemas comunitarios
      0. (coordinador) Mis líderes va PRIMERO, antes del panel (orden 59: reemplaza a «Avance de mis líderes», que estaba en el grupo 3)
-   3. Eventos y Día D: Eventos · Faltan por votar · Alertas Día D · Transporte Día D · Logística Día D · Ranking Día D
+   0.5 Tareas y Eventos (orden 202): Mis tareas de dirección · Mis tareas · Eventos
+     0.6 Día D: Faltan por votar · Alertas Día D · Transporte Día D · Logística Día D · Ranking Día D
      4. Biografía del candidato · Información para compartir
      5. Mis avisos · Política de privacidad · Legislación · Ayuda · «Usar la versión de celular» (de último)
    Cada rol ve SOLO lo que ya veía: cada entrada se sigue pintando con la MISMA condición de antes (`modulo`, `modulos`, `soloAspirante`,
@@ -263,17 +264,19 @@ const ORDEN_MENU_APP = {
   '/app/puerta-a-puerta.html': [2, 1], '/puerta-listas.html': [2, 1],
   '/app/solicitud-nueva.html': [2, 2],
   '/app/mis-solicitudes.html': [2, 3],
-  '/app/mis-tareas.html': [0, 0.2],     // ORDEN 182: primer grupo, arriba de Reportar un problema / Mis problemas reportados
+  // ORDEN 202: un solo grupo «Tareas y Eventos» (0.5) con estos tres, en este orden; y debajo el grupo «Día D» (0.6).
+  '/app/mis-tareas-direccion.html': [0.5, 0],
+  '/app/mis-tareas.html': [0.5, 1],
+  '/app/eventos.html': [0.5, 2],
   '/app/coordinador-tareas.html': [0, 0.1],
   '/tareas.html': [2, 5],
   '/solicitudes.html': [2, 6],
-  '/app/eventos.html': [3, 1],
-  '/app/faltantes.html': [3, 2],
+  '/app/faltantes.html': [0.6, 2],
   '/app/mis-lideres.html': [0, 0],
-  '/app/alertas-dia-d.html': [3, 4],
-  '/dia-d.html#transporte': [3, 5],
-  '/app/logistica.html': [3, 6],
-  '/app/ranking-dia-d.html': [3, 7],
+  '/app/alertas-dia-d.html': [0.6, 4],
+  '/dia-d.html#transporte': [0.6, 5],
+  '/app/logistica.html': [0.6, 6],
+  '/app/ranking-dia-d.html': [0.6, 7],
   '/app/biografia.html': [4, 1],
   '/app/informacion.html?modo=informacion': [4, 2], '/app/admin-contenido.html': [4, 2],
   '/app/mis-avisos.html': [5, 1],
@@ -285,17 +288,15 @@ const ORDEN_MENU_APP = {
 };
 const GRUPO_APP_SIN_LUGAR = 45;
 
-/* ORDEN 200 — SOLO el coordinador: su primer grupo se llama «Líderes» (Agregar líder · Mis líderes · Tareas de mis líderes) y «Mis tareas» pasa a un grupo
-   propio justo debajo (ORDEN 201: ese grupo, «Tareas de dirección», lleva «Mis tareas de dirección»; las de campo van debajo, en «Tareas de campo»). Su grupo «Registro» queda sin entradas y por eso no se pinta. Los demás roles usan ORDEN_MENU_APP tal cual.
+/* ORDEN 200 — SOLO el coordinador: su primer grupo se llama «Líderes» (Agregar líder · Mis líderes · Tareas de mis líderes). Su grupo «Registro» queda sin entradas
+   y por eso no se pinta. Lo demás (incluido «Tareas y Eventos», orden 202) sale de ORDEN_MENU_APP, igual para todos los roles.
    El orden de las tres es fijo: sin «Agregar líder» (orden 184) las otras dos se corren a la izquierda. */
 const ORDEN_MENU_COORDINADOR = {
   [HREF_AGREGAR_LIDER]: [0, 0],
   '/app/mis-lideres.html': [0, 1],
-  '/app/coordinador-tareas.html': [0, 2],
-  '/app/mis-tareas-direccion.html': [0.5, 0],
-  '/app/mis-tareas.html': [0.6, 0]
+  '/app/coordinador-tareas.html': [0, 2]
 };
-const TITULOS_GRUPO_COORDINADOR = { 0: 'Líderes', 0.5: 'Tareas de dirección', 0.6: 'Tareas de campo' };
+const TITULOS_GRUPO_COORDINADOR = { 0: 'Líderes' };
 
 /** Ordena las entradas ya filtradas y las parte en grupos. Un grupo vacío para este rol no existe: no deja línea doble ni al principio ni al final.
     Una misma entrada no sale dos veces (Orden 50): el coordinador que además es aspirante recibía «Ranking Día D» por su menú y por el del aspirante.
@@ -324,11 +325,10 @@ function agruparMenuApp(items, rol) {
    separados por una línea): son nombres neutros, ajustables aquí sin tocar nada más. El 45 es el grupo de lo que no
    tiene lugar todavía. */
 const TITULOS_GRUPO_APP = {
-  0: 'Resumen', 1: 'Registro', 2: 'Problemas comunitarios', 3: 'Eventos y Día D',
+  0: 'Resumen', 0.5: 'Tareas y Eventos', 0.6: 'Día D', 1: 'Registro', 2: 'Problemas comunitarios',
   4: 'Material de apoyo', 45: 'Más', 5: 'Mi cuenta y ayuda'
 };
-function tituloGrupoMenuApp(g, rol, items) {
-  if (g === 3 && items && items.every((it) => it.href === '/app/eventos.html')) return 'Eventos';   // orden 201: sin botones de Día D
+function tituloGrupoMenuApp(g, rol) {
   return (rol === 'coordinador' && TITULOS_GRUPO_COORDINADOR[g]) || TITULOS_GRUPO_APP[g] || 'Más';
 }
 
@@ -358,7 +358,7 @@ function pintarMenu(rol, modulosPermitidos, esAspirante, complementos) {
                               && (!it.soloDireccion || window.__tareasDireccion === true)
                               && (!it.soloSiPuedeAgregarLideres || window.__puedeAgregarLideres !== false));   // orden 184: la dirección puede no habilitarlo
   document.getElementById('menu-app').innerHTML = agruparMenuApp(items, rol)
-    .map(grupo => `<section class="menu-grupo"><h2 class="menu-grupo-titulo">${tituloGrupoMenuApp(grupo.g, rol, grupo.items)}</h2>`
+    .map(grupo => `<section class="menu-grupo"><h2 class="menu-grupo-titulo">${tituloGrupoMenuApp(grupo.g, rol)}</h2>`
       + `<div class="menu-grid">${grupo.items.map(tarjetaMenuApp).join('')}</div></section>`)
     .join('');
   pintarInsigniaAvisos();

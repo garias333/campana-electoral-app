@@ -1384,7 +1384,7 @@ function cargarCerrarSesion() {
 
    TODO acceso a localStorage va en try/catch: sin almacenamiento la barra se arma como antes. */
 const MENU_CACHE_PREFIJO = 'menu-cache:';
-const MENU_CACHE_REVISION = '187.1';                 // sube si cambia la forma de lo guardado o del HTML de la barra
+const MENU_CACHE_REVISION = '202.1';                 // sube si cambia la forma de lo guardado o del HTML de la barra
 const MENU_CACHE_VIGENCIA_MS = 30 * 24 * 3600 * 1000;
 
 function menuCacheCampana() { try { return window.location.hostname || ''; } catch (e) { return ''; } }
@@ -1993,15 +1993,15 @@ async function inicializarLayout(paginaActiva) {
       if (item.colapsarSiUno && hijosVisibles.length === 1) {
         const uno = hijosVisibles[0];
         // El «activo» NO se decide aquí sino en marcarActivoMenu(), que corre al pintar y en cada cambio de vista.
-        return `<a href="${uno.href}" data-nav-href="${uno.href}"${uno.porDefecto ? ' data-nav-defecto="1"' : ''} class="nav-link-principal">
-        <span class="icono">${item.iconoGrupo || '♜'}</span> ${item.grupo.toUpperCase()}
+        return `<a href="${uno.href}" data-nav-href="${uno.href}"${uno.porDefecto ? ' data-nav-defecto="1"' : ''} class="nav-link-principal" title="${item.grupo.toUpperCase()}">
+        <span class="icono">${item.iconoGrupo || '♜'}</span> <span class="nav-texto">${item.grupo.toUpperCase()}</span>
       </a>`;
       }
       const grupoId = `nav-grupo-${indice}`;
       const subHtml = hijosVisibles.map(sub =>
-        `<a href="${sub.href}" data-nav-href="${sub.href}"${sub.porDefecto ? ' data-nav-defecto="1"' : ''} class="nav-sub-link">${sub.texto}</a>`).join('');
+        `<a href="${sub.href}" data-nav-href="${sub.href}"${sub.porDefecto ? ' data-nav-defecto="1"' : ''} class="nav-sub-link" title="${sub.texto}"><span class="nav-texto">${sub.texto}</span></a>`).join('');
       return `
-        <div class="nav-grupo-titulo" data-grupo="${grupoId}">
+        <div class="nav-grupo-titulo" data-grupo="${grupoId}" title="${item.grupo.toUpperCase()}">
           <span class="icono">${item.iconoGrupo || '♜'}</span>
           <span class="nav-grupo-texto">${item.grupo.toUpperCase()}</span>
           <span class="nav-chevron">▸</span>
@@ -2013,8 +2013,8 @@ async function inicializarLayout(paginaActiva) {
     // Ítem de primer nivel, sin submenú: misma fuente y mayúsculas que los
     // títulos de grupo, para que todos los "menús principales" se vean igual.
     if (!itemVisible(item)) return '';
-    return `<a href="${item.href}" data-nav-href="${item.href}" class="nav-link-principal">
-        <span class="icono">${item.icono || '♜'}</span> ${item.texto.toUpperCase()}
+    return `<a href="${item.href}" data-nav-href="${item.href}" class="nav-link-principal" title="${item.texto.toUpperCase()}">
+        <span class="icono">${item.icono || '♜'}</span> <span class="nav-texto">${item.texto.toUpperCase()}</span>
       </a>`;
   }).join('');
 

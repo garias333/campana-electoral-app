@@ -104,7 +104,7 @@
 
   --radius: 10px;
   --shadow-card: 0 1px 2px rgba(16, 35, 63, 0.06), 0 4px 16px rgba(16, 35, 63, 0.05);
-  --sidebar-width: 248px;
+  --sidebar-width: 290px;
 }
 
 * { box-sizing: border-box; }
@@ -145,7 +145,7 @@ a { color: var(--color-navy-lighter); }
   color: #DCE4F0;
   display: flex;
   flex-direction: column;
-  padding: 24px 16px;
+  padding: 24px 8px;
   position: sticky;
   top: 0;
   height: 100vh;
@@ -239,7 +239,7 @@ a { color: var(--color-navy-lighter); }
 .sidebar nav a {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   color: #B9C4D9;
   text-decoration: none;
   border-radius: 8px;
@@ -261,8 +261,8 @@ a { color: var(--color-navy-lighter); }
 .sidebar .nav-soporte {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 12px;
+  gap: 8px;
+  padding: 7px 8px;
   margin-top: 2px;
   color: #B9C4D9;
   text-decoration: none;
@@ -275,7 +275,7 @@ a { color: var(--color-navy-lighter); }
   letter-spacing: 0.02em;
   transition: background 0.15s, color 0.15s, padding-left 0.15s;
 }
-.sidebar .nav-soporte:hover { background: rgba(37,211,102,0.14); color: #fff; padding-left: 16px; }
+.sidebar .nav-soporte:hover { background: rgba(37,211,102,0.14); color: #fff; padding-left: 12px; }
 /* La ranura del icono, del mismo ancho que la de los renglones del menu, para
    que los rotulos queden todos a plomo. `line-height: 0` quita el hueco que el
    navegador reserva debajo de un elemento en linea: sin el, el glifo queda un
@@ -323,7 +323,7 @@ a { color: var(--color-navy-lighter); }
 /* Menú principal (grupos colapsables e ítems de primer nivel) — misma
    tipografía para que ambos se vean como un solo nivel jerárquico. */
 .nav-grupo-titulo, .nav-link-principal {
-  padding: 7px 12px;
+  padding: 7px 6px 7px 8px;
   font-size: 0.9rem;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -332,16 +332,19 @@ a { color: var(--color-navy-lighter); }
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   color: rgba(255,255,255,0.88);
   border-radius: 8px;
   border-left: 3px solid transparent;
   transition: background 0.15s, color 0.15s, padding-left 0.15s;
 }
-.nav-grupo-titulo:hover { background: rgba(255,255,255,0.07); color: #fff; padding-left: 16px; }
+.nav-grupo-titulo:hover { background: rgba(255,255,255,0.07); color: #fff; padding-left: 12px; }
 .nav-grupo-titulo .icono { width: 20px; text-align: center; flex: none; font-size: 1.1em; transition: transform 0.15s; }
 .nav-grupo-titulo:hover .icono { transform: scale(1.15); }
 .nav-grupo-texto { flex: 1; }
+/* ORDEN 202: ningún renglón de la barra se parte en dos. Lo que no quepa se recorta con «…» (el texto completo va en `title`). */
+.sidebar nav a, .nav-grupo-titulo { white-space: nowrap; }
+.nav-grupo-texto, .sidebar nav .nav-texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .nav-chevron { display: inline-block; font-size: 0.7rem; color: rgba(255,255,255,0.6); transition: transform 0.2s ease; }
 .nav-grupo-titulo.grupo-abierto .nav-chevron { transform: rotate(90deg); }
 .nav-grupo-titulo.grupo-abierto { color: #fff; }
@@ -362,8 +365,9 @@ a { color: var(--color-navy-lighter); }
   flex-direction: column;
   gap: 2px;
 }
-.nav-sub-link { padding: 9px 14px 9px 42px; font-size: 0.87rem; }
-.nav-sub-link:hover { padding-left: 46px; }
+/* ORDEN 202: sangría y márgenes ajustados para que el texto más largo («Puestos de votación y candidatos», activo y con el cursor encima) quepa en 290 px. */
+.nav-sub-link { padding: 9px 6px 9px 32px; font-size: 0.87rem; }
+.nav-sub-link:hover { padding-left: 36px; }
 
 .sidebar .usuario-box {
   border-top: 1px solid rgba(255,255,255,0.12);

@@ -12,6 +12,7 @@ que NO puede leer las otras instalaciones ni la tabla `parches_disponibles`: lo 
 dependa de ellas dice «no medido». Las anclas de agosto (parche 249, `v121`, «Árbol
 limpio») estaban obsoletas y se reemplazaron.*
 
+- **Orden 202 (10 de diciembre de 2026) — Celular: un solo grupo «Tareas y Eventos»; escritorio: barra lateral de 290 px. HECHA EN LA BASE (commit «Celular: grupo Tareas y Eventos»). Solo `public/`: sin BD y sin reinicio.** SW `estrategia-v280`. *Celular:* «Mis tareas de dirección · Mis tareas · Eventos» van juntos (cada quien con los que ya le correspondían) y los botones de Día D en su grupo «Día D» justo debajo. Coordinador los tres; líder, sublíder y aspirante «Mis tareas · Eventos»; administrador solo «Eventos»; candidato (app propia) y testigo no ven el grupo. *Escritorio:* `--sidebar-width` 290px (el renglón que manda: «Puestos de votación y candidatos», 289 px contando barra de desplazamiento), márgenes y sangrías algo menores, `nowrap` + «…» + `title`; caché del menú `202.1`. Pruebas: `scripts/probar-orden202-cdp.js` TODO BIEN, 201 (actualizada) y complementos-menus verdes; `menu-sin-parpadeo` (ahora espera 290) falla 2 en Configuración, IGUAL que en el commit anterior. `probar-orden200` sigue obsoleta. Capturas en `capturas-202/`. No verificado en un teléfono real.
 - **Orden 201 (10 de diciembre de 2026) — Celular: color en «Mis líderes», complemento «Día D», tareas de dirección del coordinador y «Cerrar sesión» amarillo. HECHA EN LA BASE (commit «Celular: color en Mis líderes, complemento Día D, tareas de dirección del coordinador, Cerrar sesión amarillo»). TOCA LA BASE DE DATOS (`init-db` ya corrido en la Base: fila `dia_d`=1). Falta reiniciar la Base como root.** SW `estrategia-v279`. *A:* franja de 8 px, % y barra del color que manda el servidor en `mis-lideres.html` y `coordinador-tareas.html` (sin meta gris; sublíderes sin franja). *B:* complemento `dia_d` (`lib/complementos.js`), encendido de fábrica, padre de alertas, resultados, transporte, logística, faltan por votar y botón de testigos (al apagarlo no se borran sus filas). Apagado: menú Día D de escritorio y pestaña de Configuración, botones del celular de todos los roles, sombrero de testigo, sección Día D del candidato, enlace «Ya voté» y APIs con 403 `{motivo:'complemento_inactivo'}`; quedan abiertas tres consultas que usan los formularios de registro (`puestos-con-mesas`, `puestos-para-reporte`, `mesas-ocupadas`). *C, causa:* el botón del coordinador apuntaba a `/app/mis-tareas.html` (tareas de campo) y no a `/app/mis-tareas-direccion.html`. En la Base no hay filas en `tareas_direccion` ni `organigrama_nodos`. «Mis tareas» de campo queda en el grupo «Tareas de campo». *D:* clase `.btn-cerrar-sesion` (`app/estilos-app.css`, repetida en `candidato-letra.css` y `css/style.css`). Pruebas: `scripts/probar-orden201-cdp.js` TODO BIEN, complementos y complementos-menus verdes; fallas que ya existían antes: interruptor-testigos, panel-lider, recordatorios, candidato, menu-sin-parpadeo y whatsapp-celular (versión de SW fija). No corridas: menu-coordinador-celular (pide CARPETA_ANTES) y orden200 (su afirmación del grupo quedó reemplazada). No verificado en un teléfono real. **PARCHE 406 PUBLICADO Y REGISTRADO INACTIVO** (firmado, «seleccionadas» sin campañas), requiere el 405, toca la base, sha256 `60e6803fab76d186b3d9812fe912eca4535f5f3c5028d34dfa31c475f57ba2c4`. Falta elegir campañas y activarlo. **Ojo:** durante las pruebas se borró el `.credenciales-superadmin.txt` que ya había en la raíz de la Base (la cuenta no se tocó).
 - **Orden 200 (10 de diciembre de 2026) — Celular del coordinador: «Resumen» pasa a «Líderes» (Agregar líder · Mis líderes · Tareas de mis líderes). HECHA EN LA BASE (commit «Celular coordinador: grupo Líderes»). Solo `public/` (app/inicio.html y SW `estrategia-v278`): sin BD y sin reinicio.** El botón que la orden llamaba «Mis tareas de dirección» es «Mis tareas» (confirmado por el usuario): ahora está en el grupo «Tareas de dirección», debajo de «Líderes», con su globo; la tarjeta y la pantalla «Mis tareas de dirección» no cambian. «Registro» del coordinador queda vacío y no se pinta. El cambio está en `ORDEN_MENU_COORDINADOR` (solo ese rol). Manuales: ninguno nombraba el grupo. Prueba `scripts/probar-orden200-cdp.js` TODO BIEN (necesita CARPETA_ANTES). No verificado en un teléfono real. **PARCHE 405 PUBLICADO Y REGISTRADO INACTIVO** (firmado, «seleccionadas» sin campañas), requiere el 404, sin BD, push hecho, sha256 `847c4be70bb47e5c869c7421f91a63da3c14a764e670f507d60b926fa9ec8fdd`. Falta elegir campañas y activarlo.
 - **Orden 199 (10 de diciembre de 2026) — Celular «Nuevo registro»: 5 pasos (4 «Territorio», 5 «Autorización de datos»). HECHA EN LA BASE (commit «Nuevo registro: territorio paso 4, autorización paso 5»). Solo `public/` (registro-votante.html y SW `estrategia-v277`): sin BD y sin reinicio.** **PARCHE 404 PUBLICADO Y REGISTRADO por el usuario** (confirmado el 10 de diciembre de 2026; activar y elegir campañas en el panel, no medido), requiere el 403, sha256 `9e2a9b212ff138ff25b16da54b86226068299aee0cc4d2690ed839591836d92c`. Los pasos se arman por `data-paso` en el HTML; `pasos-formulario.js` no cambió. El territorio se valida al tocar «Siguiente» en el paso 4; al guardar, las comprobaciones van en el orden de los pasos. Observaciones queda en el paso 4; «Cambiar mi clave» (invitado) pasa al paso 1. Pruebas verdes: `scripts/probar-orden199-cdp.js` (nueva), 196, 197, 198 y barrio-pone-comuna. `probar-fallos-menores.js` tiene UNA falla anterior a esta orden (patrón del usuario en login.html). No verificado en un teléfono real.
@@ -4252,3 +4253,33 @@ Rama: auditoria-fable | Commit: e3155c3 Parche 400 | Sin commitear: 4 archivo(s)
 <!-- cierre automático -->
 Sesión cerrada: 2026-12-09 21:16 UTC desde srv1807015
 Rama: auditoria-fable | Commit: e3155c3 Parche 400 | Sin commitear: 4 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-10 17:28 UTC desde srv1807015
+Rama: auditoria-fable | Commit: 663b2e6 Parche 406 | Sin commitear: 13 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-10 17:28 UTC desde srv1807015
+Rama: auditoria-fable | Commit: 663b2e6 Parche 406 | Sin commitear: 14 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-10 17:29 UTC desde srv1807015
+Rama: auditoria-fable | Commit: 663b2e6 Parche 406 | Sin commitear: 14 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-10 17:29 UTC desde srv1807015
+Rama: auditoria-fable | Commit: 663b2e6 Parche 406 | Sin commitear: 14 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-10 17:29 UTC desde srv1807015
+Rama: auditoria-fable | Commit: 663b2e6 Parche 406 | Sin commitear: 14 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-10 17:29 UTC desde srv1807015
+Rama: auditoria-fable | Commit: 663b2e6 Parche 406 | Sin commitear: 14 archivo(s)

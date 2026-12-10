@@ -139,7 +139,7 @@ const PAGINAS_PANEL = ['dashboard', 'votantes', 'votantes-dashboard', 'territori
     let r = await ir('/dashboard.html');
     let s = resumen(r);
     ok(s.n > 20, 'se grabaron fotogramas', s.n);
-    ok(s.ml.length === 1 && s.ml[0] === 248, 'main nace a 248 px (el hueco) y NO se mueve cuando llega la barra', s.ml);
+    ok(s.ml.length === 1 && s.ml[0] === 290, 'main nace a 290 px (el hueco) y NO se mueve cuando llega la barra', s.ml);
     ok(s.mw.length === 1, 'main no cambia de ancho', s.mw);
     ok(s.sbPrimero === false && !s.desaparecio && r.frames[r.frames.length - 1].sb, 'sin copia la barra aparece (una vez) y se queda', { primero: s.sbPrimero, desaparecio: s.desaparecio });
     ok(r.asideAdds === 1, 'se inserta una sola barra', r.asideAdds);
@@ -158,7 +158,7 @@ const PAGINAS_PANEL = ['dashboard', 'votantes', 'votantes-dashboard', 'territori
       const ant = await barraAntesDelServidor(r);
       ok(ant.ok, `${ruta}: la barra ya está en pantalla ANTES de que responda el servidor (/auth/me)`, ant);
       ok(!s.desaparecio, `${ruta}: la barra no desaparece en ningún fotograma`);
-      ok(s.ml.length === 1 && s.ml[0] === 248, `${ruta}: el contenido no salta de lado`, s.ml);
+      ok(s.ml.length === 1 && s.ml[0] === 290, `${ruta}: el contenido no salta de lado`, s.ml);
       ok(r.asideAdds === 1 && r.navMut === 0, `${ruta}: la barra no se reemplaza ni se reescribe (menú real = copia)`, { asideAdds: r.asideAdds, navMut: r.navMut });
       ok(r.menuPrimero === mf, `${ruta}: el menú del primer fotograma es el definitivo`);
       const activo = await p.ev(`(document.querySelector('.sidebar nav a.activo') || {}).textContent`);
