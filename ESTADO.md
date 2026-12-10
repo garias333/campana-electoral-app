@@ -12,7 +12,7 @@ que NO puede leer las otras instalaciones ni la tabla `parches_disponibles`: lo 
 dependa de ellas dice «no medido». Las anclas de agosto (parche 249, `v121`, «Árbol
 limpio») estaban obsoletas y se reemplazaron.*
 
-- **Orden 195 (9 de diciembre de 2026) — Estructura: META AL CORTE visible (opción C). HECHA EN LA BASE (commit `17e9e7c` «Estructura: meta al corte visible»). PARCHE 400 GENERADO, NO PUBLICADO NI REGISTRADO (el clasificador de permisos negó publicar-parche.sh/registrar-parche.js desde la sesión; los comandos van en el informe). Falta: publicar, registrar inactivo, reiniciar la Base como root (`cd` a la carpeta y `bash scripts/reiniciar-instancia.sh appestrategia-electoral`).** Lista: bajo «● 20 %» va «2 de 10 al corte» (12 px gris, alineado al texto del %); bajo la barra de Avance, «Meta al corte (10 %): 10» (12 px #084298), con « (V verificados)» si difiere del número grande, o «Sin fecha de elecciones: se mide contra la meta total». Sublíderes y «Sin meta»: sin líneas. Solo lee `sem.corte.pct/meta_al_corte/verificados` del servidor (`semaforoFilaHtml`, `metaCorteFilaHtml` en territorial.html; CSS grid-area 3/7 en estructura-vistas.css). Excel: columna «Meta al corte» tras «% al corte». SW `estrategia-v273`. Prueba `scripts/probar-orden195-cdp.js` TODO OK; 193 y 188 siguen verdes. Parche 400: `parches/campana-parche400.zip`, 6 entradas, sha256 `2c50a4d52de3c3f0fe926350219146bb7a70cdf5fab33ebbac6266d0ee61864a`, requiere el 399, NO toca la base, CON REINICIO (routes).
+- **Orden 195 (9 de diciembre de 2026) — Estructura: META AL CORTE visible (opción C). HECHA EN LA BASE (commit `17e9e7c` «Estructura: meta al corte visible»). PARCHE 400 PUBLICADO Y REGISTRADO INACTIVO (firmado, distribución «seleccionadas» sin campañas; los comandos los corrió el usuario como root). Base reiniciada (pid 1252031 → 1285805; sirve `estrategia-v273`). Falta: elegir campañas y activarlo en el panel.** Lista: bajo «● 20 %» va «2 de 10 al corte» (12 px gris, alineado al texto del %); bajo la barra de Avance, «Meta al corte (10 %): 10» (12 px #084298), con « (V verificados)» si difiere del número grande, o «Sin fecha de elecciones: se mide contra la meta total». Sublíderes y «Sin meta»: sin líneas. Solo lee `sem.corte.pct/meta_al_corte/verificados` del servidor (`semaforoFilaHtml`, `metaCorteFilaHtml` en territorial.html; CSS grid-area 3/7 en estructura-vistas.css). Excel: columna «Meta al corte» tras «% al corte». SW `estrategia-v273`. Prueba `scripts/probar-orden195-cdp.js` TODO OK; 193 y 188 siguen verdes. Parche 400: `parches/campana-parche400.zip`, 6 entradas, sha256 `2c50a4d52de3c3f0fe926350219146bb7a70cdf5fab33ebbac6266d0ee61864a`, requiere el 399, NO toca la base, CON REINICIO (routes).
 - **Orden 194: PARCHE 399 PUBLICADO Y REGISTRADO INACTIVO (9 de diciembre de 2026), firmado, distribución «seleccionadas» sin campañas; push hecho (c00ce81); Base reiniciada (pid 1252031). Falta: elegir campañas y activarlo en el panel** «Tareas de meta de registros con conteo automático (Requiere el 398)». `parches/campana-parche399.zip`, 11 entradas (9 de runtime + `.version-base` y `.parche-requiere`), sha256 `471779dafd49dc66e7cde26bf428fe1345fb9cefb139a0f0b6da75af93f1aac4`, requiere el 398 (que también está sin publicar), NO toca la base, **CON REINICIO** (código de servidor), service worker `estrategia-v272`, verificar-requires «TODO RESUELVE». Commit de código `be2e195`. El 398 ya estaba publicado y registrado (HTTP 409 al repetir: correcto).
 - **Orden 194 (9 de diciembre de 2026) — Tareas «Meta de registros»: conteo automático, cumplida sola y sin marcarla antes de tiempo. HECHA EN LA BASE (commit local «Tareas meta de registros: conteo y cumplida automática»; parche 399 reservado, requiere el 398, NO toca la base — sin init-db). Falta reiniciar la Base como root (`cd` a la carpeta del proyecto y `bash scripts/reiniciar-instancia.sh appestrategia-electoral`).** *Lectura:* el tipo ya existía desde el parche 306 (columnas `meta_n`, `desde`, `fecha_limite`, `territorio_id`, `estado`; estados pendiente/en_curso/hecha/verificada/cancelada, «vencida» derivada) y YA contaba y se cerraba solo (`lib/tareasMetas.js`, reloj de 5 min); lo que faltaba: el «Terminé» daba 409 genérico (ahora 422 «Faltan N registros…»), el gancho al crear un votante, el push, «de ellos verificados», «Dar por cumplida» del admin y el texto del avance. *Cómo cuenta:* votantes nuevos con `created_at` de `desde` 00:00 a `fecha_limite` 23:59 (hora de Colombia), con el alcance del responsable (líder = suyos + sublíderes; coordinador = su rama; aspirante por rama), barrio/comuna con descendientes si la tarea lo trae; **una sola función** `condicionRegistroCuenta()` con `SOLO_VERIFICADOS = false` (cambiar a true si Gildardo lo pide). **Decisión que se mantuvo:** siguen sin contar las fichas por enlace sin confirmar (decisión del 8 de nov. de 2026, la misma cuenta del panel del líder); la orden dice «todos», así que si quiere contarlas, es quitar `SIN_ENLACE_SIN_CONFIRMAR` de esa función. Un votante borrado deja de existir y no cuenta; no hay columna de «baja» en `votantes`. **Servidor:** `ejecutar` (`lib/tareas.js`) rechaza «Cumplida» con **422 `Faltan N registros para cumplir la tarea (lleva X de Y desde el 9 dic 2026).`** para todos los roles (si ya llegó, la cierra); admin: `POST /api/tareas/:id/dar_por_cumplida` con motivo obligatorio (bitácora) y «Cerrar sin cumplir» = cancelar con motivo; nota de cierre «Cumplida automáticamente el AAAA-MM-DD: X de Y registros»; push `meta_cumplida` a quien asignó y al asignado (sin título); `programarRevision()` (3 s de debounce) engancha los 3 `INSERT INTO votantes` de `routes/votantes.routes.js`, y el reloj de 5 min cubre importaciones. El avance trae `actual, faltan, pct, verificados, cumplida, vencida`. **Pantallas:** `mis-tareas.html` (botón «Cumplida» que va directo al servidor, no a la cola sin señal), `coordinador-tareas.html` («Tareas de mis líderes», ahora con barra), `tareas.html` (tarjeta, tabla y detalle; admin: «Dar por cumplida» y «Cerrar sin cumplir»). Service worker `estrategia-v272`. *Sin N+1 de votantes pero SÍ una consulta por meta visible* (cada responsable tiene su alcance): la página son ≤ 50 filas. **Existentes sin cantidad: 0** (la Base no tiene ninguna tarea de este tipo). *Pruebas:* `scripts/probar-orden194.js` (29 comprobaciones) y `scripts/capturas-orden194.js`; `probar-tareas-metas.js` y `probar-tareas-celular.js` ajustadas al texto/422 nuevos y verdes; capturas en `capturas-194/` (sin versionar, como `capturas-190/`). Trampa: `capturas-orden194.js` no cierra su Chromium; si la siguiente suite con navegador dice «Chromium se cerró al arrancar», `pkill -f "capturas-manuales-[c]hromium"`.
 - **Orden 193: PARCHE 398 GENERADO (9 de diciembre de 2026), pendiente de publicar y registrar INACTIVO** «Semáforo en columna alineada en Estructura (Requiere el 397)». `parches/campana-parche398.zip`, 5 entradas (3 de runtime: `territorial.html`, `estructura-vistas.css`, `service-worker.js` + `.version-base` y `.parche-requiere`), sha256 `41d970e03c69c9a1386cb5cb118fd3fddd02698c828a24fe2c9241b6343d5692`, requiere el 397, NO toca la base, NO reinicia (solo estáticos), service worker `estrategia-v271`, verificar-requires «TODO RESUELVE». Commit de código `304e701`.
@@ -4206,3 +4206,43 @@ Rama: auditoria-fable | Commit: 6dc53b8 Menú sin caché vieja; asignar tarea de
 <!-- cierre automático -->
 Sesión cerrada: 2026-12-09 18:57 UTC desde srv1807015
 Rama: auditoria-fable | Commit: 6dc53b8 Menú sin caché vieja; asignar tarea desde Mis líderes con barrios/gremios del líder | Sin commitear: 11 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-09 21:16 UTC desde srv1807015
+Rama: auditoria-fable | Commit: e3155c3 Parche 400 | Sin commitear: 3 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-09 21:16 UTC desde srv1807015
+Rama: auditoria-fable | Commit: e3155c3 Parche 400 | Sin commitear: 4 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-09 21:16 UTC desde srv1807015
+Rama: auditoria-fable | Commit: e3155c3 Parche 400 | Sin commitear: 4 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-09 21:16 UTC desde srv1807015
+Rama: auditoria-fable | Commit: e3155c3 Parche 400 | Sin commitear: 4 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-09 21:16 UTC desde srv1807015
+Rama: auditoria-fable | Commit: e3155c3 Parche 400 | Sin commitear: 4 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-09 21:16 UTC desde srv1807015
+Rama: auditoria-fable | Commit: e3155c3 Parche 400 | Sin commitear: 4 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-09 21:16 UTC desde srv1807015
+Rama: auditoria-fable | Commit: e3155c3 Parche 400 | Sin commitear: 4 archivo(s)
+
+---
+<!-- cierre automático -->
+Sesión cerrada: 2026-12-09 21:16 UTC desde srv1807015
+Rama: auditoria-fable | Commit: e3155c3 Parche 400 | Sin commitear: 4 archivo(s)
