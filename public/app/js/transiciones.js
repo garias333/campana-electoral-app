@@ -1,6 +1,6 @@
 /* ORDEN 203 — EL PASO ENTRE SECCIONES EN EL CELULAR: «Zoom desde el botón», sin saltos y sin demoras.
 
-   Un solo módulo para TODAS las pantallas de /app/. Cada sección sigue siendo un .html distinto (recarga completa); lo que cambia es:
+   Un solo módulo para TODAS las pantallas de /app/ (y, desde la orden 204, las que el celular abre fuera de /app/). Cada sección sigue siendo un .html distinto (recarga completa); lo que cambia es:
      · se carga en el <head> (antes del primer pintado) y su `listo()` se llama al final del <body>;
      · el movimiento lo dibuja el navegador (View Transitions entre documentos, estilos en estilos-app.css) y aquí solo se dice HACIA DÓNDE
        (entrar o volver) y DESDE QUÉ PUNTO (el botón tocado). Sin View Transitions se anima la entrada del contenido (respaldo);
@@ -11,6 +11,11 @@
   'use strict';
   var raiz = document.documentElement;
   var ruta = location.pathname;
+  /* ORDEN 204: las pantallas que el celular abre fuera de /app/ también cargan este módulo; en el computador no hace nada en ellas. */
+  var FUERA = /^\/(territorial|tareas|solicitudes|ayuda|dia-d|puerta-listas|contenido|configuracion)\.html$/;
+  var DE_LA_APP = ruta.indexOf('/app/') === 0;
+  if (!DE_LA_APP && !(window.matchMedia && window.matchMedia('(max-width: 820px)').matches)) return;
+  var VOLVER = '.volver, .btn-volver, #btn-volver-menu, #barra-volver-app, #btn-app';
   var RAICES = ['/app/inicio.html', '/app/candidato.html'];
   var NAV_CANDIDATO = { '/app/candidato.html': 'inicio', '/app/candidato-equipo.html': 'equipo', '/app/candidato-mapa.html': 'mapa',
     '/app/candidato-agenda.html': 'agenda', '/app/candidato-mas.html': 'mas', '/app/candidato-clave.html': 'mas', '/app/candidato-seguimiento.html': 'mas' };
@@ -26,7 +31,7 @@
      Al abrir la app, recargar o llegar por una dirección, como antes: oculto hasta que haya sesión. */
   var activacion = window.navigation && window.navigation.activation;
   var tocado = lee('toque');
-  var pronto = !!lee('sesion') && (!!(tocado && Date.now() - tocado.t < 6000) || !!(activacion && activacion.navigationType === 'traverse'));
+  var pronto = DE_LA_APP && !!lee('sesion') && (!!(tocado && Date.now() - tocado.t < 6000) || !!(activacion && activacion.navigationType === 'traverse'));
   if (pronto) {
     var oculta = document.getElementById('app-oculta-hasta-sesion');
     if (oculta) {
@@ -53,7 +58,7 @@
   var navegando = 0;
   function destinoDe(el) {
     if (!el) return null;
-    if (el.matches('.volver, .btn-volver, #btn-volver-menu')) return el.getAttribute('href') || '(volver)';
+    if (el.matches(VOLVER)) return el.getAttribute('href') || '(volver)';
     if (el.tagName !== 'A' || el.hasAttribute('download') || (el.target && el.target !== '_self') || el.getAttribute('role') === 'button') return null;
     var h = el.getAttribute('href');
     if (!h || h.charAt(0) === '#' || el.origin !== location.origin) return null;     // tel:, wa.me, anclas
@@ -67,7 +72,7 @@
     if (destino && navegando && Date.now() - navegando < 1500) { e.preventDefault(); e.stopImmediatePropagation(); return; }   // el segundo toque de un doble toque
     var r = el.getBoundingClientRect();
     pon('toque', { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), t: Date.now(),
-      volver: el.matches('.volver, .btn-volver, #btn-volver-menu'), barraAbajo: !!el.closest('.nav, .nav-admin') });
+      volver: el.matches(VOLVER), barraAbajo: !!el.closest('.nav, .nav-admin') });
     if (destino && !e.ctrlKey && !e.metaKey && !e.shiftKey) setTimeout(function () { if (!e.defaultPrevented) navegando = Date.now(); }, 0);
   }, true);
 
@@ -75,7 +80,7 @@
   var pedidas = {};
   function precargar(e) {
     var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
-    if (!a || a.origin !== location.origin || a.pathname === ruta || !/^\/app\/[^/]+\.html$/.test(a.pathname) || pedidas[a.pathname]) return;
+    if (!a || a.origin !== location.origin || a.pathname === ruta || !(/^\/app\/[^/]+\.html$/.test(a.pathname) || FUERA.test(a.pathname)) || pedidas[a.pathname]) return;
     pedidas[a.pathname] = true;
     var l = document.createElement('link'); l.rel = 'prefetch'; l.href = a.getAttribute('href');
     document.head.appendChild(l);
@@ -162,6 +167,16 @@
 
   /* ---- 6. Al final del <body> ---- */
   function listo() {
+    /* ORDEN 204: fuera de /app/ la barra «☰ Menú» la arma common.js cuando llega la sesión. Mientras tanto va una igual en su sitio, para que esté quieta
+       desde el primer cuadro y el contenido no salte; la hoja la esconde en cuanto aparece la de verdad (`.con-barra`). */
+    var shell = !DE_LA_APP && document.getElementById('app-shell');
+    if (shell && !shell.classList.contains('con-barra') && !raiz.classList.contains('modo-app')) {
+      var hueco = document.createElement('div');
+      hueco.className = 'menu-movil-barra tr-hueco';
+      hueco.setAttribute('aria-hidden', 'true');
+      hueco.innerHTML = '<span class="menu-movil-btn"><span class="menu-movil-ico">☰</span> <span>Menú</span></span>';
+      shell.insertBefore(hueco, shell.firstChild);
+    }
     if (pronto) {
       if (ruta === '/app/inicio.html') restaurarInicio();
       // Las barras fijas (abajo) y «Salir» van desde el primer cuadro; las funciones son las mismas de siempre y no repiten lo ya puesto.
@@ -173,7 +188,7 @@
     if (window.CSSViewTransitionRule || !quiereMovimiento()) return;
     var d = decidir();
     if (d.dir === 'fundido') return;
-    var nodos = document.querySelectorAll('body > main, body > .cand-ancho');
+    var nodos = document.querySelectorAll(DE_LA_APP ? 'body > main, body > .cand-ancho' : 'main');
     Array.prototype.forEach.call(nodos, function (n) {
       if (!n.animate) return;
       var r = n.getBoundingClientRect();

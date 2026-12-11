@@ -62,11 +62,12 @@ const TIPOS_GREMIALES = [
   'presidente_gremio',
   'presidente_asociacion',
   'organizaciones_sociales',
-  'organizaciones_religiosas'
+  'organizaciones_religiosas',
+  'empresario_comerciante'   // orden 204: es de la lista de gremios
 ];
 
 // Va embebido en SQL, así que se arma desde la constante de arriba en vez
-// de escribirlo a mano: los valores son literales fijos del ENUM, no
+// de escribirlo a mano: los valores son claves fijas de fábrica, no
 // entran datos de nadie. Si algún día salen de una petición, esto tiene
 // que volver a ser un marcador `?`.
 const LISTA_GREMIALES_SQL = TIPOS_GREMIALES.map(t => `'${t}'`).join(', ');

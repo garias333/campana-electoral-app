@@ -1076,10 +1076,7 @@ async function main() {
   // Tipo de cargo político/comunitario (opcional, independiente del Cargo de Estructura).
   await agregarColumnaSiFalta(
     connection, 'usuarios',
-    `tipo_cargo ENUM(
-      'concejal','edil','aspirante_concejo','aspirante_jal','presidente_jal',
-      'presidente_jac','miembro_jal','miembro_jac','presidente_gremio','presidente_asociacion'
-    ) NULL AFTER barrio_residencia`,
+    'tipo_cargo VARCHAR(60) NULL AFTER barrio_residencia',
     'tipo_cargo'
   );
   // Género y Edad, en Agregar a la estructura (Datos personales).
@@ -1093,16 +1090,9 @@ async function main() {
     'edad SMALLINT UNSIGNED NULL AFTER genero',
     'edad'
   );
-  // Amplía el ENUM de tipo_cargo con Organizaciones sociales/religiosas
-  // (para instalaciones que ya tenían la columna con la lista anterior).
-  await modificarColumna(
-    connection, 'usuarios',
-    `tipo_cargo ENUM(
-      'concejal','edil','aspirante_concejo','aspirante_jal','presidente_jal',
-      'presidente_jac','miembro_jal','miembro_jac','presidente_gremio','presidente_asociacion',
-      'organizaciones_sociales','organizaciones_religiosas'
-    ) NULL`
-  );
+  /* ORDEN 204: la lista de «Tipo (opcional)» la administra cada campaña, así que la columna deja de ser un ENUM y pasa a texto (los valores que ya hay
+     no cambian). La definición NO puede volver a ser ENUM: init-db corre con cada parche y borraría los tipos propios. */
+  await modificarColumna(connection, 'usuarios', 'tipo_cargo VARCHAR(60) NULL');
   // El correo electrónico deja de ser obligatorio: los líderes/sublíderes
   // se pueden crear solo con Número de identificación (que sirve como
   // Nombre de usuario y contraseña inicial). El login ya acepta ambos.
@@ -4085,6 +4075,10 @@ async function main() {
       KEY idx_descartada_territorio (territorio_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
   console.log('Tabla territorios_solicitudes_descartadas lista (avisos de solicitud rechazada que la campaña ya quitó).');
+
+  // ORDEN 204: «Tipo (opcional)» por perfil (lib/tiposPerfil.js).
+  await require('../lib/tiposPerfil').preparar(connection);
+  console.log('Tabla estructura_tipos lista («Tipo (opcional)» según el perfil).');
 
   await sembrarPoliticaPrivacidadPorDefecto(connection);
   await agregarFinalidadSolicitudes(connection);

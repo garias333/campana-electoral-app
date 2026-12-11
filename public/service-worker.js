@@ -24,7 +24,7 @@
 // servidor (y de paso se refresca la copia guardada); la copia guardada
 // solo entra en juego cuando el intento de red falla por falta de señal
 // — que es exactamente para lo que existe este Service Worker.
-const CACHE_NAME = 'estrategia-v281';
+const CACHE_NAME = 'estrategia-v282';
 const ARCHIVOS_CASCARON = [
   // Compartido / login (para poder cambiar de cuenta guardada sin conexión)
   '/login.html',
@@ -53,6 +53,10 @@ const ARCHIVOS_CASCARON = [
   '/app/panel-lider.css',
   '/app/estilos-app.css',
   '/app/js/transiciones.js',   // orden 203: el paso entre secciones (todas las pantallas de /app/ lo cargan)
+  '/app/transiciones-fuera.css',   // orden 204: el mismo paso en las pantallas que están fuera de /app/
+  // Orden 204: «Tipo (opcional)» según el perfil (lo carga Agregar a la estructura; sin señal usa la última lista guardada).
+  '/js/tipos-perfil-reglas.js',
+  '/js/tipos-perfil-formulario.js',
   '/app/biografia.html',
   '/app/informacion.html',
   '/app/politica-privacidad.html',
@@ -206,8 +210,13 @@ const PANTALLAS_DE_COMPLEMENTOS = [
   '/app/enviar-whatsapp.html',
 ];
 
+/* Orden 204: las pantallas de fuera de /app/ que abre el menú del celular. En un teléfono salen de la copia como las de /app/ (así el zoom no espera a la red);
+   en el computador siguen «red primero». */
+const PANTALLAS_FUERA_DE_APP = ['/territorial.html', '/tareas.html', '/solicitudes.html', '/ayuda.html', '/dia-d.html', '/puerta-listas.html', '/contenido.html', '/configuracion.html'];
+const ES_TELEFONO = /Mobi|Android|iPhone|iPod/i.test((self.navigator && self.navigator.userAgent) || '');
+
 function esPantallaApp(ruta) {
-  return /^\/app\/[^/]+\.html$/.test(ruta);
+  return /^\/app\/[^/]+\.html$/.test(ruta) || (ES_TELEFONO && PANTALLAS_FUERA_DE_APP.includes(ruta));
 }
 
 /* Pantallas de /app/ (orden 203): son archivos estáticos iguales para todos (los datos llegan por /api, que no se toca). Sale la copia al instante y por detrás
@@ -252,7 +261,7 @@ self.addEventListener('install', (evento) => {
 /* Las pantallas de /app/ una por una: sin sesión el servidor redirige al login (orden 184) y esa respuesta no es copia de la pantalla. Por eso, además de al
    instalar, se completan cuando una pantalla confirma la sesión (mensaje desde app/js/transiciones.js): el service worker suele instalarse en el login, sin sesión. */
 function guardarPantallasQueFalten(cache) {
-  return Promise.all(ARCHIVOS_CASCARON.concat(PANTALLAS_DE_COMPLEMENTOS).filter(esPantallaApp).map(async (url) => {
+  return Promise.all([...new Set(ARCHIVOS_CASCARON.concat(PANTALLAS_DE_COMPLEMENTOS, PANTALLAS_FUERA_DE_APP))].filter(esPantallaApp).map(async (url) => {
     try {
       if (await cache.match(url)) return;
       const r = await fetch(url, { cache: 'no-cache' });

@@ -3,6 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- ORDEN 204: en el celular, el mismo paso entre secciones de /app/ (zoom desde el botón). -->
+<script src="/app/js/transiciones.js"></script>
+<link rel="expect" href="#tr-fin" blocking="render" media="(max-width: 820px)">
+<link rel="stylesheet" href="/app/transiciones-fuera.css" media="(max-width: 820px)">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Tareas · Administración de Campaña</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -806,5 +810,6 @@ async function cargarMapa() {
   $('d-cumplimiento').style.display = puedeImportarExportar(usuarioActual, 'tareas') ? '' : 'none';
 })();
 </script>
+<div id="tr-fin"></div><script>window.Transiciones&&Transiciones.listo()</script>
 </body>
 </html>

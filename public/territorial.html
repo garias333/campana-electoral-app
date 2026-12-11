@@ -3,6 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- ORDEN 204: en el celular, el mismo paso entre secciones de /app/ (zoom desde el botón). -->
+<script src="/app/js/transiciones.js"></script>
+<link rel="expect" href="#tr-fin" blocking="render" media="(max-width: 820px)">
+<link rel="stylesheet" href="/app/transiciones-fuera.css" media="(max-width: 820px)">
 <title>Estructura territorial · Administración de Campaña</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
@@ -52,6 +56,19 @@
   html.modo-app body:not(.coord-solo-lideres) #titulo-autorizacion-datos-persona, html.modo-app body:not(.coord-solo-lideres) #bloque-autorizacion-datos-persona { display: none !important; }
   html.modo-app #titulo-autorizacion-datos-persona { display: none !important; }   /* orden 198: el bloque compartido trae su propio título */
   html.modo-app .sidebar { display: none !important; }
+  /* ORDEN 204: la ventana «Tipos de perfil» es del computador. */
+  html.modo-app #btn-tipos-perfil { display: none !important; }
+  #btn-tipos-perfil[hidden], .tp-nuevo[hidden], .tp-pie [hidden] { display: none; }
+  .tp-nuevo, .tp-fila { border: 1px solid #d5dbe6; border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
+  .tp-nuevo { background: #f4f7fc; }
+  .tp-nuevo input[type=text], .tp-fila input[type=text] { width: 100%; box-sizing: border-box; }
+  .tp-fila.tp-oculto { background: #f1f1f1; }
+  .tp-pregunta { display: block; margin-top: 8px; font-weight: 700; font-size: .88rem; }
+  .tp-perfiles { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; font-size: .85rem; }
+  .tp-perfiles label { display: inline-flex; align-items: center; gap: 5px; margin: 0; font-weight: 400; }
+  .tp-perfiles input { width: auto; margin: 0; }
+  .tp-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .8rem; color: var(--color-text-muted); }
+  .tp-pie span { margin-right: auto; }
   /* EL COORDINADOR SOLO AGREGA LÍDERES (órdenes 83 y 85). `coord-solo-lideres` la pone el JS a todo coordinador (celular y computador): se esconden las cinco categorías (queda el texto «Categoría: Líder»),
      «Reporta a» (queda «Reporta a: <su nombre>») y «Es también testigo». `coord-celular` solo en modo app (celular): además no se ve la lista de la estructura. El servidor decide lo mismo: esto solo evita ofrecer lo que rechaza. */
   body.coord-celular .main { display: none !important; }
@@ -276,6 +293,8 @@
           <span class="grupo-etiqueta riesgo">Irreversible</span>
           <div class="grupo-botones">
             <button class="btn-neutro btn-peligro-borde" id="btn-eliminar-masivo" title="Elimina personas y sus cuentas de forma permanente. Pide contraseña de administrador.">🗑 Eliminar registros</button>
+            <!-- ORDEN 204: la lista de «Tipo (opcional)». Nace oculto; se muestra solo a admin y superadmin. -->
+            <button class="btn-neutro" id="btn-tipos-perfil" hidden title="Los «Tipo (opcional)» que se ofrecen según el perfil">🏷 Tipos de perfil</button>
           </div>
         </div>
       </div>
@@ -411,46 +430,21 @@
         <small style="color:var(--color-text-muted); font-size:0.78rem;">Para testigos electorales, usa la pantalla aparte "Testigos" del menú.</small>
       </div>
       <div class="fila">
-        <div class="campo">
+        <div class="campo" id="campo-tipo-cargo-persona">
           <label for="select-tipo-cargo-persona">Tipo (opcional)</label>
+          <!-- ORDEN 204: las opciones las pone /js/tipos-perfil-formulario.js según la categoría (lista de la campaña). Con «Aspirante al Concejo» el campo
+               entero se oculta; la marca interna sigue siendo el valor «aspirante_concejo» de este <select>. -->
           <select name="tipo_cargo" id="select-tipo-cargo-persona">
             <option value="">Sin especificar</option>
-            <option value="concejal">Concejal</option>
-            <option value="edil">Edil</option>
-            <!-- FUERA DE LA LISTA, PERO NO FUERA DEL DOCUMENTO.
-                 Se quitó de las opciones elegibles porque ya es un botón de
-                 Categoría y ofrecerlo dos veces invita a dejar los dos campos
-                 diciendo cosas distintas.
-
-                 Pero la opción tiene que SEGUIR EXISTIENDO: la categoría se
-                 deduce de este valor, y el botón la pone con
-                 `select.value = 'aspirante_concejo'`. Asignar un valor que no
-                 tiene <option> NO da error — deja el <select> como estaba, en
-                 silencio. Es la misma trampa que documenta
-                 fijarValorGuardadoEnSelect() en common.js, y aquí habría
-                 roto la categoría entera sin una sola señal.
-
-                 `hidden` la saca del desplegable y la deja seleccionable por
-                 código. Cuando es el valor guardado, el campo la muestra: si
-                 dijera «Sin especificar» estaría mintiendo sobre lo que hay
-                 en la base. -->
             <option value="aspirante_concejo" hidden>Aspirante al concejo</option>
-            <option value="aspirante_jal">Aspirante a JAL</option>
-            <option value="presidente_jal">Presidente de JAL</option>
-            <option value="presidente_jac">Presidente de JAC</option>
-            <option value="miembro_jal">Miembro de JAL</option>
-            <option value="miembro_jac">Miembro de JAC</option>
-            <option value="presidente_gremio">Presidente de gremio</option>
-            <option value="presidente_asociacion">Presidente de asociación</option>
-            <option value="organizaciones_sociales">Organizaciones sociales</option>
-            <option value="organizaciones_religiosas">Organizaciones religiosas</option>
           </select>
+          <small id="aviso-tipo-cargo" role="status" hidden style="color:#8a4b00; font-size:0.78rem;"></small>
         </div>
         <div class="campo">
       <label for="input-meta-votos-persona">Meta de votos</label>
       <input type="number" name="meta_votos" id="input-meta-votos-persona" value="0">
       <small id="meta-votos-nota-coordinador" style="display:none; color:var(--color-text-muted); font-size:0.75rem;">Se calcula automáticamente sumando las metas de sus líderes.</small>
-      <small id="meta-votos-nota-coordinador-org" style="display:none; color:var(--color-text-muted); font-size:0.75rem;">Se calcula automáticamente sumando las metas de sus gremiales (Presidente de gremio/asociación, Organizaciones sociales/religiosas).</small>
+      <small id="meta-votos-nota-coordinador-org" style="display:none; color:var(--color-text-muted); font-size:0.75rem;">Se calcula automáticamente sumando las metas de sus gremiales (Presidente de gremio/asociación, Organizaciones sociales/religiosas, Empresario – Comerciante).</small>
         </div>
         <!-- ORDEN 184: solo en fichas de coordinador (de territorio y de organizaciones). Tres columnas en escritorio; en el celular la fila se apila (.fila → column, style.css). -->
         <div class="campo" id="campo-puede-lideres-celular" style="display:none;">
@@ -698,6 +692,26 @@
   </div>
 </div>
 
+<div class="overlay" id="overlay-tipos-perfil">
+  <div class="modal" style="max-width:720px;">
+    <div class="modal-header"><h3>Tipos de perfil</h3><button class="modal-cerrar" id="cerrar-modal-tipos-perfil" aria-label="Cerrar">×</button></div>
+    <p style="color:var(--color-text-muted); font-size:0.85rem; margin-top:0;">Cada tipo se ofrece en «Tipo (opcional)» solo en los perfiles marcados. Ocultarlo no cambia a quienes ya lo tienen.</p>
+    <div id="error-tipos-perfil" class="mensaje-error" role="alert"></div>
+    <button type="button" class="btn-primario btn-sm" id="btn-agregar-tipo">+ Agregar tipo</button>
+    <form id="form-nuevo-tipo" class="tp-nuevo" hidden novalidate>
+      <label for="nombre-nuevo-tipo">Nombre del tipo</label>
+      <input type="text" id="nombre-nuevo-tipo" maxlength="80" autocomplete="off">
+      <span class="tp-pregunta">¿En qué perfil de la estructura se lista?</span>
+      <div id="perfiles-nuevo-tipo"></div>
+      <div class="tp-pie">
+        <button type="submit" class="btn-primario btn-sm">Guardar tipo</button>
+        <button type="button" class="btn-secundario btn-sm" id="btn-cancelar-tipo">Cancelar</button>
+      </div>
+    </form>
+    <div id="lista-tipos-perfil"></div>
+  </div>
+</div>
+
 <div class="overlay" id="overlay-eliminar-estructura">
   <div class="modal" style="max-width:420px;">
     <div class="modal-header"><h3>Eliminar registros de la estructura</h3><button class="modal-cerrar" id="cerrar-modal-eliminar-estructura">×</button></div>
@@ -728,6 +742,8 @@
 <script src="/js/columnas-territoriales.js"></script>
 <script src="/js/territorios-multiples.js"></script>
 <script src="/js/semaforo-metas.js"></script>
+<script src="/js/tipos-perfil-reglas.js"></script>
+<script src="/js/tipos-perfil-formulario.js"></script>
 <script src="/js/estructura-vistas.js"></script>
 <script>document.getElementById('leyenda-sem-estructura').textContent = SemaforoMetas.LEYENDA;</script>
 <script>
@@ -2112,7 +2128,7 @@ CASILLAS_AREA_INFLUENCIA.forEach((id) => {
 // Si el Tipo (opcional) elegido corresponde a un cargo de gremio/asociación
 // u organización, se marca automáticamente la casilla "Organización" y se
 // autocompleta "Reporta a" con el Coordinador de Organizaciones (si existe).
-const TIPOS_QUE_ACTIVAN_ORGANIZACION = ['presidente_gremio', 'presidente_asociacion', 'organizaciones_sociales', 'organizaciones_religiosas'];
+const TIPOS_QUE_ACTIVAN_ORGANIZACION = ['presidente_gremio', 'presidente_asociacion', 'organizaciones_sociales', 'organizaciones_religiosas', 'empresario_comerciante'];
 // Estos, en cambio, son cargos ligados a un territorio concreto (Concejo,
 // JAL, JAC) — al elegir cualquiera de ellos (incluido "Sin especificar"),
 // se marca automáticamente la casilla "Territorio".
@@ -3490,7 +3506,9 @@ async function abrirEdicion(id) {
   form.email.value = fila.email || '';
   form.telefono.value = formatoTelefonoColombia(fila.telefono || '');
   form.cargo.value = fila.cargo;
-  form.tipo_cargo.value = fila.tipo_cargo || '';
+  // Orden 204: arma la lista del perfil y deja puesto lo que la persona tiene (marcado si no corresponde).
+  if (window.TiposFormulario) TiposFormulario.abrir(fila.tipo_cargo || '');
+  else fijarValorGuardadoEnSelect(form.tipo_cargo, fila.tipo_cargo);
   // Las dos DESPUÉS del Tipo, no antes: la categoría "Aspirante al Concejo"
   // se deduce de los dos campos. Sincronizando arriba —como estaba— un
   // aspirante abría su ficha con el botón "Líder" marcado; y el buscador de
@@ -3958,6 +3976,7 @@ document.getElementById('input-importar-estructura').addEventListener('change', 
 (async () => {
   usuarioActual = await inicializarLayout('/territorial.html');
   if (!usuarioActual) return;
+  if (window.TiposFormulario) TiposFormulario.iniciar();   // orden 204 (sin esperar: no frena la carga)
 
   /* EL COORDINADOR SOLO AGREGA LÍDERES, entre por donde entre (órdenes 83 y 85). El formulario de siempre queda con la categoría fija en «Líder» y «Reporta a» fijo en él mismo; el servidor FUERZA las dos
      cosas y responde 403 a lo demás, de modo que esto no es la protección, solo no ofrece lo que no puede usar. En el CELULAR (modo app) además no se ve la lista: es solo para agregar. En el
@@ -4490,5 +4509,6 @@ if (!document.documentElement.classList.contains('modo-app')) {
   }).observe(document.getElementById('overlay-form'), { attributes: true, attributeFilter: ['class'] });
 }
 </script>
+<div id="tr-fin"></div><script>window.Transiciones&&Transiciones.listo()</script>
 </body>
 </html>

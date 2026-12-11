@@ -1,0 +1,27 @@
+/* ORDEN 204 — el mismo «Zoom desde el botón» de la 203 en las pantallas que el celular abre y NO están en /app/ (Agregar líder, Tareas, Solicitudes, Ayuda,
+   Transporte, Puerta a puerta, Contenido y Configuración). Se enlaza con media="(max-width: 820px)": en el computador no existe.
+   Las reglas del movimiento son las de estilos-app.css (esas pantallas no cargan esa hoja: les cambiaría el diseño); si cambian allá, cambiar aquí. */
+html { background: var(--color-bg, #f4f6fb); }
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}
+/* La barra de arriba no participa del zoom: se queda quieta. */
+#barra-volver-app, .menu-movil-barra { view-transition-name: app-barra; }
+.app-shell.con-barra > .tr-hueco { display: none !important; }
+.tr-hueco .menu-movil-btn { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; }
+::view-transition { background: #f4f6fb; }
+::view-transition-group(app-barra), ::view-transition-group(app-nav) { animation: none; z-index: 3; }
+::view-transition-old(app-barra), ::view-transition-old(app-nav) { display: none; }
+::view-transition-new(app-barra), ::view-transition-new(app-nav) { animation: none; opacity: 1; }
+::view-transition-old(root) { animation: tr-desvanecer 150ms linear both; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: tr-aparecer 150ms linear both; mix-blend-mode: normal; }
+html[data-tr="entrar"]::view-transition-new(root) { animation: tr-crecer 260ms cubic-bezier(.2,.8,.2,1) both; transform-origin: var(--tr-x) var(--tr-y); z-index: 2; }
+html[data-tr="entrar"]::view-transition-old(root) { animation: tr-alejar 260ms cubic-bezier(.2,.8,.2,1) both; z-index: 1; }
+html[data-tr="volver"]::view-transition-old(root) { animation: tr-encoger 260ms cubic-bezier(.2,.8,.2,1) both; transform-origin: var(--tr-x) var(--tr-y); z-index: 2; }
+html[data-tr="volver"]::view-transition-new(root) { animation: tr-acercar 260ms cubic-bezier(.2,.8,.2,1) both; z-index: 1; }
+@keyframes tr-crecer { from { transform: scale(.3); opacity: 0; border-radius: 28px; } to { transform: none; opacity: 1; border-radius: 0; } }
+@keyframes tr-alejar { from { transform: none; opacity: 1; } to { transform: scale(.94); opacity: 0; } }
+@keyframes tr-encoger { from { transform: none; opacity: 1; border-radius: 0; } to { transform: scale(.3); opacity: 0; border-radius: 28px; } }
+@keyframes tr-acercar { from { transform: scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes tr-aparecer { from { opacity: 0; } }
+@keyframes tr-desvanecer { to { opacity: 0; } }

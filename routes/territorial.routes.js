@@ -215,26 +215,9 @@ function salvoMandoTotal(middleware) {
   };
 }
 
-/** Etiquetas legibles para el campo opcional "Tipo" de la Estructura (cargo político/comunitario). */
-const ETIQUETAS_TIPO_CARGO = {
-  concejal: 'Concejal',
-  edil: 'Edil',
-  aspirante_concejo: 'Aspirante al concejo',
-  aspirante_jal: 'Aspirante a JAL',
-  presidente_jal: 'Presidente de JAL',
-  presidente_jac: 'Presidente de JAC',
-  miembro_jal: 'Miembro de JAL',
-  miembro_jac: 'Miembro de JAC',
-  presidente_gremio: 'Presidente de gremio',
-  presidente_asociacion: 'Presidente de asociación'
-};
-/** Mapa inverso (etiqueta en minúscula sin tildes -> clave), para reconocer el valor al importar desde Excel. */
-const CLAVES_TIPO_CARGO = Object.fromEntries(
-  Object.entries(ETIQUETAS_TIPO_CARGO).map(([clave, etiqueta]) => [
-    etiqueta.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''),
-    clave
-  ])
-);
+/* «Tipo (opcional)» (orden 204): la lista es de cada campaña (lib/tiposPerfil.js); lo guardado en usuarios.tipo_cargo es la clave. */
+const TiposReglas = require('../public/js/tipos-perfil-reglas.js');
+const tiposPerfil = require('../lib/tiposPerfil');
 
 /**
  * Sube por la cadena de padres de un territorio (ej. Barrio -> Comuna ->
@@ -2284,6 +2267,8 @@ router.post('/estructura', requireRole('admin', 'coordinador', 'aspirante', 'can
       }
     }
   }
+  const rechazoTipo = await tiposPerfil.rechazo(pool, cargo, tipo_cargo, null);
+  if (rechazoTipo) return res.status(400).json({ error: rechazoTipo });
   const conexion = await pool.getConnection();
   let estructuraId, passwordTemporal, usuarioId;
   try {
@@ -2486,6 +2471,11 @@ router.put('/estructura/:id', noCoordinador, requireRole('admin', 'coordinador',
       return res.status(400).json({ error: `La(s) mesa(s) ${conflicto.join(', ')} ya están asignadas a otro testigo de ese puesto.` });
     }
   }
+  // Orden 204: se rechaza un tipo que no sea del perfil, salvo que sea el que la persona ya tenía.
+  const [[tipoGuardado]] = await pool.query(
+    'SELECT u.tipo_cargo FROM estructura e JOIN usuarios u ON u.id = e.usuario_id WHERE e.id = ?', [req.params.id]);
+  const rechazoTipo = await tiposPerfil.rechazo(pool, cargo, tipo_cargo, tipoGuardado && tipoGuardado.tipo_cargo);
+  if (rechazoTipo) return res.status(400).json({ error: rechazoTipo });
   const conexion = await pool.getConnection();
   try {
     await conexion.beginTransaction();
@@ -3143,6 +3133,7 @@ router.get('/estructura/exportar-excel', requireRole('admin', 'coordinador'), re
       console.error('Exportación: no se pudo leer la lista de territorios (la columna «Otros territorios» saldrá vacía):', errLista.message);
     }
 
+    const tiposCampana = await tiposPerfil.listar(pool);
     const columnas = [
       'ID', 'Nombre', 'Número de identificación', 'Email', 'Teléfono', 'Género', 'Edad',
       'Departamento de residencia', 'Ciudad de residencia',
@@ -3184,7 +3175,7 @@ router.get('/estructura/exportar-excel', requireRole('admin', 'coordinador'), re
         'Comuna o Corregimiento (residencia)': f.comuna_corregimiento_residencia || '',
         'Barrio o Vereda (residencia)': f.barrio_residencia || '',
         'Cargo': f.cargo === 'coordinador_organizaciones' ? 'Coordinador Organizaciones' : (f.cargo === 'usuario' ? 'Sublíder' : (f.cargo.charAt(0).toUpperCase() + f.cargo.slice(1))),
-        'Tipo': ETIQUETAS_TIPO_CARGO[f.tipo_cargo] || '',
+        'Tipo': TiposReglas.nombreDe(tiposCampana, f.tipo_cargo),
         'Área': area,
         'Comuna': comuna,
         'Barrio': barrio,
@@ -3277,6 +3268,11 @@ router.post('/estructura/importar-excel', noCoordinador, requireRole('admin', 'c
       return resultado;
     }
 
+    // Orden 204: el Tipo se reconoce por su nombre (sin mayúsculas ni tildes), también el de un tipo oculto.
+    const tiposCampana = await tiposPerfil.listar(pool);
+    const clavesTipo = new Map(tiposCampana.map((t) => [TiposReglas.normalizar(t.nombre), t.clave]));
+    clavesTipo.set(TiposReglas.normalizar('Aspirante al concejo'), TiposReglas.ASPIRANTE);
+
     let camposBorrados = 0;          // celdas con «-» que borraron un dato a propósito (orden 42)
     const avisos = [];
 
@@ -3328,8 +3324,7 @@ router.post('/estructura/importar-excel', noCoordinador, requireRole('admin', 'c
       };
       const convertirEmail = (t) => (String(t).includes('@') ? String(t).toLowerCase() : undefined);
       const convertirMeta = (t) => IC.enteroNoNegativo(String(t).replace(/[.,\s]/g, ''));
-      const tipoCargoNormalizado = tipoCargoTexto.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-      const tipoCargo = CLAVES_TIPO_CARGO[tipoCargoNormalizado] || null;
+      const tipoCargo = clavesTipo.get(TiposReglas.normalizar(tipoCargoTexto)) || null;
       const MAPA_GENERO_IMPORT_ESTRUCTURA = {
         'mujer': 'mujer', 'f': 'mujer', 'femenino': 'mujer',
         'hombre': 'hombre', 'm': 'hombre', 'masculino': 'hombre',
@@ -3369,6 +3364,10 @@ router.post('/estructura/importar-excel', noCoordinador, requireRole('admin', 'c
       const cargoEfectivo = cargo || (existenteFila && existenteFila.cargo);
       const tipoCargoEfectivo = tipoCargo || (existenteFila && existenteFila.tipo_cargo) || null;
       if (tipoCargoTexto && !tipoCargo) avisoFila('el Tipo no se reconoce, se dejó el que tenía.');
+      // Un tipo de otro perfil ENTRA (la fila no se rechaza), pero se avisa. El que ya tenía no se vuelve a avisar.
+      if (tipoCargo && tipoCargo !== (existenteFila && existenteFila.tipo_cargo) && !TiposReglas.vale(tiposCampana, cargoEfectivo, tipoCargo)) {
+        avisoFila(`el Tipo «${tipoCargoTexto}» no corresponde al perfil «${TiposReglas.ETIQUETAS_PERFIL[cargoEfectivo] || cargoEfectivo}»; entró igual, revísalo.`);
+      }
       // Un Coordinador Organizaciones no tiene territorio geográfico ni una
       // única organización obligatoria — igual que en el formulario de una
       // sola persona (ver parche 105).
@@ -3757,6 +3756,85 @@ router.get('/coordinadores-por-zona/:zonaId', async (req, res) => {
     console.error(err);
     res.status(500).json({ error: 'Error obteniendo coordinadores de la zona.' });
   }
+});
+
+/* ===== ORDEN 204: «Tipos de perfil» (la lista de «Tipo (opcional)»). Leerla, cualquiera con sesión (la usa el formulario); cambiarla, solo admin y superadmin. ===== */
+router.get('/tipos-perfil', async (req, res) => {
+  try {
+    const tipos = await tiposPerfil.listar(pool);
+    const administra = await mandoTotalTerritorios(req);
+    let usos = new Map();
+    if (administra) {
+      const [filas] = await pool.query("SELECT tipo_cargo, COUNT(*) AS n FROM usuarios WHERE tipo_cargo IS NOT NULL AND tipo_cargo <> '' GROUP BY tipo_cargo");
+      usos = new Map(filas.map((f) => [f.tipo_cargo, Number(f.n)]));
+    }
+    res.json({ tipos: tipos.map((t) => (administra ? { ...t, en_uso: usos.get(t.clave) || 0 } : t)), puede_administrar: administra });
+  } catch (err) {
+    console.error('Error listando los tipos de perfil:', err.code || err.message);
+    res.status(500).json({ error: 'Error obteniendo los tipos de perfil.' });
+  }
+});
+
+/** Nombre y perfiles de un tipo que se crea o se cambia: { nombre, perfiles } o { error }. */
+async function datosDeTipo(cuerpo, idPropio) {
+  const nombre = String((cuerpo && cuerpo.nombre) || '').replace(/\s+/g, ' ').trim();
+  const perfiles = TiposReglas.PERFILES.filter((p) => Array.isArray(cuerpo && cuerpo.perfiles) && cuerpo.perfiles.includes(p));
+  if (nombre.length < 2 || nombre.length > 80) return { error: 'Escriba el nombre del tipo (entre 2 y 80 letras).' };
+  if (!perfiles.length) return { error: '¿En qué perfil de la estructura se lista? Marque al menos uno.' };
+  const n = TiposReglas.normalizar(nombre);
+  const repetido = n === TiposReglas.normalizar('Aspirante al concejo')
+    || (await tiposPerfil.listar(pool)).some((t) => t.id !== idPropio && TiposReglas.normalizar(t.nombre) === n);
+  if (repetido) return { error: `Ya existe un tipo llamado «${nombre}».` };
+  return { nombre, perfiles };
+}
+const columnasDePerfiles = (perfiles) => TiposReglas.PERFILES.map((p) => (perfiles.includes(p) ? 1 : 0));
+function errorDeTipo(res, err) {
+  if (err.code === 'ER_DUP_ENTRY') return res.status(400).json({ error: 'Ya existe un tipo con ese nombre.' });
+  console.error('Error guardando el tipo de perfil:', err.code || err.message);
+  return res.status(500).json({ error: 'Error guardando el tipo de perfil.' });
+}
+
+router.post('/tipos-perfil', soloMandoTerritorios, async (req, res) => {
+  try {
+    const d = await datosDeTipo(req.body, null);
+    if (d.error) return res.status(400).json({ error: d.error });
+    const tipos = await tiposPerfil.listar(pool);
+    const clave = tiposPerfil.claveNueva(d.nombre, tipos.map((t) => t.clave));
+    const orden = Math.max(0, ...tipos.map((t) => t.orden)) + 10;
+    const [r] = await pool.query(
+      `INSERT INTO estructura_tipos (clave, nombre, en_coordinador, en_coordinador_organizaciones, en_lider, en_sublider, orden) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [clave, d.nombre, ...columnasDePerfiles(d.perfiles), orden]);
+    await registrarAuditoria(req.session.usuario.id, 'crear_tipo_perfil', 'estructura_tipos', r.insertId, `Agregó el tipo «${d.nombre}».`, req.ip);
+    res.json({ ok: true, id: r.insertId, clave });
+  } catch (err) { errorDeTipo(res, err); }
+});
+
+router.put('/tipos-perfil/:id', soloMandoTerritorios, async (req, res) => {
+  try {
+    const actual = (await tiposPerfil.listar(pool)).find((t) => t.id === Number(req.params.id));
+    if (!actual) return res.status(404).json({ error: 'Ese tipo ya no existe.' });
+    const d = await datosDeTipo(req.body, actual.id);
+    if (d.error) return res.status(400).json({ error: d.error });
+    const activo = req.body.activo === undefined ? actual.activo : !!req.body.activo;
+    await pool.query(
+      `UPDATE estructura_tipos SET nombre = ?, en_coordinador = ?, en_coordinador_organizaciones = ?, en_lider = ?, en_sublider = ?, activo = ? WHERE id = ?`,
+      [d.nombre, ...columnasDePerfiles(d.perfiles), activo ? 1 : 0, actual.id]);
+    await registrarAuditoria(req.session.usuario.id, 'editar_tipo_perfil', 'estructura_tipos', actual.id,
+      `Cambió el tipo «${actual.nombre}»${d.nombre !== actual.nombre ? ` (ahora «${d.nombre}»)` : ''}${activo ? '' : ', oculto'}.`, req.ip);
+    res.json({ ok: true });
+  } catch (err) { errorDeTipo(res, err); }
+});
+
+router.delete('/tipos-perfil/:id', soloMandoTerritorios, async (req, res) => {
+  try {
+    const actual = (await tiposPerfil.listar(pool)).find((t) => t.id === Number(req.params.id));
+    if (!actual) return res.status(404).json({ error: 'Ese tipo ya no existe.' });
+    const [[{ n }]] = await pool.query('SELECT COUNT(*) AS n FROM usuarios WHERE tipo_cargo = ?', [actual.clave]);
+    if (n) return res.status(409).json({ error: `«${actual.nombre}» lo tienen ${n} persona(s): no se puede eliminar. Puede ocultarlo.` });
+    await pool.query('DELETE FROM estructura_tipos WHERE id = ?', [actual.id]);
+    await registrarAuditoria(req.session.usuario.id, 'eliminar_tipo_perfil', 'estructura_tipos', actual.id, `Eliminó el tipo «${actual.nombre}».`, req.ip);
+    res.json({ ok: true });
+  } catch (err) { errorDeTipo(res, err); }
 });
 
 // Persona(s) con cargo "Coordinador Organizaciones" — se usa para

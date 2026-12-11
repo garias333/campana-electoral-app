@@ -131,11 +131,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
   barrio_residencia VARCHAR(150) NULL COMMENT 'Nombre de Barrio o Vereda de residencia, tomado del catálogo de Territorios',
   genero ENUM('mujer','hombre','no_binario','prefiero_no_responder') DEFAULT 'prefiero_no_responder',
   edad SMALLINT UNSIGNED NULL,
-  tipo_cargo ENUM(
-    'concejal','edil','aspirante_concejo','aspirante_jal','presidente_jal',
-    'presidente_jac','miembro_jal','miembro_jac','presidente_gremio','presidente_asociacion',
-    'organizaciones_sociales','organizaciones_religiosas'
-  ) NULL COMMENT 'Tipo de cargo político/comunitario, opcional, independiente del Cargo en la Estructura',
+  tipo_cargo VARCHAR(60) NULL COMMENT 'Tipo de cargo político/comunitario, opcional, independiente del Cargo en la Estructura. Guarda la clave de estructura_tipos (orden 204)',
   apoya_a JSON NULL COMMENT 'A qué cargo(s) apoya esta persona: alcaldia, concejo, jal, gobernacion, asamblea — puede ser más de uno',
   email VARCHAR(150) NULL UNIQUE COMMENT 'Opcional para líderes/sublíderes creados solo con Número de identificación; el login también acepta Nombre de usuario',
   password_hash VARCHAR(255) NOT NULL,
