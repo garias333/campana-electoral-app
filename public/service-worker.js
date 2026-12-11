@@ -24,7 +24,7 @@
 // servidor (y de paso se refresca la copia guardada); la copia guardada
 // solo entra en juego cuando el intento de red falla por falta de señal
 // — que es exactamente para lo que existe este Service Worker.
-const CACHE_NAME = 'estrategia-v284';
+const CACHE_NAME = 'estrategia-v285';
 const ARCHIVOS_CASCARON = [
   // Compartido / login (para poder cambiar de cuenta guardada sin conexión)
   '/login.html',
@@ -181,16 +181,15 @@ const ARCHIVOS_CASCARON = [
   // La caché distingue por dirección COMPLETA (consulta incluida): sin esta línea, sin señal y
   // antes de haberla abierto una vez con red, «Estructura territorial» no abriría aunque la
   // versión sin consulta sí esté guardada.
-  '/territorial.html?app=1',
-  '/testigos.html'
+  '/territorial.html?app=1'
 ];
 
 /* LAS PANTALLAS DE LOS COMPLEMENTOS (parche 318, «Activar complementos»). Cuando un complemento está APAGADO el servidor responde 403 a su pantalla
-   (middleware/complemento.js), y `cache.addAll` falla ENTERA si una sola respuesta no es 2xx: con las pantallas dentro de ARCHIVOS_CASCARON, el service
-   worker NO se instalaría en ninguna campaña que tenga uno apagado —es decir, en todas de fábrica— y se perdería la coraza sin señal de lo demás.
-   Por eso van aparte y una por una: la que está encendida se guarda, la apagada se salta sin hacer ruido. (Si el complemento se enciende después, la pantalla
-   se guarda la primera vez que se abre con señal, como cualquier otra: la estrategia «red primero» de más abajo guarda toda respuesta 2xx.) */
+   (middleware/complemento.js): la que está encendida se guarda y la apagada se salta. (Si el complemento se enciende después, la pantalla se guarda la primera
+   vez que se abre con señal, como cualquier otra.) Desde la orden 209 esta lista es informativa: NINGÚN archivo, esté en la lista que esté, puede tumbar la
+   instalación (ver guardarUno). */
 const PANTALLAS_DE_COMPLEMENTOS = [
+  '/testigos.html',   // orden 209: es del complemento «Día D»; con él apagado responde 403
   // Orden 201: las dos pantallas del complemento «Día D».
   '/app/dia-d.html',
   '/app/ranking-dia-d.html',
@@ -260,10 +259,43 @@ function archivoVersionado(evento) {
     .catch(() => caches.match(evento.request, { ignoreSearch: true }))));
 }
 
+/* ORDEN 209: CADA ARCHIVO POR SEPARADO Y CON TIEMPO MÁXIMO. Antes era `cache.addAll`, que falla ENTERA con una sola respuesta que no sea 2xx: con «Día D» apagado,
+   /testigos.html daba 403 y el service worker no se instalaba (ni había nada sin señal). Ahora un fallo se anota en la consola y los demás se guardan.
+     · El servidor lo NIEGA (403, 404 o redirección al ingreso): no se guarda nada.
+     · Falla la red, se pasa del plazo o el servidor da otro error: se conserva la copia que ya hubiera de la versión anterior (al activar se borran las cachés viejas;
+       sin esto, actualizar con mala señal dejaría al teléfono con menos de lo que tenía). */
+const ESPERA_ARCHIVO_MS = 10000;
+const A_LA_VEZ = 6;
+
+async function guardarUno(cache, url) {
+  const corte = new AbortController();
+  const plazo = setTimeout(() => corte.abort(), ESPERA_ARCHIVO_MS);
+  try {
+    const r = await fetch(url, { cache: 'no-cache', signal: corte.signal });
+    if (r.ok && !r.redirected) { await cache.put(url, r); return; }
+    console.warn('[sin señal] no se guardó ' + url + ': ' + (r.redirected ? 'redirige' : 'HTTP ' + r.status));
+    if (r.redirected || r.status === 403 || r.status === 404) return;
+  } catch (e) {
+    console.warn('[sin señal] no se guardó ' + url + ': ' + (corte.signal.aborted ? 'sin respuesta en ' + ESPERA_ARCHIVO_MS / 1000 + ' s' : e.message));
+  } finally {
+    clearTimeout(plazo);
+  }
+  try {
+    const anterior = await caches.match(url);
+    if (anterior && !anterior.redirected) await cache.put(url, anterior);
+  } catch (e) { /* sin copia anterior */ }
+}
+
+/* Pocas a la vez: así el plazo de cada archivo cuenta desde que de verdad se pide, no mientras hace fila. */
+async function guardarVarios(cache, urls) {
+  const fila = [...urls];
+  const obrero = async () => { while (fila.length) await guardarUno(cache, fila.shift()); };
+  await Promise.all(Array.from({ length: A_LA_VEZ }, obrero));
+}
+
 async function llenarCache() {
   const cache = await caches.open(CACHE_NAME);
-  await cache.addAll(ARCHIVOS_CASCARON.filter((url) => !esPantallaApp(url)));
-  await Promise.all(PANTALLAS_DE_COMPLEMENTOS.filter((url) => !esPantallaApp(url)).map((url) => cache.add(url).catch(() => {})));
+  await guardarVarios(cache, ARCHIVOS_CASCARON.concat(PANTALLAS_DE_COMPLEMENTOS).filter((url) => !esPantallaApp(url)));
   await guardarPantallasQueFalten(cache);
 }
 
@@ -274,14 +306,10 @@ self.addEventListener('install', (evento) => {
 
 /* Las pantallas de /app/ una por una: sin sesión el servidor redirige al login (orden 184) y esa respuesta no es copia de la pantalla. Por eso, además de al
    instalar, se completan cuando una pantalla confirma la sesión (mensaje desde app/js/transiciones.js): el service worker suele instalarse en el login, sin sesión. */
-function guardarPantallasQueFalten(cache) {
-  return Promise.all([...new Set(ARCHIVOS_CASCARON.concat(PANTALLAS_DE_COMPLEMENTOS, PANTALLAS_FUERA_DE_APP))].filter(esPantallaApp).map(async (url) => {
-    try {
-      if (await cache.match(url)) return;
-      const r = await fetch(url, { cache: 'no-cache' });
-      if (r.ok && !r.redirected) await cache.put(url, r);
-    } catch (e) { /* sin señal o complemento apagado: no se guarda */ }
-  }));
+async function guardarPantallasQueFalten(cache) {
+  const pantallas = [...new Set(ARCHIVOS_CASCARON.concat(PANTALLAS_DE_COMPLEMENTOS, PANTALLAS_FUERA_DE_APP))].filter(esPantallaApp);
+  const estan = await Promise.all(pantallas.map((url) => cache.match(url)));
+  await guardarVarios(cache, pantallas.filter((url, i) => !estan[i]));
 }
 
 self.addEventListener('message', (evento) => {

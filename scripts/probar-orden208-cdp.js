@@ -162,6 +162,9 @@ const EVENTO = "(() => { const e = new Event('beforeinstallprompt', { cancelable
     console.log('\n[iPhone Safari]');
     {
       const n = await abrir(IPHONE); await n.limpiar(); await n.ingresarLider();
+      // Orden 209: ese ingreso pasó por la guía («Ingresar sin instalar»), así que el panel sale desde el siguiente.
+      ok(await n.p.ev(sinPanel), 'orden 209: tras la guía del ingreso el panel no se repite');
+      await n.p.cmd('Network.clearBrowserCookies'); await n.ingresarLider();
       const d = await n.p.ev(PANEL);
       ok(!!d && d.alto === 844 && d.encima && d.pasos === 3 && d.flecha && !d.boton && /Agregar a inicio/.test(d.t), 'panel con la guía de 3 pasos y la flecha', d);
       await n.foto('5-iphone-panel.jpg');

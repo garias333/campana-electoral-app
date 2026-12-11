@@ -12,6 +12,8 @@
  * desde registro-votante). «Ahora no» y «Seguir aquí» lo cierran hasta el próximo ingreso; «Ya la instalé» y `appinstalled`, para siempre. Quien lo cerró
  * lo vuelve a abrir desde «Mi cuenta y ayuda» (`[data-instalar-app]`). El aviso dentro de la página (`#zona-instalar-app`) queda SOLO en el ingreso.
  * En el computador no se muestra nada (`js/es-celular.js`).
+ * ORDEN 209: «sin clave cada día» solo se le dice a quien de verdad recibe la sesión de 30 días; y en iPhone, quien tocó «Ingresar sin instalar» no ve además el
+ * panel en ese mismo ingreso.
  * La detección de «otra aplicación» es por el user agent; lo que no se anuncia ahí (p. ej. un visor de Safari dentro de otra app) no se puede reconocer.
  */
 (function () {
@@ -22,6 +24,9 @@
   var CLAVE_YA = 'instalar_ya';                      // localStorage: 'persona' (tocó «Ya la instalé») o 'navegador' (avisó `appinstalled`)
 
   var CLAVE_AHORA_NO = 'instalar_ahora_no';          // sessionStorage: «Ahora no» / «Seguir aquí» (el ingreso la borra)
+  // Los mismos de ROLES_CON_30_DIAS (middleware/sesionInstalada.js). El administrador y el asistente entran cada día.
+  var ROLES_30_DIAS = ['lider', 'sublider', 'usuario', 'invitado', 'testigo', 'aspirante_concejo', 'coordinador', 'candidato'];
+  var sesionLarga = false;   // hasta saber el rol se dice el texto que le sirve a todos
   var PRIMERAS_PANTALLAS = ['/app/inicio.html', '/app/dia-d.html', '/app/candidato.html', '/app/admin-panel.html'];
 
   var estadoPanel = null;   // null (cerrado) | 'mirando' | 'instalar' | 'instalada' | 'instalando' | 'listo'
@@ -220,7 +225,10 @@
       + '<button type="button" class="ia-enlace ia-cerrar">' + (antesDeIngresar ? 'Ingresar sin instalar' : 'Cerrar') + '</button>');
     ponerFlecha('ia-guia');
     d.querySelector('.ia-cerrar').addEventListener('click', function () {
-      if (antesDeIngresar) escribir('sessionStorage', CLAVE_SIN_INSTALAR, '1');
+      if (antesDeIngresar) {
+        escribir('sessionStorage', CLAVE_SIN_INSTALAR, '1');
+        escribir('sessionStorage', CLAVE_AHORA_NO, '1');   // orden 209: ya la vio; el panel no sale en este ingreso (el próximo ingreso borra la marca)
+      }
       quitarPantalla('ia-guia');
     });
   }
@@ -240,6 +248,15 @@
     });
   }
 
+  /** ¿La cuenta que está mirando recibe la sesión de 30 días? Sin respuesta (o sin señal) se asume que no: no se promete de más. */
+  function conSesionDe30Dias() {
+    return new Promise(function (ok) {
+      setTimeout(function () { ok(false); }, 1500);
+      fetch('/api/auth/me').then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) { ok(!!(j && j.usuario && ROLES_30_DIAS.indexOf(j.usuario.rol) >= 0)); }, function () { ok(false); });
+    });
+  }
+
   function quitarTarjetas() {
     var t = document.querySelectorAll('[data-instalar-app]');
     for (var i = 0; i < t.length; i++) t[i].remove();
@@ -251,8 +268,10 @@
     if (document.getElementById('ia-panel')) return;
     estadoPanel = 'mirando';
     pintarPanel();
-    instaladaEnElAparato().then(function (si) {
+    Promise.all([instaladaEnElAparato(), conSesionDe30Dias()]).then(function (r) {
       if (estadoPanel !== 'mirando') return;
+      var si = r[0];
+      sesionLarga = r[1];
       estadoPanel = si ? 'instalada' : 'instalar';
       pintarPanel();
       if (!si && !esIOS()) setTimeout(function () { yaPregunto = true; pintarPanel(); }, 2500);
@@ -267,7 +286,8 @@
     if (mensaje) {
       html += '<h2>' + mensaje + '</h2><button type="button" class="ia-boton ia-azul ia-seguir-aqui">Seguir aquí</button>';
     } else {
-      html += '<h2>Instale la aplicación en este celular</h2><p>Entra más rápido, sin clave cada día, y recibe avisos.</p>';
+      html += '<h2>Instale la aplicación en este celular</h2>';
+      if (estadoPanel !== 'mirando') html += '<p>' + (sesionLarga ? 'Entra más rápido, sin clave cada día, y recibe avisos.' : 'Entra más rápido y recibe avisos.') + '</p>';
       if (estadoPanel === 'instalar') {
         if (ios) html += pasosIphone();
         else if (avisoGuardado) html += '<button type="button" class="ia-boton ia-instalar">Instalar la aplicación</button>';

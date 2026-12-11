@@ -93,6 +93,16 @@
     return true;
   }
 
+  /* Orden 209: si «Actualizar» se tocó mientras el service worker nuevo todavía se estaba instalando, se le borró la caché que estaba llenando y lo que sirve sin
+     señal quedaba a medias. Cada pantalla mira que esté un archivo que siempre debe estar y, si falta, pide que se vuelva a guardar todo. */
+  function reponerCopias() {
+    if (!('serviceWorker' in navigator) || !window.caches) return;
+    navigator.serviceWorker.ready.then(function (r) {
+      return caches.match('/js/offline-utils.js').then(function (copia) { if (!copia && r.active) r.active.postMessage('rellenar-cache'); });
+    }).catch(function () {});
+  }
+  if (document.readyState === 'complete') reponerCopias(); else window.addEventListener('load', reponerCopias);
+
   window.VersionNueva = { revisar: revisar, sinGuardar: sinGuardar };
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') revisar(); });
   setInterval(revisar, 30 * 60 * 1000);
