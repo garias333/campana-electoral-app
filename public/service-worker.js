@@ -13,8 +13,8 @@
 // red — las pantallas de solo consulta (dashboard, listados completos,
 // mapa, finanzas, reportes de Día D) siguen necesitando conexión porque
 // muestran información compartida entre varios usuarios en tiempo real.
-// ORDEN 203: dos excepciones para que el celular no se demore entre secciones: las pantallas /app/*.html salen de la copia y se
-// refrescan por detrás, y los .js/.css con ?v=<huella> (esa dirección no cambia de contenido) salen de la copia. El resto:
+// ORDEN 203: los .js/.css con ?v=<huella> (esa dirección no cambia de contenido) salen de la copia.
+// ORDEN 207: las pantallas /app/*.html volvieron a «red primero», con 3 segundos de espera: tras un parche no se ve lo viejo. El resto:
 // Estrategia RED PRIMERO (con la copia guardada solo como respaldo si de
 // verdad no hay conexión) — no "caché primero". Con caché primero, cada
 // corrección que se publicaba en el servidor quedaba invisible hasta que
@@ -24,7 +24,7 @@
 // servidor (y de paso se refresca la copia guardada); la copia guardada
 // solo entra en juego cuando el intento de red falla por falta de señal
 // — que es exactamente para lo que existe este Service Worker.
-const CACHE_NAME = 'estrategia-v282';
+const CACHE_NAME = 'estrategia-v283';
 const ARCHIVOS_CASCARON = [
   // Compartido / login (para poder cambiar de cuenta guardada sin conexión)
   '/login.html',
@@ -150,6 +150,8 @@ const ARCHIVOS_CASCARON = [
   // Copia la cédula antes de abrir la Registraduría (Registro de votantes y Estructura territorial).
   '/js/consulta-censo.js',
   '/js/instalar-app.js',
+  '/js/version-nueva.js',                       // orden 207: el aviso «Hay una versión nueva»
+  '/js/avisos-push.js',                         // orden 207: la casilla de avisos del testigo (Día D se usa sin señal)
   '/js/mesas-testigo.js',
   '/js/baja-manual.js',
   '/js/marcadores-whatsapp.js',   // parche 392: los marcadores de WhatsApp; lo cargan Votantes y Estructura territorial (asistente de escritorio), que están en esta coraza
@@ -219,10 +221,13 @@ function esPantallaApp(ruta) {
   return /^\/app\/[^/]+\.html$/.test(ruta) || (ES_TELEFONO && PANTALLAS_FUERA_DE_APP.includes(ruta));
 }
 
-/* Pantallas de /app/ (orden 203): son archivos estáticos iguales para todos (los datos llegan por /api, que no se toca). Sale la copia al instante y por detrás
-   se pide la nueva para la próxima vez. Si el servidor redirige (sin sesión) o niega (complemento apagado), la copia se BORRA. La clave es la ruta sin «?…». */
-function pantallaAlInstante(evento, url) {
+/* Pantallas de /app/ (orden 207): RED PRIMERO. Si en 3 segundos no contestó (o no hay señal, o el servidor está reiniciando), sale la copia guardada. Si el
+   servidor redirige (sin sesión) o niega (complemento apagado), la copia se BORRA. La clave es la ruta sin «?…». */
+const ESPERA_RED_MS = 3000;
+
+function pantallaRedPrimero(evento, url) {
   const abrir = caches.open(CACHE_NAME);
+  const copia = () => abrir.then((cache) => cache.match(url.pathname)).then((c) => (c && !c.redirected ? c : null));
   const deLaRed = fetch(new Request(evento.request, { cache: 'no-cache' })).then(async (respuesta) => {
     const cache = await abrir;
     if (respuesta.ok && !respuesta.redirected) await cache.put(url.pathname, respuesta.clone());
@@ -230,8 +235,16 @@ function pantallaAlInstante(evento, url) {
     return respuesta;
   });
   evento.waitUntil(deLaRed.catch(() => {}));
-  evento.respondWith(abrir.then((cache) => cache.match(url.pathname)).then((copia) => (copia && !copia.redirected ? copia : deLaRed
-    .catch(() => caches.match(evento.request, { ignoreSearch: true })))));
+  evento.respondWith(new Promise((entregar) => {
+    const plazo = setTimeout(() => { copia().then((c) => { if (c) entregar(c); }); }, ESPERA_RED_MS);
+    deLaRed.then(async (respuesta) => {
+      clearTimeout(plazo);
+      entregar(respuesta.status >= 500 ? (await copia()) || respuesta : respuesta);
+    }, async () => {
+      clearTimeout(plazo);
+      entregar((await copia()) || (await caches.match(evento.request, { ignoreSearch: true })) || Response.error());
+    });
+  }));
 }
 
 /* .js y .css con ?v=<huella del contenido> (middleware/versionEstaticos.js): si cambia el código cambia la dirección, así que la copia exacta sirve siempre. */
@@ -247,14 +260,15 @@ function archivoVersionado(evento) {
     .catch(() => caches.match(evento.request, { ignoreSearch: true }))));
 }
 
+async function llenarCache() {
+  const cache = await caches.open(CACHE_NAME);
+  await cache.addAll(ARCHIVOS_CASCARON.filter((url) => !esPantallaApp(url)));
+  await Promise.all(PANTALLAS_DE_COMPLEMENTOS.filter((url) => !esPantallaApp(url)).map((url) => cache.add(url).catch(() => {})));
+  await guardarPantallasQueFalten(cache);
+}
+
 self.addEventListener('install', (evento) => {
-  evento.waitUntil(
-    caches.open(CACHE_NAME).then(async (cache) => {
-      await cache.addAll(ARCHIVOS_CASCARON.filter((url) => !esPantallaApp(url)));
-      await Promise.all(PANTALLAS_DE_COMPLEMENTOS.filter((url) => !esPantallaApp(url)).map((url) => cache.add(url).catch(() => {})));
-      await guardarPantallasQueFalten(cache);
-    })
-  );
+  evento.waitUntil(llenarCache());
   self.skipWaiting();
 });
 
@@ -272,6 +286,8 @@ function guardarPantallasQueFalten(cache) {
 
 self.addEventListener('message', (evento) => {
   if (evento.data === 'completar-pantallas') evento.waitUntil(caches.open(CACHE_NAME).then(guardarPantallasQueFalten));
+  // Orden 207: tras «Actualizar» (que borra las cachés) se vuelve a guardar lo que sirve sin señal, y se avisa a quien lo pidió.
+  if (evento.data === 'rellenar-cache') evento.waitUntil(llenarCache().catch(() => {}).then(() => { if (evento.ports[0]) evento.ports[0].postMessage('listo'); }));
 });
 
 self.addEventListener('activate', (evento) => {
@@ -296,7 +312,7 @@ self.addEventListener('fetch', (evento) => {
   // veía gris hasta forzar un refresco (Ctrl+Shift+R) porque el navegador
   // seguía sirviendo esa respuesta cacheada ante cualquier tropiezo de red.
   if (url.origin !== self.location.origin) return;
-  if (evento.request.method === 'GET' && esPantallaApp(url.pathname)) return pantallaAlInstante(evento, url);
+  if (evento.request.method === 'GET' && esPantallaApp(url.pathname)) return pantallaRedPrimero(evento, url);
   if (evento.request.method === 'GET' && url.searchParams.has('v') && /\.(js|css)$/.test(url.pathname)) return archivoVersionado(evento);
   // "no-cache" en la propia solicitud: sin esto, un fetch() normal puede resolverse con la caché HTTP del navegador sin preguntar. Con "no-cache" SIEMPRE
   // se pregunta al servidor mientras haya señal; si el archivo no cambió contesta 304 y no se vuelve a bajar entero (orden 203; antes "no-store").

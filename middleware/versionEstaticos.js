@@ -19,6 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const versionApp = require('../lib/versionApp');
 
 const PUBLICO = path.join(__dirname, '..', 'public');
 const CARPETAS = ['js', 'css', 'app'];
@@ -75,11 +76,12 @@ function paginasConVersion(req, res, next) {
   try { st = fs.statSync(archivo); } catch (_) { return next(); }
   if (!st.isFile()) return next();
   const v = versionActual();
+  const marca = versionApp.marca();      // orden 207: la pantalla dice con qué versión se entregó
   let p = paginas.get(archivo);
-  if (!p || p.mtimeMs !== st.mtimeMs || p.size !== st.size || p.version !== v) {
+  if (!p || p.mtimeMs !== st.mtimeMs || p.size !== st.size || p.version !== v || p.marca !== marca) {
     let texto;
     try { texto = fs.readFileSync(archivo, 'utf8'); } catch (_) { return next(); }
-    p = { mtimeMs: st.mtimeMs, size: st.size, version: v, cuerpo: conVersion(texto, v) };
+    p = { mtimeMs: st.mtimeMs, size: st.size, version: v, marca, cuerpo: conVersion(texto, v).replace(/<head[^>]*>/i, (h) => `${h}\n<meta name="app-version" content="${marca}">`) };
     paginas.set(archivo, p);
   }
   // `private` si la puerta de sesión ya lo marcó así; si no, solo `no-cache` (se guarda pero se revalida SIEMPRE). `res.send` pone el ETag y contesta 304.

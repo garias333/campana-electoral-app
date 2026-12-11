@@ -35,6 +35,14 @@
     if (!contenedor) return;
     const pintar = (html) => { contenedor.innerHTML = html; };
 
+    // Orden 207: en un iPhone sin instalar no existe la casilla; se ofrece la guía para instalar.
+    const ia = window.InstalarApp;
+    if (ia && ia.esIOS() && !ia.yaInstalada()) {
+      pintar('<p style="font-size:0.9rem; margin:0;">Para recibir avisos en este iPhone, primero instale la app. '
+        + '<a href="#" class="ver-guia-instalar" style="color:#0B5ED7;">Ver cómo instalarla</a></p>');
+      contenedor.querySelector('.ver-guia-instalar').addEventListener('click', (e) => { e.preventDefault(); ia.abrirGuia(); });
+      return;
+    }
     if (!soportado) {
       pintar('<p style="font-size:0.82rem; color:var(--muted, #6b6b6b); margin:0;">'
         + 'Este dispositivo no permite avisos. En iPhone, primero agrega la aplicación a la '

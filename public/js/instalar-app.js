@@ -1,109 +1,268 @@
 /**
- * Botón «Instalar la aplicación».
+ * Instalar la aplicación en el celular (orden 207). Un solo archivo para el ingreso y las pantallas de /app/.
  *
- * POR QUÉ HACE FALTA. Hasta ahora no había ninguno: instalar dependía de que
- * la persona encontrara «Instalar aplicación» en el menú ⋮ de Chrome. Ese menú
- * está escondido, cambia de sitio entre versiones de Android, y Chrome deja de
- * ofrecerlo durante un tiempo después de que alguien desinstala — de ahí que
- * reinstalar costara varios intentos.
+ * TRES CASOS, en este orden:
+ *   1. La página se abrió DENTRO de otra aplicación (WhatsApp, Facebook, Instagram, Telegram…): ahí no se puede instalar. Pantalla completa para salir a
+ *      Chrome (Android) o a Safari (iPhone), con «Continuar aquí de todos modos» (vale mientras dure la pestaña).
+ *   2. Navegador del celular, sin instalar: en Android el botón «Instalar la aplicación» (`beforeinstallprompt`); en iPhone la guía de 3 pasos, porque Apple
+ *      no da botón. En el ingreso del iPhone la guía va ANTES de entrar: lo que se guarda en Safari no pasa al ícono.
+ *   3. Ya instalada (`display-mode: standalone` o `navigator.standalone`): no se muestra nada.
  *
- * CÓMO FUNCIONA. El navegador avisa con `beforeinstallprompt` cuando la
- * aplicación cumple los requisitos. Se guarda ese aviso, se enseña el botón, y
- * al pulsarlo se le pide al navegador que muestre SU diálogo de instalación.
- * El aviso solo sirve una vez: después hay que esperar a que el navegador
- * vuelva a mandarlo.
- *
- * EL BOTÓN NO SE INVENTA LA INSTALACIÓN. Si el navegador no manda el aviso
- * —porque ya está instalada, porque es un iPhone, o porque Chrome está en su
- * periodo de espera— el botón no aparece y en su lugar se explica cómo
- * hacerlo a mano. Un botón que no hace nada al pulsarlo es peor que no
- * tenerlo.
- *
- * SOLO EN EL CELULAR. Chrome de escritorio también manda `beforeinstallprompt`
- * —en el computador la aplicación se instala igual, en una ventana propia—,
- * así que el botón salía en la pantalla de ingreso del PC diciendo «instalar
- * la aplicación en este celular», que ahí no significa nada. Quien entra por
- * computador es administración y trabaja en el navegador. La pregunta de si
- * esto es un celular se le hace a `js/es-celular.js`, el mismo que usa la
- * pantalla de ingreso para decidir qué formulario mostrar: así las dos cosas
- * no pueden discrepar.
+ * El aviso en la página va en `#zona-instalar-app` (ingreso, inicio, testigo y candidato). En el computador no se muestra nada (`js/es-celular.js`).
+ * La detección de «otra aplicación» es por el user agent; lo que no se anuncia ahí (p. ej. un visor de Safari dentro de otra app) no se puede reconocer.
  */
 (function () {
-  let avisoGuardado = null;
+  if (window.InstalarApp) return;
 
-  /** ¿Ya se está usando como aplicación instalada? Entonces no hay nada que ofrecer. */
+  var CLAVE_CONTINUAR = 'instalar_continuar_aqui';   // sessionStorage: «Continuar aquí de todos modos»
+  var CLAVE_SIN_INSTALAR = 'instalar_sin_instalar';  // sessionStorage: «Ingresar sin instalar» (iPhone)
+  var CLAVE_YA = 'instalar_ya';                      // localStorage: 'persona' (tocó «Ya la instalé») o 'navegador' (avisó `appinstalled`)
+
+  var avisoGuardado = null;
+  var verAyuda = false;
+  var yaPregunto = false;
+
+  function agente() { return navigator.userAgent || ''; }
+  function esIOS(ua) {
+    ua = ua || agente();
+    return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+  }
+  function esAndroid(ua) { return /Android/i.test(ua || agente()); }
+
+  /** ¿Dentro de qué aplicación se abrió la página? Devuelve el nombre, o null si es un navegador normal. */
+  function navegadorInterno(ua) {
+    ua = ua || agente();
+    if (/FBAN|FBAV|FB_IAB/.test(ua)) return 'Facebook';
+    if (/Instagram/.test(ua)) return 'Instagram';
+    if (/WhatsApp/i.test(ua)) return 'WhatsApp';
+    if (/Telegram/i.test(ua)) return 'Telegram';
+    if (/\bLine\//.test(ua)) return 'Line';
+    if (/Android/i.test(ua) && /; wv\)/.test(ua)) return 'otra aplicación';
+    return null;
+  }
+
   function yaInstalada() {
-    return window.matchMedia('(display-mode: standalone)').matches ||
-      window.navigator.standalone === true;
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  }
+  function enCelular() { return typeof window.esCelular === 'function' && window.esCelular(); }
+  function esIngreso() { return /\/login\.html$/.test(location.pathname) || location.pathname === '/'; }
+
+  function leer(almacen, clave) { try { return window[almacen].getItem(clave); } catch (e) { return null; } }
+  function escribir(almacen, clave, v) { try { window[almacen].setItem(clave, v); } catch (e) { /* sin almacenamiento: vale solo esta vez */ } }
+  function borrar(almacen, clave) { try { window[almacen].removeItem(clave); } catch (e) { /* sin almacenamiento */ } }
+
+  /* ------------------------------------------------------------------ estilos ------------------------------------------------------------------ */
+  function estilos() {
+    if (document.getElementById('ia-estilos')) return;
+    var s = document.createElement('style');
+    s.id = 'ia-estilos';
+    s.textContent = [
+      '.ia-pantalla{position:fixed;inset:0;z-index:2147483000;visibility:visible;overflow-y:auto;background:#fff;color:#10233F;font-family:system-ui,-apple-system,sans-serif;text-align:center}',
+      '.ia-pantalla *{box-sizing:border-box}',
+      '.ia-caja{max-width:420px;margin:0 auto;padding:22px 20px 150px}',
+      '.ia-pantalla h2{margin:0 0 8px;font-size:1.35rem;line-height:1.25;color:#084298}',
+      '.ia-pantalla p{margin:0 0 12px;font-size:1rem;line-height:1.45}',
+      '.ia-boton{display:block;width:100%;border:0;border-radius:14px;padding:16px 14px;font-size:1.12rem;font-weight:700;text-align:center;text-decoration:none;cursor:pointer;background:#FFC300;color:#084298}',
+      '.ia-boton.ia-azul{background:#0B5ED7;color:#fff}',
+      '.ia-enlace{display:inline-block;background:none;border:0;padding:10px 8px;margin-top:6px;font-size:.95rem;color:#0B5ED7;text-decoration:underline;cursor:pointer}',
+      '.ia-url{width:100%;margin-top:10px;padding:10px;border:2px solid #0B5ED7;border-radius:10px;font-size:.9rem;color:#10233F;background:#fff}',
+      '.ia-paso{text-align:left;border:2px solid #0B5ED7;border-radius:14px;padding:12px;margin:0 0 12px}',
+      '.ia-paso h3{margin:0 0 8px;font-size:1.05rem;color:#084298;display:flex;gap:8px;align-items:center}',
+      '.ia-num{flex:0 0 28px;height:28px;border-radius:50%;background:#FFC300;color:#084298;display:flex;align-items:center;justify-content:center;font-weight:800}',
+      '.ia-paso svg{display:block;width:100%;height:auto;margin:6px 0 2px}',
+      '.ia-paso small{display:block;font-size:.88rem;line-height:1.4;color:#10233F}',
+      '.ia-flecha{position:fixed;z-index:2147483001;visibility:visible;width:44px;height:60px;pointer-events:none;animation:ia-rebote 1s ease-in-out infinite}',
+      '.ia-flecha.ia-abajo-derecha{right:10px;bottom:6px}',
+      '.ia-flecha.ia-abajo-centro{left:calc(50% - 22px);bottom:6px}',
+      '.ia-flecha.ia-arriba-derecha{right:10px;top:6px;transform:rotate(180deg);animation-name:ia-rebote-arriba}',
+      '@keyframes ia-rebote{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}',
+      '@keyframes ia-rebote-arriba{0%,100%{transform:rotate(180deg) translateY(0)}50%{transform:rotate(180deg) translateY(-12px)}}',
+      '@media (prefers-reduced-motion: reduce){.ia-flecha{animation:none}}',
+      '.ia-tarjeta{visibility:visible;border:2px solid #0B5ED7;border-radius:16px;padding:14px;background:#fff;color:#10233F;text-align:center;font-family:system-ui,-apple-system,sans-serif}',
+      '.ia-tarjeta p{margin:0 0 10px;font-size:.98rem;line-height:1.4;color:#10233F}',
+      '.ia-tarjeta .ia-ayuda{margin-top:8px;padding:10px;border-radius:10px;background:#FFF4CC;font-size:.92rem;text-align:left}'
+    ].join('');
+    document.head.appendChild(s);
   }
 
-  function contenedor() {
-    return document.getElementById('zona-instalar-app');
+  /* ------------------------------------------------------------------ dibujos (SVG, sin imágenes de fuera) ---------------------------------------- */
+  var FLECHA = '<svg viewBox="0 0 44 60" aria-hidden="true"><path d="M16 2h12v32h12L22 58 4 34h12z" fill="#FFC300" stroke="#084298" stroke-width="3" stroke-linejoin="round"/></svg>';
+  function iconoCompartir(x, y, color) {
+    return '<g transform="translate(' + x + ',' + y + ')" fill="none" stroke="' + color + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'
+      + '<path d="M6 10H3v16h18V10h-3"/><path d="M12 18V2"/><path d="M7 6l5-5 5 5"/></g>';
+  }
+  var DIBUJO_COMPARTIR_26 = '<svg viewBox="0 0 300 74" role="img" aria-label="Botón de tres puntos abajo a la derecha">'
+    + '<rect x="4" y="4" width="292" height="66" rx="14" fill="#EEF3FC"/>'
+    + '<rect x="16" y="22" width="206" height="32" rx="16" fill="#fff" stroke="#9BB8E8"/><text x="119" y="43" font-size="13" text-anchor="middle" fill="#10233F">la dirección de la página</text>'
+    + '<circle cx="258" cy="38" r="22" fill="#FFC300" stroke="#084298" stroke-width="3"/><g fill="#084298"><circle cx="248" cy="38" r="3.5"/><circle cx="258" cy="38" r="3.5"/><circle cx="268" cy="38" r="3.5"/></g></svg>';
+  var DIBUJO_COMPARTIR_ANTES = '<svg viewBox="0 0 300 74" role="img" aria-label="Botón Compartir abajo en el centro">'
+    + '<rect x="4" y="4" width="292" height="66" rx="14" fill="#EEF3FC"/>'
+    + '<g fill="none" stroke="#0B5ED7" stroke-width="3" stroke-linecap="round"><path d="M38 28l-10 10 10 10"/><path d="M86 28l10 10-10 10"/><rect x="204" y="29" width="20" height="18" rx="3"/><rect x="258" y="30" width="18" height="18" rx="3"/></g>'
+    + '<circle cx="150" cy="37" r="25" fill="#FFC300" stroke="#084298" stroke-width="3"/>' + iconoCompartir(138, 23, '#084298') + '</svg>';
+  var DIBUJO_AGREGAR = '<svg viewBox="0 0 300 112" role="img" aria-label="Opción Agregar a inicio">'
+    + '<rect x="4" y="4" width="292" height="104" rx="14" fill="#EEF3FC"/>'
+    + '<rect x="16" y="16" width="268" height="30" rx="8" fill="#fff"/><text x="30" y="36" font-size="13" fill="#7C8698">Copiar</text>'
+    + '<rect x="16" y="56" width="268" height="40" rx="8" fill="#FFC300" stroke="#084298" stroke-width="3"/><text x="30" y="81" font-size="15" font-weight="700" fill="#084298">Agregar a inicio</text>'
+    + '<g transform="translate(246,64)" fill="none" stroke="#084298" stroke-width="2.6" stroke-linecap="round"><rect width="24" height="24" rx="5"/><path d="M12 6v12M6 12h12"/></g></svg>';
+  var DIBUJO_ICONO = '<svg viewBox="0 0 300 112" role="img" aria-label="Botón Agregar y el ícono de la app">'
+    + '<rect x="4" y="4" width="292" height="104" rx="14" fill="#EEF3FC"/>'
+    + '<rect x="20" y="40" width="104" height="34" rx="17" fill="#FFC300" stroke="#084298" stroke-width="3"/><text x="72" y="62" font-size="15" font-weight="700" text-anchor="middle" fill="#084298">Agregar</text>'
+    + '<path d="M140 57h34m-10-9l11 9-11 9" fill="none" stroke="#0B5ED7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+    + '<rect x="204" y="20" width="58" height="58" rx="14" fill="#084298"/><path d="M219 50l10 10 19-22" fill="none" stroke="#FFC300" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'
+    + '<text x="233" y="96" font-size="13" text-anchor="middle" fill="#10233F">Estrategia</text></svg>';
+  var DIBUJO_SALIR_IOS = '<svg viewBox="0 0 240 230" role="img" aria-label="El menú de tres puntos arriba o la brújula de Safari abajo" style="display:block;width:100%;max-width:270px;margin:0 auto 12px;height:auto">'
+    + '<rect x="30" y="4" width="180" height="222" rx="24" fill="#EEF3FC" stroke="#084298" stroke-width="3"/>'
+    + '<rect x="44" y="52" width="152" height="12" rx="6" fill="#C9D8F2"/><rect x="44" y="76" width="120" height="12" rx="6" fill="#C9D8F2"/><rect x="44" y="100" width="140" height="12" rx="6" fill="#C9D8F2"/>'
+    + '<circle cx="180" cy="26" r="17" fill="#FFC300" stroke="#084298" stroke-width="3"/><g fill="#084298"><circle cx="172" cy="26" r="2.8"/><circle cx="180" cy="26" r="2.8"/><circle cx="188" cy="26" r="2.8"/></g>'
+    + '<circle cx="180" cy="199" r="18" fill="#FFC300" stroke="#084298" stroke-width="3"/><circle cx="180" cy="199" r="10" fill="none" stroke="#084298" stroke-width="2"/><path d="M185 194l-3 8-7 3 3-8z" fill="#084298"/>'
+    + '<path d="M96 40l52-12m-12-7l13 7-9 11" fill="none" stroke="#0B5ED7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+    + '<path d="M104 160l46 32m-14 1l15-1-5-14" fill="none" stroke="#0B5ED7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+    + '<text x="112" y="148" font-size="14" font-weight="700" text-anchor="middle" fill="#084298">toque aquí</text></svg>';
+
+  function crearPantalla(id, html) {
+    estilos();
+    quitarPantalla(id);
+    var d = document.createElement('div');
+    d.id = id; d.className = 'ia-pantalla'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="ia-caja">' + html + '</div>';
+    document.body.appendChild(d);
+    return d;
+  }
+  function quitarPantalla(id) {
+    var d = document.getElementById(id); if (d) d.remove();
+    var f = document.getElementById(id + '-flecha'); if (f) f.remove();
   }
 
-  /** Si la definición común no cargó, no se ofrece nada: quedarse sin botón
-   *  deja el camino del menú del navegador, que es como se hacía antes.
-   *  Ofrecerlo donde no corresponde sí crea un problema nuevo. */
-  function enCelular() {
-    return typeof window.esCelular === 'function' && window.esCelular();
+  /* ------------------------------------------------------------------ 1) dentro de otra aplicación ------------------------------------------------ */
+  function enlaceChrome() {
+    return 'intent://' + location.host + location.pathname + location.search + '#Intent;scheme=https;package=com.android.chrome;end';
   }
 
-  function pintarBoton() {
-    const zona = contenedor();
-    if (!zona || yaInstalada() || !enCelular()) return;
-    zona.innerHTML =
-      '<button type="button" class="btn-instalar-app" id="btn-instalar-app">' +
-      '📲 Instalar la aplicación en este celular</button>';
-    zona.style.display = 'block';
-    document.getElementById('btn-instalar-app').addEventListener('click', async () => {
-      if (!avisoGuardado) return;
-      avisoGuardado.prompt();
-      const { outcome } = await avisoGuardado.userChoice;
-      // El aviso es de un solo uso: se suelta pase lo que pase.
-      avisoGuardado = null;
-      if (outcome === 'accepted') zona.style.display = 'none';
-      else pintarAyuda();   // dijo que no: queda cómo hacerlo a mano
+  function copiarEnlace(caja) {
+    var url = location.href;
+    var aviso = caja.querySelector('.ia-copiado');
+    var aMano = function () {
+      var c = caja.querySelector('.ia-url');
+      c.hidden = false; c.value = url; c.focus(); c.select();
+      aviso.textContent = 'Mantenga presionado el enlace y elija «Copiar».';
+    };
+    if (!navigator.clipboard || !navigator.clipboard.writeText) { aMano(); return; }
+    navigator.clipboard.writeText(url).then(function () { aviso.textContent = 'Enlace copiado. Péguelo en el navegador.'; }, aMano);
+  }
+
+  function pantallaOtraApp() {
+    var ios = esIOS();
+    var comun = '<p class="ia-copiado" role="status"></p><input class="ia-url" readonly hidden aria-label="Enlace de la aplicación">';
+    var seguir = '<div><button type="button" class="ia-enlace ia-seguir">Continuar aquí de todos modos</button></div>';
+    var d = crearPantalla('ia-otra-app', ios
+      ? '<h2>Ábrala en Safari para instalar la app</h2>' + DIBUJO_SALIR_IOS
+        + '<p>Toque el menú <strong>···</strong> o la <strong>brújula de Safari</strong> y elija <strong>«Abrir en Safari»</strong> (o «Abrir en el navegador»).</p>'
+        + '<button type="button" class="ia-boton ia-azul ia-copiar">Copiar enlace</button>' + comun + seguir
+      : '<h2>Para instalar la app, ábrala en Chrome</h2><p>Aquí, dentro de otra aplicación, no se puede instalar.</p>'
+        + '<a class="ia-boton ia-chrome">Abrir en Chrome</a>'
+        + '<div><button type="button" class="ia-enlace ia-copiar">Copiar enlace</button></div>' + comun + seguir);
+    var chrome = d.querySelector('.ia-chrome'); if (chrome) chrome.setAttribute('href', enlaceChrome());
+    d.querySelector('.ia-copiar').addEventListener('click', function () { copiarEnlace(d); });
+    d.querySelector('.ia-seguir').addEventListener('click', function () {
+      escribir('sessionStorage', CLAVE_CONTINUAR, '1'); quitarPantalla('ia-otra-app');
     });
   }
 
-  /**
-   * Cuando no se puede ofrecer el botón, se dice cómo hacerlo a mano en vez de
-   * dejar la pantalla muda. Es lo que evita los «muchos intentos»: la persona
-   * sabe qué buscar en vez de adivinar.
-   */
-  function pintarAyuda() {
-    const zona = contenedor();
-    if (!zona || yaInstalada() || !enCelular()) return;
-    const esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    zona.innerHTML = esIOS
-      ? '<p class="nota-instalar-app">Para instalarla en un iPhone: toque <strong>Compartir</strong> ' +
-        '(el cuadro con la flecha) y luego <strong>Añadir a pantalla de inicio</strong>.</p>'
-      : '<p class="nota-instalar-app">Si no aparece el botón de instalar, abra el menú <strong>⋮</strong> ' +
-        'del navegador y elija <strong>Instalar aplicación</strong> o <strong>Añadir a pantalla de inicio</strong>.</p>';
-    zona.style.display = 'block';
+  /* ------------------------------------------------------------------ 2) iPhone: la guía --------------------------------------------------------- */
+  function zonaDeLaFlecha() {
+    var ua = agente();
+    if (/CriOS|EdgiOS|FxiOS/.test(ua)) return 'ia-arriba-derecha';
+    var v = /Version\/(\d+)/.exec(ua);
+    return v && Number(v[1]) >= 26 ? 'ia-abajo-derecha' : 'ia-abajo-centro';
   }
 
-  window.addEventListener('beforeinstallprompt', (evento) => {
-    // Sin esto el navegador muestra su propia barra, que en Android aparece
-    // abajo, chiquita y se va sola.
+  function abrirGuia(opciones) {
+    var antesDeIngresar = !!(opciones && opciones.antesDeIngresar);
+    if (!esIOS()) return;
+    var chromeIOS = /CriOS|EdgiOS|FxiOS/.test(agente());
+    var d = crearPantalla('ia-guia',
+      '<h2>Instale la app en su iPhone</h2>'
+      + '<p>' + (antesDeIngresar ? 'Hágalo <strong>antes de ingresar</strong>: lo que guarde en el navegador no pasa al ícono.' : 'Son tres pasos y queda un ícono en su pantalla.') + '</p>'
+      + '<div class="ia-paso"><h3><span class="ia-num">1</span>Toque Compartir</h3>'
+      + (chromeIOS ? '<small>En Chrome: el cuadro con la flecha, <strong>arriba a la derecha</strong>.</small>' : '')
+      + '<small><strong>iPhone nuevo (iOS 26):</strong> toque <strong>···</strong> abajo a la derecha y luego <strong>Compartir</strong>.</small>' + DIBUJO_COMPARTIR_26
+      + '<small><strong>iPhone anterior:</strong> toque el cuadro con la flecha, abajo en el centro.</small>' + DIBUJO_COMPARTIR_ANTES + '</div>'
+      + '<div class="ia-paso"><h3><span class="ia-num">2</span>«Agregar a inicio»</h3>' + DIBUJO_AGREGAR + '<small>Si no la ve, deslice la lista hacia arriba.</small></div>'
+      + '<div class="ia-paso"><h3><span class="ia-num">3</span>Toque «Agregar»</h3>' + DIBUJO_ICONO + '<small>Después, abra la app desde el ícono nuevo y ahí ingrese.</small></div>'
+      + '<button type="button" class="ia-enlace ia-cerrar">' + (antesDeIngresar ? 'Ingresar sin instalar' : 'Cerrar') + '</button>');
+    var f = document.createElement('div');
+    f.id = 'ia-guia-flecha'; f.className = 'ia-flecha ' + zonaDeLaFlecha(); f.innerHTML = FLECHA;
+    document.body.appendChild(f);
+    d.querySelector('.ia-cerrar').addEventListener('click', function () {
+      if (antesDeIngresar) escribir('sessionStorage', CLAVE_SIN_INSTALAR, '1');
+      quitarPantalla('ia-guia');
+    });
+  }
+
+  /* ------------------------------------------------------------------ el aviso dentro de la página ------------------------------------------------ */
+  function zona() { return document.getElementById('zona-instalar-app'); }
+  function ocultarZona() { var z = zona(); if (z) { z.innerHTML = ''; z.style.display = 'none'; } }
+
+  function pintar() {
+    var z = zona();
+    if (!z) return;
+    if (yaInstalada() || !enCelular() || leer('localStorage', CLAVE_YA)) { ocultarZona(); return; }
+    var ios = esIOS();
+    // En Android, sin aviso del navegador todavía, se espera un momento antes de decir nada.
+    if (!ios && !avisoGuardado && !yaPregunto) return;
+    estilos();
+    var cuerpo = ios
+      ? '<p>Instale la app en su iPhone y ábrala desde el ícono.</p><button type="button" class="ia-boton ia-ver-guia">Instalar la aplicación</button>'
+      : (avisoGuardado
+        ? '<button type="button" class="ia-boton" id="btn-instalar-app">Instalar la aplicación</button>'
+        : '<p>Instale la app para abrirla desde un ícono.</p><button type="button" class="ia-enlace ia-no-sale">No me aparece el botón</button>'
+          + (verAyuda ? '<div class="ia-ayuda">Abra el menú <strong>⋮</strong> de Chrome (arriba a la derecha) y elija <strong>Instalar aplicación</strong> o <strong>Agregar a la pantalla principal</strong>. Si ya la instaló, ábrala desde el ícono.</div>' : ''));
+    z.innerHTML = '<div class="ia-tarjeta">' + cuerpo + '<div><button type="button" class="ia-enlace ia-ya">Ya la instalé</button></div></div>';
+    z.style.display = 'block';
+    var guia = z.querySelector('.ia-ver-guia'); if (guia) guia.addEventListener('click', function () { abrirGuia(); });
+    var no = z.querySelector('.ia-no-sale'); if (no) no.addEventListener('click', function () { verAyuda = true; pintar(); });
+    z.querySelector('.ia-ya').addEventListener('click', function () { escribir('localStorage', CLAVE_YA, 'persona'); ocultarZona(); });
+    var boton = z.querySelector('#btn-instalar-app');
+    if (boton) boton.addEventListener('click', function () {
+      var aviso = avisoGuardado;
+      if (!aviso) return;
+      aviso.prompt();
+      Promise.resolve(aviso.userChoice).then(function (r) {
+        avisoGuardado = null;   // el aviso sirve una sola vez
+        yaPregunto = true;
+        if (r && r.outcome === 'accepted') ocultarZona(); else pintar();
+      });
+    });
+  }
+
+  window.addEventListener('beforeinstallprompt', function (evento) {
     evento.preventDefault();
     avisoGuardado = evento;
-    pintarBoton();
+    // Si el navegador vuelve a ofrecerla después de haberla instalado, es que la desinstalaron.
+    if (leer('localStorage', CLAVE_YA) === 'navegador') borrar('localStorage', CLAVE_YA);
+    pintar();
   });
-
-  // Instalada desde el botón o desde el menú del navegador: el ofrecimiento
-  // sobra a partir de aquí.
-  window.addEventListener('appinstalled', () => {
-    const zona = contenedor();
-    if (zona) zona.style.display = 'none';
+  window.addEventListener('appinstalled', function () {
     avisoGuardado = null;
+    escribir('localStorage', CLAVE_YA, 'navegador');
+    ocultarZona();
   });
 
-  // Si al cabo de un momento el navegador no ha avisado, se explica el camino
-  // manual. Dos segundos y medio: `beforeinstallprompt` llega en cuanto el
-  // service worker toma el control, que es casi siempre antes.
-  document.addEventListener('DOMContentLoaded', () => {
-    if (yaInstalada() || !enCelular()) return;
-    setTimeout(() => { if (!avisoGuardado) pintarAyuda(); }, 2500);
-  });
+  function arrancar() {
+    if (yaInstalada() || !(esIOS() || esAndroid())) return;
+    if (navegadorInterno()) {
+      if (!leer('sessionStorage', CLAVE_CONTINUAR)) pantallaOtraApp();
+      return;   // dentro de otra aplicación no hay nada que instalar
+    }
+    if (!enCelular()) return;
+    if (esIOS() && esIngreso() && !leer('sessionStorage', CLAVE_SIN_INSTALAR) && !leer('localStorage', CLAVE_YA)) abrirGuia({ antesDeIngresar: true });
+    pintar();
+    setTimeout(function () { yaPregunto = true; pintar(); }, 2500);
+  }
+
+  window.InstalarApp = {
+    navegadorInterno: navegadorInterno, yaInstalada: yaInstalada, esIOS: esIOS, esAndroid: esAndroid,
+    abrirGuia: abrirGuia, enlaceChrome: enlaceChrome
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arrancar); else arrancar();
 })();

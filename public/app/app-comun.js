@@ -11,6 +11,16 @@
 /* Orden 203: lo que se carga a mano va con la misma ?v= de este archivo, así sale de la copia del service worker sin preguntar al servidor. */
 const VERSION_APP = (() => { const s = (document.currentScript && document.currentScript.src) || ''; const i = s.indexOf('?v='); return i < 0 ? '' : s.slice(i); })();
 
+/* Orden 207: en todas las pantallas de /app/, la salida del navegador de WhatsApp y compañía (instalar-app.js) y el aviso de versión nueva (version-nueva.js). */
+document.addEventListener('DOMContentLoaded', () => {
+  for (const [global, ruta] of [['InstalarApp', '/js/instalar-app.js'], ['VersionNueva', '/js/version-nueva.js']]) {
+    if (window[global] || document.querySelector(`script[src^="${ruta}"]`)) continue;
+    const s = document.createElement('script');
+    s.src = ruta + VERSION_APP;
+    document.head.appendChild(s);
+  }
+});
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/service-worker.js').catch(() => {});

@@ -88,6 +88,13 @@ app.use(helmet({
   referrerPolicy: { policy: 'strict-origin-when-cross-origin' }
 }));
 
+/* Orden 207: la versión publicada, para el aviso «Hay una versión nueva». Sin sesión (va antes de `session`, así no crea filas), antes del candado de licencia
+   y sin caché. Va ANTES del límite general por IP: cada pantalla la consulta, y varios celulares del mismo operador comparten IP. El service worker no guarda nada de /api. */
+app.get('/api/version', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(require('./lib/versionApp').versionApp());
+});
+
 // Límite general de solicitudes por IP — una red de seguridad contra abuso
 // o scraping de la API, sin relación con el bloqueo por intentos fallidos
 // de /auth/login (ese es por cuenta, no por IP; los dos se complementan).
@@ -135,6 +142,9 @@ app.use(session({
     sameSite: 'lax'
   }
 }));
+
+// Orden 207: las sesiones de 30 días de la app instalada se renuevan con el uso y se cortan si cambia la clave o se desactiva la cuenta.
+app.use(require('./middleware/sesionInstalada').sesionInstalada);
 
 // --- CSRF: asigna token a la sesión y lo expone al frontend ---
 app.use(csrfToken);

@@ -26,7 +26,7 @@ const q = async (s, p) => (await pool.query(s, p))[0];
   const swCon = (ua) => { const vm = require('vm'); const ctx = { self: { navigator: { userAgent: ua }, addEventListener() {}, location: { origin: 'x' } }, URL }; vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(raiz, 'service-worker.js'), 'utf8') + ';this.f = esPantallaApp; this.v = CACHE_NAME;', ctx); return ctx; };
   const tel = swCon('Mozilla/5.0 (Linux; Android 14) Mobile'); const pc = swCon('Mozilla/5.0 (Windows NT 10.0)');
-  ok(tel.v === 'estrategia-v282', 'service worker v282', tel.v);
+  ok(tel.v === 'estrategia-v283', 'service worker v283', tel.v);
   ok(FUERA.every((f) => tel.f('/' + f + '.html')) && !FUERA.some((f) => pc.f('/' + f + '.html')) && pc.f('/app/inicio.html'), 'en el teléfono salen de la copia; en el computador siguen red primero');
 
   const { ids } = await sembrar(pool);

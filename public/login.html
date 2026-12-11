@@ -677,6 +677,7 @@
 <script src="/js/cuentas-dispositivo.js"></script>
 <script src="/js/cerrar-sesion.js"></script>
 <script src="/js/instalar-app.js"></script>
+<script src="/js/version-nueva.js"></script>
 <script>
   // EL SERVICE WORKER TAMBIÉN AQUÍ. Sin uno registrado, el navegador no
   // considera instalable la aplicación y nunca manda `beforeinstallprompt`:
@@ -1387,7 +1388,7 @@ formCoordinador.addEventListener('submit', async (e) => {
   try {
     // Mismo cuidado que en el otro formulario (parche 329): un cierre de sesión pendiente se presenta ANTES de entrar.
     if (window.CerrarSesion) await window.CerrarSesion.resolver(4000);
-    const r = await api('/auth/login-celular', { method: 'POST', body: { cedula, clave } });
+    const r = await api('/auth/login-celular', { method: 'POST', body: { cedula, clave, instalada: !!(window.InstalarApp && window.InstalarApp.yaInstalada()) } });
     if (r.requiereEleccionRol) {    // líder que además es testigo: elige con qué sombrero entra (el servidor manda las opciones)
       pintarEleccionRol(r.opciones);
       mostrarPaso('form-elegir-rol');
@@ -1460,7 +1461,7 @@ formCandidato.addEventListener('submit', async (e) => {
   try {
     // Parche 329: un cierre de sesión pendiente se presenta ANTES de entrar.
     if (window.CerrarSesion) await window.CerrarSesion.resolver(4000);
-    const r = await api('/auth/login', { method: 'POST', body: { email: campoCedulaCand.value.trim(), password: campoClaveCand.value, recordar: false } });
+    const r = await api('/auth/login', { method: 'POST', body: { email: campoCedulaCand.value.trim(), password: campoClaveCand.value, recordar: false, instalada: !!(window.InstalarApp && window.InstalarApp.yaInstalada()) } });
     if (r.requiereEleccionRol) {
       pintarEleccionRol(r.opciones);
       mostrarPaso('form-elegir-rol');

@@ -8,6 +8,7 @@ const { enviarCorreoRecuperacion, enviarCodigo2FA, nombreDeLaApp } = require('..
 const { enviarTelegramSuperadmin } = require('../config/telegram');
 const smsSvc = require('../config/sms');
 const { firmarTokenDispositivo } = require('../config/tokenDispositivo');
+const { fijarDuracion, conservarEstaSesion } = require('../middleware/sesionInstalada');   // orden 207
 const { reconocerEquipo, mensajeDeRechazo, equipoControlado } = require('../config/equiposAutorizados');
 const { esSuperadmin, ERROR_2FA_OBLIGATORIO } = require('../config/superadmin');
 const { esAdminCandidato } = require('../config/esCandidato');
@@ -124,14 +125,14 @@ async function registrarAuditoria(usuarioId, accion, detalle, ip) {
  * POST /api/auth/cerrar-pendiente y el servidor destruye esa sesión.
  *
  * Se borran antes los tokens que ya apuntaban a ESTA misma sesión: si otra persona inicia sesión sobre una cookie vieja, la sesión se REEMPLAZA y el
- * token del anterior no debe poder destruir la sesión de la persona nueva. También se purgan los de más de 8 días (la cookie más larga dura 7).
+ * token del anterior no debe poder destruir la sesión de la persona nueva. También se purgan los de más de 31 días (la cookie más larga, la de la app instalada, dura 30).
  * Devuelve el token, o null si la tabla todavía no existe (el parche llegó antes que `init-db`): iniciar sesión nunca falla por esto.
  */
 async function crearTokenCierre(req, usuarioId) {
   try {
     const token = crypto.randomBytes(32).toString('base64url');
     const hash = crypto.createHash('sha256').update(token).digest('hex');
-    await pool.query('DELETE FROM sesiones_cierre WHERE session_id = ? OR creado_en < NOW() - INTERVAL 8 DAY', [req.sessionID]);
+    await pool.query('DELETE FROM sesiones_cierre WHERE session_id = ? OR creado_en < NOW() - INTERVAL 31 DAY', [req.sessionID]);
     await pool.query('INSERT INTO sesiones_cierre (token_hash, session_id, usuario_id) VALUES (?, ?, ?)', [hash, req.sessionID, usuarioId]);
     return token;
   } catch (err) {
@@ -229,8 +230,11 @@ async function completarSesion(req, usuario, recordar, entrarComo) {
     es_candidato: usuario.rol === 'admin' && Number(usuario.es_candidato) === 1
   };
   req.tokenCierreNuevo = await crearTokenCierre(req, usuario.id);   // lo devuelven las dos respuestas de ingreso (login y verificar-2fa)
+  // Orden 207: 30 días si entró desde la app instalada (solo roles de campo y candidato); si no, 8 horas (o 7 días con «Recordar sesión»).
+  await fijarDuracion(req, usuario.rol, req.session.pideInstalada === true);
+  delete req.session.pideInstalada;
   if (recordar) {
-    req.session.cookie.maxAge = SIETE_DIAS_MS;
+    if (!req.session.appInstalada) req.session.cookie.maxAge = SIETE_DIAS_MS;
     return firmarTokenDispositivo(usuario.id, entrarComo);
   }
   return null;
@@ -376,6 +380,7 @@ async function iniciar2faOCompletarSesion(req, res, usuario, recordar, entrarCom
 
 router.post('/login', async (req, res) => {
   const { email, password, recordar } = req.body;
+  req.session.pideInstalada = req.body.instalada === true;   // orden 207 (el candidato entra por aquí con cédula y contraseña)
   if (!email || !password) {
     return res.status(400).json({ error: 'Email y contraseña son obligatorios.' });
   }
@@ -694,6 +699,7 @@ async function entrarPorBoton(req, res, { soloCoordinador = false } = {}) {
     // Marcas de ESTA sesión: entró por el botón (de ahí la pregunta del primer ingreso, sin pedir la clave actual) y, si fue con la contraseña de hoy, para explicárselo.
     req.session.puertaCelular = true;
     req.session.claveAntigua = !!viaAntigua;
+    req.session.pideInstalada = cuerpo.instalada === true;   // orden 207
 
     // Quien puede entrar con más de un sombrero (líder y además testigo) elige cuál, como en `POST /login` (y por esta puerta nunca entra como aspirante con sublicencia).
     if (['lider', 'sublider', 'aspirante_concejo'].includes(usuario.rol)) {
@@ -1298,6 +1304,7 @@ router.post('/cambiar-password', requireAuth, async (req, res) => {
       [nuevoHash, req.session.usuario.id]
     );
     req.session.usuario.debe_cambiar_password = false;
+    await conservarEstaSesion(req);
     await registrarAuditoria(req.session.usuario.id, 'cambio_password', 'Cambio voluntario de contraseña.', req.ip);
     res.json({ ok: true });
   } catch (err) {
@@ -1345,6 +1352,7 @@ router.post('/clave-celular/primera', requireAuth, async (req, res) => {
       const problema = problemaDeNuevaYRepetida(req.body.nueva, req.body.repetir);
       if (problema) return res.status(400).json({ error: problema });
       await fijarClaveCelular(pool, u.id, req.body.nueva);
+      await conservarEstaSesion(req);
       delete req.session.claveAntigua;
       await registrarAuditoria(u.id, 'clave_celular', 'Cambió su clave del celular (primer ingreso).', req.ip);
       return res.json({ ok: true, cambiada: true });
@@ -1379,6 +1387,7 @@ router.post('/cambiar-clave-celular', requireAuth, async (req, res) => {
     }
     await pool.query('DELETE FROM ingresos_celular_intentos WHERE cedula = ?', [limite]);
     await fijarClaveCelular(pool, u.id, nueva);
+    await conservarEstaSesion(req);
     delete req.session.claveAntigua;
     await registrarAuditoria(u.id, 'clave_celular', 'Cambió su clave del celular.', req.ip);
     res.json({ ok: true });

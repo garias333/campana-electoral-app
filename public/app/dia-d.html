@@ -255,6 +255,7 @@
 <body class="con-barra-fija">
 <div class="app-barra" id="app-barra"><div><h1>Día D</h1><p class="subt">Reporte de mi mesa</p></div></div>
 <main class="app-cuerpo">
+  <div id="zona-instalar-app" style="display:none; margin-bottom:16px;"></div>
 
   <div id="pantalla-carga" class="pantalla-carga">Cargando…</div>
 
@@ -361,6 +362,8 @@
     <div id="lista-mis-reportes"></div>
     <p id="vacio-mis-reportes" style="display:none; color:var(--muted); font-size:0.85rem;">Todavía no has enviado ningún reporte.</p>
 
+    <!-- Orden 207: el testigo no pasa por el menú de inicio, así que la casilla de avisos vive aquí. -->
+    <div id="caja-avisos-push" style="margin:14px 0; padding:14px; border-radius:var(--radio); box-shadow:var(--sombra); background:#fff;"></div>
     <!-- Ayuda (orden Manuales 2): el testigo no pasa por el menú de inicio, así que su manual se abre desde aquí. -->
     <a class="btn-app btn-app-secundario btn-app-espaciado" href="/ayuda.html" style="display:block; text-align:center; text-decoration:none; box-sizing:border-box;">Ayuda: mi manual</a>
     <!-- Cambiar mi clave (orden 66): el testigo no pasa por el menú de inicio, así que la opción vive aquí. Solo la ve quien entra por un botón (un testigo). -->
@@ -397,6 +400,8 @@
 <script src="/js/es-celular.js"></script>
 <script src="/app/app-comun.js"></script>
 <script src="/app/checkin.js"></script>
+<script src="/js/instalar-app.js"></script>
+<script src="/js/avisos-push.js"></script>
 <script>
 function escaparHtml(texto) {
   const div = document.createElement('div');
@@ -1368,6 +1373,10 @@ document.getElementById('form-reporte').addEventListener('submit', async (e) => 
   const usuario = await requerirSesionApp();
   if (!usuario) return;
   pintarBarraApp('Día D', 'Reporte de mi mesa', null);
+  {   // orden 207: si no hay nada que ofrecer (sin llaves de avisos) el recuadro se esconde
+    const caja = document.getElementById('caja-avisos-push');
+    montarAvisosPush(caja).catch(() => {}).then(() => { if (!caja.innerHTML) caja.style.display = 'none'; });
+  }
   if (['testigo', 'lider', 'sublider', 'coordinador', 'usuario', 'invitado', 'aspirante_concejo'].includes(usuario.rol_real || usuario.rol)) {
     const enlaceClave = document.getElementById('enlace-cambiar-clave');
     enlaceClave.hidden = false;
@@ -1383,7 +1392,7 @@ document.getElementById('form-reporte').addEventListener('submit', async (e) => 
       const msg = document.createElement('p');
       msg.id = 'dia-d-apagado'; msg.style.cssText = 'text-align:center; padding:30px 12px;';
       msg.textContent = 'El Día D no está activo en esta campaña.';
-      caja.replaceChildren(msg, ...['a[href="/ayuda.html"]', '#enlace-cambiar-clave', '#btn-cerrar-sesion'].map((s) => caja.querySelector(s)).filter(Boolean));
+      caja.replaceChildren(msg, ...['#caja-avisos-push', 'a[href="/ayuda.html"]', '#enlace-cambiar-clave', '#btn-cerrar-sesion'].map((s) => caja.querySelector(s)).filter(Boolean));
       document.getElementById('pantalla-carga').style.display = 'none';
       caja.style.display = 'block';
       return;
