@@ -8,7 +8,10 @@
  *      no da botón. En el ingreso del iPhone la guía va ANTES de entrar: lo que se guarda en Safari no pasa al ícono.
  *   3. Ya instalada (`display-mode: standalone` o `navigator.standalone`): no se muestra nada.
  *
- * El aviso en la página va en `#zona-instalar-app` (ingreso, inicio, testigo y candidato). En el computador no se muestra nada (`js/es-celular.js`).
+ * ORDEN 208: dentro de la app la invitación es un PANEL SOLO (pantalla completa) en la primera pantalla de cada rol (PRIMERAS_PANTALLAS; el invitado la pide
+ * desde registro-votante). «Ahora no» y «Seguir aquí» lo cierran hasta el próximo ingreso; «Ya la instalé» y `appinstalled`, para siempre. Quien lo cerró
+ * lo vuelve a abrir desde «Mi cuenta y ayuda» (`[data-instalar-app]`). El aviso dentro de la página (`#zona-instalar-app`) queda SOLO en el ingreso.
+ * En el computador no se muestra nada (`js/es-celular.js`).
  * La detección de «otra aplicación» es por el user agent; lo que no se anuncia ahí (p. ej. un visor de Safari dentro de otra app) no se puede reconocer.
  */
 (function () {
@@ -18,6 +21,10 @@
   var CLAVE_SIN_INSTALAR = 'instalar_sin_instalar';  // sessionStorage: «Ingresar sin instalar» (iPhone)
   var CLAVE_YA = 'instalar_ya';                      // localStorage: 'persona' (tocó «Ya la instalé») o 'navegador' (avisó `appinstalled`)
 
+  var CLAVE_AHORA_NO = 'instalar_ahora_no';          // sessionStorage: «Ahora no» / «Seguir aquí» (el ingreso la borra)
+  var PRIMERAS_PANTALLAS = ['/app/inicio.html', '/app/dia-d.html', '/app/candidato.html', '/app/admin-panel.html'];
+
+  var estadoPanel = null;   // null (cerrado) | 'mirando' | 'instalar' | 'instalada' | 'instalando' | 'listo'
   var avisoGuardado = null;
   var verAyuda = false;
   var yaPregunto = false;
@@ -80,7 +87,12 @@
       '@media (prefers-reduced-motion: reduce){.ia-flecha{animation:none}}',
       '.ia-tarjeta{visibility:visible;border:2px solid #0B5ED7;border-radius:16px;padding:14px;background:#fff;color:#10233F;text-align:center;font-family:system-ui,-apple-system,sans-serif}',
       '.ia-tarjeta p{margin:0 0 10px;font-size:.98rem;line-height:1.4;color:#10233F}',
-      '.ia-tarjeta .ia-ayuda{margin-top:8px;padding:10px;border-radius:10px;background:#FFF4CC;font-size:.92rem;text-align:left}'
+      '.ia-tarjeta .ia-ayuda{margin-top:8px;padding:10px;border-radius:10px;background:#FFF4CC;font-size:.92rem;text-align:left}',
+      '#ia-panel .ia-caja{padding-top:calc(28px + env(safe-area-inset-top))}',
+      '.ia-logo{display:block;width:88px;height:88px;border-radius:20px;margin:0 auto 16px}',
+      '.ia-pie{display:flex;justify-content:center;gap:18px;margin-top:18px}',
+      '.ia-pie .ia-enlace{font-size:.92rem}',
+      '.ia-dibujo{display:block;width:100%;height:auto;margin:10px 0}'
     ].join('');
     document.head.appendChild(s);
   }
@@ -110,6 +122,12 @@
     + '<path d="M140 57h34m-10-9l11 9-11 9" fill="none" stroke="#0B5ED7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
     + '<rect x="204" y="20" width="58" height="58" rx="14" fill="#084298"/><path d="M219 50l10 10 19-22" fill="none" stroke="#FFC300" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'
     + '<text x="233" y="96" font-size="13" text-anchor="middle" fill="#10233F">Estrategia</text></svg>';
+  var DIBUJO_MENU_ANDROID = '<svg class="ia-dibujo" viewBox="0 0 300 150" role="img" aria-label="Menú de tres puntos arriba a la derecha y la opción Instalar app">'
+    + '<rect x="4" y="4" width="292" height="142" rx="14" fill="#EEF3FC"/>'
+    + '<rect x="16" y="18" width="224" height="30" rx="15" fill="#fff" stroke="#9BB8E8"/><text x="128" y="38" font-size="13" text-anchor="middle" fill="#10233F">la dirección de la página</text>'
+    + '<circle cx="268" cy="33" r="20" fill="#FFC300" stroke="#084298" stroke-width="3"/><g fill="#084298"><circle cx="268" cy="23" r="3.2"/><circle cx="268" cy="33" r="3.2"/><circle cx="268" cy="43" r="3.2"/></g>'
+    + '<rect x="108" y="62" width="176" height="74" rx="10" fill="#fff" stroke="#9BB8E8"/><text x="122" y="82" font-size="13" fill="#7C8698">Pestaña nueva</text>'
+    + '<rect x="114" y="92" width="164" height="36" rx="8" fill="#FFC300" stroke="#084298" stroke-width="3"/><text x="126" y="115" font-size="15" font-weight="700" fill="#084298">Instalar app</text></svg>';
   var DIBUJO_SALIR_IOS = '<svg viewBox="0 0 240 230" role="img" aria-label="El menú de tres puntos arriba o la brújula de Safari abajo" style="display:block;width:100%;max-width:270px;margin:0 auto 12px;height:auto">'
     + '<rect x="30" y="4" width="180" height="222" rx="24" fill="#EEF3FC" stroke="#084298" stroke-width="3"/>'
     + '<rect x="44" y="52" width="152" height="12" rx="6" fill="#C9D8F2"/><rect x="44" y="76" width="120" height="12" rx="6" fill="#C9D8F2"/><rect x="44" y="100" width="140" height="12" rx="6" fill="#C9D8F2"/>'
@@ -176,30 +194,119 @@
     return v && Number(v[1]) >= 26 ? 'ia-abajo-derecha' : 'ia-abajo-centro';
   }
 
-  function abrirGuia(opciones) {
-    var antesDeIngresar = !!(opciones && opciones.antesDeIngresar);
-    if (!esIOS()) return;
+  function pasosIphone() {
     var chromeIOS = /CriOS|EdgiOS|FxiOS/.test(agente());
-    var d = crearPantalla('ia-guia',
-      '<h2>Instale la app en su iPhone</h2>'
-      + '<p>' + (antesDeIngresar ? 'Hágalo <strong>antes de ingresar</strong>: lo que guarde en el navegador no pasa al ícono.' : 'Son tres pasos y queda un ícono en su pantalla.') + '</p>'
-      + '<div class="ia-paso"><h3><span class="ia-num">1</span>Toque Compartir</h3>'
+    return '<div class="ia-paso"><h3><span class="ia-num">1</span>Toque Compartir</h3>'
       + (chromeIOS ? '<small>En Chrome: el cuadro con la flecha, <strong>arriba a la derecha</strong>.</small>' : '')
       + '<small><strong>iPhone nuevo (iOS 26):</strong> toque <strong>···</strong> abajo a la derecha y luego <strong>Compartir</strong>.</small>' + DIBUJO_COMPARTIR_26
       + '<small><strong>iPhone anterior:</strong> toque el cuadro con la flecha, abajo en el centro.</small>' + DIBUJO_COMPARTIR_ANTES + '</div>'
       + '<div class="ia-paso"><h3><span class="ia-num">2</span>«Agregar a inicio»</h3>' + DIBUJO_AGREGAR + '<small>Si no la ve, deslice la lista hacia arriba.</small></div>'
-      + '<div class="ia-paso"><h3><span class="ia-num">3</span>Toque «Agregar»</h3>' + DIBUJO_ICONO + '<small>Después, abra la app desde el ícono nuevo y ahí ingrese.</small></div>'
-      + '<button type="button" class="ia-enlace ia-cerrar">' + (antesDeIngresar ? 'Ingresar sin instalar' : 'Cerrar') + '</button>');
+      + '<div class="ia-paso"><h3><span class="ia-num">3</span>Toque «Agregar»</h3>' + DIBUJO_ICONO + '<small>Después, abra la app desde el ícono nuevo y ahí ingrese.</small></div>';
+  }
+
+  function ponerFlecha(id) {
     var f = document.createElement('div');
-    f.id = 'ia-guia-flecha'; f.className = 'ia-flecha ' + zonaDeLaFlecha(); f.innerHTML = FLECHA;
+    f.id = id + '-flecha'; f.className = 'ia-flecha ' + zonaDeLaFlecha(); f.innerHTML = FLECHA;
     document.body.appendChild(f);
+  }
+
+  function abrirGuia(opciones) {
+    var antesDeIngresar = !!(opciones && opciones.antesDeIngresar);
+    if (!esIOS()) return;
+    var d = crearPantalla('ia-guia',
+      '<h2>Instale la app en su iPhone</h2>'
+      + '<p>' + (antesDeIngresar ? 'Hágalo <strong>antes de ingresar</strong>: lo que guarde en el navegador no pasa al ícono.' : 'Son tres pasos y queda un ícono en su pantalla.') + '</p>'
+      + pasosIphone()
+      + '<button type="button" class="ia-enlace ia-cerrar">' + (antesDeIngresar ? 'Ingresar sin instalar' : 'Cerrar') + '</button>');
+    ponerFlecha('ia-guia');
     d.querySelector('.ia-cerrar').addEventListener('click', function () {
       if (antesDeIngresar) escribir('sessionStorage', CLAVE_SIN_INSTALAR, '1');
       quitarPantalla('ia-guia');
     });
   }
 
-  /* ------------------------------------------------------------------ el aviso dentro de la página ------------------------------------------------ */
+  /* ------------------------------------------------------------------ el panel solo (orden 208) --------------------------------------------------- */
+  /** ¿Tiene sentido ofrecer la instalación en este aparato? (La tarjeta de «Mi cuenta y ayuda» sale con esto.) */
+  function puedeOfrecer() {
+    return !yaInstalada() && (esIOS() || esAndroid()) && !navegadorInterno() && enCelular() && !leer('localStorage', CLAVE_YA);
+  }
+
+  /** Android: ¿esta app ya está instalada, aunque se esté mirando desde el navegador? (`related_applications` del manifest). */
+  function instaladaEnElAparato() {
+    if (!navigator.getInstalledRelatedApps) return Promise.resolve(false);
+    return new Promise(function (ok) {
+      setTimeout(function () { ok(false); }, 1500);
+      navigator.getInstalledRelatedApps().then(function (l) { ok(!!(l && l.length)); }, function () { ok(false); });
+    });
+  }
+
+  function quitarTarjetas() {
+    var t = document.querySelectorAll('[data-instalar-app]');
+    for (var i = 0; i < t.length; i++) t[i].remove();
+  }
+
+  function cerrarPanel() { estadoPanel = null; quitarPantalla('ia-panel'); }
+
+  function abrirPanel() {
+    if (document.getElementById('ia-panel')) return;
+    estadoPanel = 'mirando';
+    pintarPanel();
+    instaladaEnElAparato().then(function (si) {
+      if (estadoPanel !== 'mirando') return;
+      estadoPanel = si ? 'instalada' : 'instalar';
+      pintarPanel();
+      if (!si && !esIOS()) setTimeout(function () { yaPregunto = true; pintarPanel(); }, 2500);
+    });
+  }
+
+  function pintarPanel() {
+    if (!estadoPanel) return;
+    var ios = esIOS();
+    var mensaje = { instalada: 'Ya tiene la app instalada: ábrala desde el ícono', instalando: 'Instalando la aplicación…', listo: 'Listo. Abra la app desde el ícono en su pantalla de inicio' }[estadoPanel];
+    var html = '<img class="ia-logo" src="/app/icons/icon-192.png" alt="">';
+    if (mensaje) {
+      html += '<h2>' + mensaje + '</h2><button type="button" class="ia-boton ia-azul ia-seguir-aqui">Seguir aquí</button>';
+    } else {
+      html += '<h2>Instale la aplicación en este celular</h2><p>Entra más rápido, sin clave cada día, y recibe avisos.</p>';
+      if (estadoPanel === 'instalar') {
+        if (ios) html += pasosIphone();
+        else if (avisoGuardado) html += '<button type="button" class="ia-boton ia-instalar">Instalar la aplicación</button>';
+        else if (yaPregunto) html += '<p>Abra el menú <strong>⋮</strong> de Chrome (arriba a la derecha) y toque <strong>«Instalar app»</strong> o «Agregar a la pantalla principal».</p>' + DIBUJO_MENU_ANDROID;
+        else html += '<p>Un momento…</p>';
+      }
+      html += '<div class="ia-pie"><button type="button" class="ia-enlace ia-ya-instale">Ya la instalé</button><button type="button" class="ia-enlace ia-ahora-no">Ahora no</button></div>';
+    }
+    var d = crearPantalla('ia-panel', html);
+    if (ios && estadoPanel === 'instalar') ponerFlecha('ia-panel');
+
+    var al = function (clase, hacer) { var b = d.querySelector(clase); if (b) b.addEventListener('click', hacer); };
+    var porAhora = function () { escribir('sessionStorage', CLAVE_AHORA_NO, '1'); cerrarPanel(); };
+    al('.ia-ahora-no', porAhora);
+    al('.ia-seguir-aqui', porAhora);
+    al('.ia-ya-instale', function () { escribir('localStorage', CLAVE_YA, 'persona'); quitarTarjetas(); cerrarPanel(); });
+    al('.ia-instalar', function () {
+      var aviso = avisoGuardado;
+      if (!aviso) return;
+      aviso.prompt();
+      Promise.resolve(aviso.userChoice).then(function (r) {
+        avisoGuardado = null;   // el aviso sirve una sola vez
+        yaPregunto = true;
+        if (estadoPanel !== 'instalar') return;
+        if (r && r.outcome === 'accepted') estadoPanel = 'instalando';
+        pintarPanel();
+      });
+    });
+  }
+
+  // «Mi cuenta y ayuda»: delegado, porque el menú se pinta (y se repinta desde su copia) después.
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-instalar-app]') : null;
+    if (!t) return;
+    e.preventDefault();
+    abrirPanel();
+  });
+
+  /* ------------------------------------------------------------------ el aviso dentro de la página (solo el ingreso) ------------------------------ */
   function zona() { return document.getElementById('zona-instalar-app'); }
   function ocultarZona() { var z = zona(); if (z) { z.innerHTML = ''; z.style.display = 'none'; } }
 
@@ -241,14 +348,18 @@
     // Si el navegador vuelve a ofrecerla después de haberla instalado, es que la desinstalaron.
     if (leer('localStorage', CLAVE_YA) === 'navegador') borrar('localStorage', CLAVE_YA);
     pintar();
+    if (estadoPanel === 'instalar') pintarPanel();
   });
   window.addEventListener('appinstalled', function () {
     avisoGuardado = null;
     escribir('localStorage', CLAVE_YA, 'navegador');
     ocultarZona();
+    quitarTarjetas();
+    if (estadoPanel) { estadoPanel = 'listo'; pintarPanel(); }
   });
 
   function arrancar() {
+    if (esIngreso()) borrar('sessionStorage', CLAVE_AHORA_NO);   // cada ingreso vuelve a ofrecerla mientras no esté instalada
     if (yaInstalada() || !(esIOS() || esAndroid())) return;
     if (navegadorInterno()) {
       if (!leer('sessionStorage', CLAVE_CONTINUAR)) pantallaOtraApp();
@@ -256,13 +367,21 @@
     }
     if (!enCelular()) return;
     if (esIOS() && esIngreso() && !leer('sessionStorage', CLAVE_SIN_INSTALAR) && !leer('localStorage', CLAVE_YA)) abrirGuia({ antesDeIngresar: true });
+    if (PRIMERAS_PANTALLAS.indexOf(location.pathname) >= 0) ofrecerPanel();
+    if (!zona()) return;
     pintar();
     setTimeout(function () { yaPregunto = true; pintar(); }, 2500);
   }
 
+  /** El panel, si toca: celular sin instalar, fuera de otra aplicación, sin «Ya la instalé» y sin «Ahora no» en este ingreso. */
+  function ofrecerPanel() {
+    if (puedeOfrecer() && !leer('sessionStorage', CLAVE_AHORA_NO)) abrirPanel();
+  }
+
   window.InstalarApp = {
     navegadorInterno: navegadorInterno, yaInstalada: yaInstalada, esIOS: esIOS, esAndroid: esAndroid,
-    abrirGuia: abrirGuia, enlaceChrome: enlaceChrome
+    abrirGuia: abrirGuia, enlaceChrome: enlaceChrome,
+    puedeOfrecer: puedeOfrecer, ofrecerPanel: ofrecerPanel, abrirPanel: abrirPanel
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arrancar); else arrancar();
 })();

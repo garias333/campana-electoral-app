@@ -223,6 +223,7 @@
 <script src="/js/cuentas-dispositivo.js"></script>
 <script src="/js/cerrar-sesion.js"></script>
 <script src="/js/es-celular.js"></script>
+<script src="/js/instalar-app.js"></script>
 <script src="/app/app-comun.js"></script>
 <script src="/js/consulta-censo.js"></script>
 <script src="/app/pasos-formulario.js"></script>
@@ -974,6 +975,8 @@ document.getElementById('btn-registrar-otro').addEventListener('click', () => {
 
 (async () => {
   const usuario = await requerirSesionApp();
+  // Orden 208: para el Invitado esta es la primera pantalla (aquí cae al ingresar).
+  if (usuario && usuario.rol === 'invitado' && window.InstalarApp) window.InstalarApp.ofrecerPanel();
   if (!usuario) return;
   if (usuario.rol === 'invitado') {      // el invitado no tiene menú de inicio: su opción de cambiar la clave vive aquí
     const enlaceClave = document.getElementById('enlace-cambiar-clave');

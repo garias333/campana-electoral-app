@@ -32,6 +32,7 @@
 <script src="/js/cuentas-dispositivo.js"></script>
 <script src="/app/app-comun.js"></script>
 <script src="/js/es-celular.js"></script>
+<script src="/js/instalar-app.js"></script>
 <script src="/app/candidato-nav.js"></script>
 <script>
 let usuario = null;
@@ -43,7 +44,7 @@ function tarjeta(t) {
   const globo = t.globo ? '<span class="globo" aria-label="' + cEsc(t.globo) + ' vencidas">' + cEsc(t.globo) + '</span>' : '';
   const interior = globo + '<div class="icono" aria-hidden="true">' + t.ic + '</div><div class="texto"><strong>' + cEsc(t.texto) + '</strong></div>';
   if (t.href) return '<a class="menu-boton" href="' + cEsc(t.href) + '">' + interior + '</a>';
-  return '<button type="button" class="menu-boton' + (t.accion === 'salir' ? ' btn-cerrar-sesion' : '') + '" data-accion="' + cEsc(t.accion) + '">' + interior + '</button>';
+  return '<button type="button" class="menu-boton' + (t.accion === 'salir' ? ' btn-cerrar-sesion' : '') + '" data-accion="' + cEsc(t.accion) + '"' + (t.accion === 'instalar' ? ' data-instalar-app' : '') + '>' + interior + '</button>';
 }
 function pintarMenu(s) {
   // Orden 81: el administrador que también es el candidato ve arriba «Modo administrador», que lo lleva a la app de administración del celular (allí, «Modo candidato» lo regresa).
@@ -68,6 +69,7 @@ function pintarMenu(s) {
       s.politica && { ic: '🔒', texto: 'Política de privacidad', href: '/app/politica-privacidad.html' },
       s.legislacion && { ic: '⚖️', texto: 'Legislación', href: '/app/legislacion.html' },
       { ic: '❔', texto: 'Ayuda', href: '/ayuda.html?app=1' },
+      window.InstalarApp && window.InstalarApp.puedeOfrecer() && { ic: '📲', texto: 'Instalar la aplicación', accion: 'instalar' },
       { ic: '🚪', texto: 'Cerrar sesión', accion: 'salir' } ] },
   ]);
   document.getElementById('menu-app').innerHTML = grupos

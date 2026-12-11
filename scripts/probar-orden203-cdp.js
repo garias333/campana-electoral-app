@@ -187,7 +187,7 @@ const q = async (s, p) => (await pool.query(s, p))[0];
     console.log('\n[Con service worker y sin señal]');
     await p.cmd('Network.setBypassServiceWorker', { bypass: false });
     await entrar('coordinador'); await ir('/app/inicio.html', MENU); await hasta('!!navigator.serviceWorker.controller'); await espera(2500); await ir('/app/inicio.html', MENU);
-    const guardadas = await p.ev("caches.open('estrategia-v283').then(c => c.keys()).then(k => k.map(r => new URL(r.url)).filter(u => /^\\/app\\/[^/]+\\.html$/.test(u.pathname)).length)");
+    const guardadas = await p.ev("caches.open('estrategia-v284').then(c => c.keys()).then(k => k.map(r => new URL(r.url)).filter(u => /^\\/app\\/[^/]+\\.html$/.test(u.pathname)).length)");
     ok(guardadas >= 30, `pantallas de /app/ en la copia del service worker: ${guardadas}`);
     ok(await hasta(MENU), 'el Inicio quedó listo antes de cortar', await p.ev("({ r: location.pathname, c: !!navigator.serviceWorker.controller, h: document.body.innerText.slice(0, 200), e: sessionStorage.getItem('p_err') })"));
     srv.kill('SIGKILL'); await espera(800);

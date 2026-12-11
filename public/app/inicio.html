@@ -62,10 +62,6 @@
 
   <nav class="menu-app" id="menu-app"></nav>
 
-  <!-- Ofrecer la instalación también desde dentro: quien entró por el
-       navegador y todavía no la tiene instalada, la instala de un toque. -->
-  <div id="zona-instalar-app" style="display:none; margin-top:18px;"></div>
-
   <button class="btn-app btn-app-secundario btn-app-espaciado btn-cerrar-sesion" id="btn-cerrar-sesion">Cerrar sesión</button>
 </main>
 
@@ -287,6 +283,7 @@ const ORDEN_MENU_APP = {
   '/app/politica-privacidad.html': [5, 2], '/contenido.html?clave=politica_privacidad': [5, 2],
   '/app/legislacion.html': [5, 3],
   '/ayuda.html': [5, 4],
+  '#instalar-app': [5, 4.5],
   '/app/admin-panel.html?celular=1': [5, 5]
 };
 const GRUPO_APP_SIN_LUGAR = 45;
@@ -337,7 +334,7 @@ function tituloGrupoMenuApp(g, rol) {
 
 function tarjetaMenuApp(it) {
   return `
-    <a class="menu-boton" href="${it.href}">
+    <a class="menu-boton" href="${it.href}"${it.href === '#instalar-app' ? ' data-instalar-app' : ''}>
       <div class="icono" aria-hidden="true">${it.icono}</div>
       <div class="texto"><strong>${it.titulo}</strong><span>${it.subtitulo}</span></div>
       ${it.insigniaAvisos ? '<span id="insignia-avisos" class="insignia-menu" hidden></span>' : ''}
@@ -360,6 +357,8 @@ function pintarMenu(rol, modulosPermitidos, esAspirante, complementos) {
                               && (!it.soloAdminCandidato || window.__esAdminCandidato === true)
                               && (!it.soloDireccion || window.__tareasDireccion === true)
                               && (!it.soloSiPuedeAgregarLideres || window.__puedeAgregarLideres !== false));   // orden 184: la dirección puede no habilitarlo
+  // Orden 208: quien cerró el panel de instalar lo vuelve a abrir desde «Mi cuenta y ayuda» (solo si no está instalada).
+  if (window.InstalarApp && window.InstalarApp.puedeOfrecer()) items.push({ href: '#instalar-app', icono: '📲', titulo: 'Instalar la aplicación', subtitulo: 'Un ícono en este celular' });
   document.getElementById('menu-app').removeAttribute('data-tr-copia');   // orden 203: esto ya es lo de ahora, no la copia
   document.getElementById('menu-app').innerHTML = agruparMenuApp(items, rol)
     .map(grupo => `<section class="menu-grupo"><h2 class="menu-grupo-titulo">${tituloGrupoMenuApp(grupo.g, rol)}</h2>`

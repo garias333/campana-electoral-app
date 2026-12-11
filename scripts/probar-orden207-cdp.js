@@ -48,7 +48,7 @@ async function probarServiceWorker() {
   const resp = (nombre, status = 200) => ({ nombre, status, ok: status < 400, redirected: false, clone() { return this; } });
   const tras = (ms, v) => () => new Promise((si) => setTimeout(() => si(v), ms));
   let a = await correr(tras(50, resp('red')), true);
-  ok(a.v === 'estrategia-v283', 'versión estrategia-v283', a.v);
+  ok(a.v === 'estrategia-v284', 'versión estrategia-v284', a.v);
   ok(a.r === 'red', 'con señal sale lo del servidor, aunque haya copia', a);
   a = await correr(tras(6000, resp('red')), true);
   ok(a.r === 'copia' && a.ms >= 2900 && a.ms < 3600, 'señal lenta: a los 3 s sale la copia', a);
@@ -163,10 +163,10 @@ async function probarSesion(BASE, ids) {
     const v = await fetch(BASE + '/api/version');
     const vj = await v.json();
     const parche = fs.readFileSync(path.join(__dirname, '..', '.version-parche'), 'utf8').trim();
-    ok(v.status === 200 && vj.version === parche && vj.sw === 'estrategia-v283' && v.headers.get('cache-control') === 'no-store' && !v.headers.getSetCookie().length,
+    ok(v.status === 200 && vj.version === parche && vj.sw === 'estrategia-v284' && v.headers.get('cache-control') === 'no-store' && !v.headers.getSetCookie().length,
       'sin sesión, no-store, sin cookie', { vj, c: v.headers.get('cache-control') });
     const html = await (await fetch(BASE + '/login.html')).text();
-    ok(html.includes(`<meta name="app-version" content="${parche}|estrategia-v283">`), 'la pantalla sale con su versión escrita');
+    ok(html.includes(`<meta name="app-version" content="${parche}|estrategia-v284">`), 'la pantalla sale con su versión escrita');
 
     await probarSesion(BASE, ids);
 
@@ -266,9 +266,10 @@ async function probarSesion(BASE, ids) {
 
     console.log('\n[Testigo y candidato]');
     for (const [quien, ruta] of [['testigo', '/app/dia-d.html'], ['candidato', '/app/candidato.html']]) {
-      const n = await abrir(UA.safari17); await n.entrar(quien); await n.ir(ruta, "!!document.querySelector('#zona-instalar-app .ia-ver-guia') && !document.getElementById('app-oculta-hasta-sesion')"); await espera(1500);
-      ok(await n.p.ev("(() => { const b = document.querySelector('.ia-ver-guia'); return !!b && b.getClientRects().length > 0 && !document.getElementById('ia-guia'); })()"), `${quien} (iPhone): botón de instalar sin tapar la pantalla`);
+      const n = await abrir(UA.safari17); await n.entrar(quien); await n.ir(ruta, "!!document.getElementById('ia-panel') && !document.getElementById('app-oculta-hasta-sesion')"); await espera(1500);
+      ok(await n.p.ev("(() => { const d = document.getElementById('ia-panel'); return !!d && d.querySelectorAll('.ia-paso').length === 3 && !document.getElementById('zona-instalar-app'); })()"), `${quien} (iPhone): panel con la guía (orden 208), sin recuadro en la pantalla`);
       await n.foto(`4-${quien}-iphone.jpg`);
+      await n.p.ev("document.querySelector('.ia-ahora-no').click()");
       if (quien === 'testigo') {
         await n.hasta("!!document.querySelector('#caja-avisos-push .ver-guia-instalar')");
         await n.p.ev("document.getElementById('caja-avisos-push').scrollIntoView({ block: 'center' })"); await espera(300); await n.foto('5-testigo-iphone-avisos.jpg');
@@ -313,7 +314,7 @@ async function probarSesion(BASE, ids) {
       await n.ir('/app/mis-avisos.html', "!!window.VersionNueva && !!navigator.serviceWorker.controller");
       ok(await n.p.ev("!document.getElementById('barra-version-nueva')"), 'misma versión: sin barra');
       await n.p.ev("localStorage.setItem('marca_prueba', 'sigo'); new Promise((si, no) => { const r = indexedDB.open('estrategia_offline'); r.onupgradeneeded = () => r.result.createObjectStore('prueba207', { keyPath: 'clienteUuid' }); r.onsuccess = () => { const db = r.result; const s = db.objectStoreNames[0]; const t = db.transaction(s, 'readwrite'); t.objectStore(s).put({ clienteUuid: 'pendiente-207', usuarioId: 999999, nombre: 'Registro sin señal' }); t.oncomplete = () => { sessionStorage.setItem('almacen207', s); db.close(); si(1); }; t.onerror = () => no(t.error); }; r.onerror = () => no(r.error); })");
-      await n.p.ev("caches.open('estrategia-v283').then((c) => c.put('/marca-vieja', new Response('vieja')))");
+      await n.p.ev("caches.open('estrategia-v284').then((c) => c.put('/marca-vieja', new Response('vieja')))");
       await n.p.ev("sessionStorage.setItem('version_falsa', '1'); document.dispatchEvent(new Event('visibilitychange'))");
       ok(await n.hasta("!!document.getElementById('barra-version-nueva')"), 'al volver del segundo plano sale la barra');
       await n.foto('7-version-nueva.jpg');
@@ -331,8 +332,8 @@ async function probarSesion(BASE, ids) {
       ok(!!q207 && q207.nombre === 'Registro sin señal', 'el registro pendiente de IndexedDB sigue ahí', q207);
       ok(await n.p.ev("localStorage.getItem('marca_prueba') === 'sigo'"), 'localStorage intacto');
       ok(await n.p.ev("fetch('/api/auth/me').then((r) => r.status === 200)"), 'la sesión (cookie) sigue');
-      ok(await n.hasta("caches.open('estrategia-v283').then((c) => Promise.all([c.match('/marca-vieja'), c.match('/js/offline-utils.js')])).then(([v, j]) => !v && !!j)"), 'se borró la caché vieja y se volvió a guardar lo que sirve sin señal');
-      ok(await n.p.ev("caches.open('estrategia-v283').then((c) => c.keys()).then((k) => !k.some((r) => r.url.includes('/api/')))"), 'el service worker no guarda nada de /api');
+      ok(await n.hasta("caches.open('estrategia-v284').then((c) => Promise.all([c.match('/marca-vieja'), c.match('/js/offline-utils.js')])).then(([v, j]) => !v && !!j)"), 'se borró la caché vieja y se volvió a guardar lo que sirve sin señal');
+      ok(await n.p.ev("caches.open('estrategia-v284').then((c) => c.keys()).then((k) => !k.some((r) => r.url.includes('/api/')))"), 'el service worker no guarda nada de /api');
       n.p.cerrar();
     }
   } catch (e) {
