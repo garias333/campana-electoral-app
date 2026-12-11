@@ -97,6 +97,9 @@ async function api(path, opciones = {}) {
       // Si YA estamos en login.html, redirigir ahí mismo recargaría la
       // misma página en bucle (ver el mismo comentario en common.js).
       if (window.location.pathname !== '/login.html') {
+        /* Orden 210: el servidor dijo 401 (sesión cerrada, clave cambiada, usuario desactivado): el perfil guardado para abrir sin señal ya no vale. Se borra y se deja
+           anotado para el ingreso, que avisa de los registros pendientes (que NO se tocan). */
+        try { if (localStorage.getItem('perfil_sin_senal_app')) { localStorage.removeItem('perfil_sin_senal_app'); localStorage.setItem('perfil_sin_senal_reingreso', '1'); } } catch (e) { /* sin almacenamiento */ }
         window.location.href = '/login.html';
         return;
       }

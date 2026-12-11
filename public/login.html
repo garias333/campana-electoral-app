@@ -1159,6 +1159,22 @@ function renderizarSelectorCuentas() {
  * muestra el selector de cuentas guardadas de arriba para que la persona
  * elija con cuál quiere entrar.
  */
+/* ORDEN 210: el servidor cerró la sesión (401) mientras la app estaba abierta sin señal. Lo pendiente de enviar NO se borró: se dice cuántos son. */
+(async () => {
+  let marca = null;
+  try { marca = localStorage.getItem('perfil_sin_senal_reingreso'); localStorage.removeItem('perfil_sin_senal_reingreso'); } catch (e) { return; }
+  if (!marca || !window.CerrarSesion) return;
+  const n = await window.CerrarSesion.contarPendientes();
+  if (!n) return;
+  const aviso = document.createElement('div');
+  aviso.id = 'aviso-reingreso-pendientes';
+  aviso.setAttribute('role', 'alert');
+  aviso.style.cssText = 'margin:0 0 12px; padding:10px 12px; border-radius:8px; background:#FFF4D6; color:#5B3B00; font-size:.9rem; line-height:1.4; text-align:center;';
+  aviso.textContent = 'Ingrese de nuevo para enviar ' + n + ' registro' + (n === 1 ? '' : 's') + ' pendiente' + (n === 1 ? '' : 's');
+  const caja = document.querySelector('.login-card, .caja-login, main, body');
+  caja.insertBefore(aviso, caja.firstChild);
+})();
+
 (async () => {
   renderizarSelectorCuentas();
   /* PARCHE 329: con un cierre de sesión pendiente (se cerró sin señal) NO se entra por la cookie vieja: se muestra el login. Se intenta cerrar

@@ -153,6 +153,8 @@
     var token = leer(CLAVE_SESION_CIERRE);
     escribir(CLAVE_PENDIENTE, JSON.stringify({ tokenCierre: token || null, desde: Date.now(), usuarioId: leer(CLAVE_USUARIO_OFFLINE) || null }));
     quitar(CLAVE_SESION_CIERRE);
+    quitar('perfil_sin_senal_app');                        // orden 210: el perfil mínimo para abrir sin señal se va con «Cerrar sesión»
+    quitar('perfil_sin_senal_reingreso');
     quitar('app_usuario_verificado');                      // la identidad en caché que reabriría la sesión sola sin señal
     borrarCopiasDeMenu();                                  // y la copia de su menú lateral (orden 130)
     await asegurarCuentasDispositivo();

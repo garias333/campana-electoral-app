@@ -27,6 +27,98 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+/* ORDEN 210 — ABRIR SIN SEÑAL QUIEN ENTRÓ POR CÉDULA, SOLO EN LA APP INSTALADA.
+   Estar sin señal NO es no tener sesión. En la app instalada la sesión dura 30 días (orden 207), pero sin señal /api/auth/me no responde y la pantalla mandaba al ingreso.
+   Aquí se guarda, en localStorage, un perfil MÍNIMO (clave `perfil_sin_senal_app`): { v, id, nombre, rol, campana, vence }.
+   NADA de clave, cédula, token ni datos de votantes. `vence` es el de la sesión del servidor (30 días, se renueva con cada consulta en línea).
+   Se usa SOLO si /auth/me falla por RED o TIEMPO (nunca por un 401/403) y la pantalla corre instalada. Al volver la señal se verifica con el servidor: un 401 borra el perfil
+   y manda al ingreso SIN tocar los registros pendientes (IndexedDB). «Cerrar sesión» lo borra (cerrar-sesion.js); un 401 en cualquier api() también (api-core.js). */
+const PERFIL_SIN_SENAL_CLAVE = 'perfil_sin_senal_app';
+const PERFIL_SIN_SENAL_AVISO = 'perfil_sin_senal_reingreso';
+const PERFIL_SIN_SENAL_ESPERA_MS = 8000;
+
+function appInstaladaStandalone() {
+  try { return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; } catch (e) { return false; }
+}
+
+function leerPerfilSinSenal() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PERFIL_SIN_SENAL_CLAVE) || 'null');
+    if (!p || p.v !== 1 || p.id === undefined || !Number.isFinite(p.vence)) return null;
+    return p;
+  } catch (e) { return null; }
+}
+
+function borrarPerfilSinSenal() { try { localStorage.removeItem(PERFIL_SIN_SENAL_CLAVE); } catch (e) { /* sin almacenamiento */ } }
+
+/** Guarda (o renueva) el perfil tras una respuesta 200 de /auth/me. Solo en la app instalada y si el servidor dice que esta sesión es de 30 días. */
+function guardarPerfilSinSenal(usuario, vence) {
+  if (!usuario || usuario.id === undefined || !appInstaladaStandalone()) return;
+  if (!Number.isFinite(vence) || vence <= Date.now()) { borrarPerfilSinSenal(); return; }
+  try {
+    localStorage.setItem(PERFIL_SIN_SENAL_CLAVE, JSON.stringify({
+      v: 1, id: usuario.id, nombre: usuario.nombre || '', rol: usuario.rol || '', campana: window.location.hostname, vence
+    }));
+  } catch (e) { /* localStorage lleno o desactivado: se sigue en línea sin perfil */ }
+}
+
+/** El perfil que sirve HOY para abrir sin señal: instalada, guardado y sin vencer. Si venció, se borra. */
+function perfilSinSenalVigente() {
+  if (!appInstaladaStandalone()) return null;
+  const p = leerPerfilSinSenal();
+  if (!p) return null;
+  if (p.vence <= Date.now() || p.campana !== window.location.hostname) { borrarPerfilSinSenal(); return null; }
+  return p;
+}
+
+/** Se pidió /auth/me y se esperó de más: se corta como si fuera falta de señal (esErrorDeRed). */
+function meConEspera() {
+  const control = typeof AbortController === 'function' ? new AbortController() : null;
+  const reloj = control ? setTimeout(() => control.abort(), PERFIL_SIN_SENAL_ESPERA_MS) : null;
+  return api('/auth/me', control ? { signal: control.signal } : {}).finally(() => { if (reloj) clearTimeout(reloj); });
+}
+
+let _barraSinSenalVigilando = false;
+function mostrarBarraSinSenal() {
+  if (!document.getElementById('barra-sin-senal')) {
+    const b = document.createElement('div');
+    b.id = 'barra-sin-senal';
+    b.setAttribute('role', 'status');
+    b.style.cssText = 'position:fixed; top:0; left:0; right:0; z-index:9998; background:#7A4B00; color:#fff; padding:7px 12px;'
+      + 'font:600 .8rem/1.3 system-ui,sans-serif; text-align:center; box-shadow:0 1px 4px rgba(0,0,0,.3);';
+    b.textContent = 'Sin señal: lo que registre se enviará cuando vuelva la conexión';
+    (document.body || document.documentElement).appendChild(b);
+    if (document.body) document.body.style.paddingTop = 'calc(' + (getComputedStyle(document.body).paddingTop || '0px') + ' + 32px)';
+  }
+  if (_barraSinSenalVigilando) return;
+  _barraSinSenalVigilando = true;
+  window.addEventListener('online', verificarSesionAlVolverSenal);
+  setInterval(() => { if (document.getElementById('barra-sin-senal') && navigator.onLine !== false) verificarSesionAlVolverSenal(); }, 20000);
+}
+
+function quitarBarraSinSenal() {
+  const b = document.getElementById('barra-sin-senal');
+  if (b) { b.remove(); if (document.body) document.body.style.paddingTop = ''; }
+}
+
+let _verificandoSesion = false;
+/** Volvió la señal: se pregunta al servidor. 401 → fuera el perfil y al ingreso (los pendientes siguen en IndexedDB). 200 → se quita la barra y se renueva el perfil. */
+async function verificarSesionAlVolverSenal() {
+  if (_verificandoSesion || !document.getElementById('barra-sin-senal')) return;
+  _verificandoSesion = true;
+  try {
+    const sesion = await meConEspera();   // api() ya borra el perfil, anota el aviso y manda al ingreso si responde 401
+    if (sesion && sesion.usuario) {
+      guardarPerfilSinSenal(sesion.usuario, sesion.usuario.sesion_vence);
+      quitarBarraSinSenal();
+    }
+  } catch (err) {
+    /* siguiente intento: sigue sin señal (o el servidor falló, que no es una sesión cerrada) */
+  } finally {
+    _verificandoSesion = false;
+  }
+}
+
 /**
  * Confirma que hay una sesión activa contra el mismo backend de
  * escritorio (misma cookie de sesión, mismo dominio) — si no la hay,
@@ -116,7 +208,7 @@ async function requerirSesionAppInterno() {
   let ultimoError = null;
   for (let intento = 1; intento <= intentosRed; intento++) {
     try {
-      const sesion = await api('/auth/me');
+      const sesion = await meConEspera();
       /* `api()` NO LANZA en un 401: redirige a login por su cuenta y devuelve
          `undefined` (ver api-core.js). Sin esta linea, la siguiente hacia
          `sesion.usuario` sobre `undefined`. */
@@ -126,6 +218,7 @@ async function requerirSesionAppInterno() {
       // de una vez anterior y mostraria el aviso en lugar de mandar a login,
       // que es lo que corresponde cuando la sesion de verdad caduco.
       sessionStorage.removeItem('app_rebote_login');
+      guardarPerfilSinSenal(sesion.usuario, sesion.usuario && sesion.usuario.sesion_vence);   // orden 210
 
       /* CON `typeof`, PORQUE ESTA FUNCION PUEDE NO EXISTIR. La define
          /js/cuentas-dispositivo.js, y CUATRO pantallas de /app/ no lo cargan:
@@ -186,6 +279,15 @@ async function requerirSesionAppInterno() {
     }
   }
 
+  /* ORDEN 210: sin señal pero con perfil guardado de la app instalada y sin vencer: la pantalla se queda, con la barra, usando lo que hay en caché e IndexedDB. */
+  if (ultimoError && ultimoError.esErrorDeRed) {
+    const perfil = perfilSinSenalVigente();
+    if (perfil) {
+      if (typeof registrarUsuarioSinSenal === 'function') registrarUsuarioSinSenal(perfil.id);   // lo que se capture queda con SU dueño
+      mostrarBarraSinSenal();
+      return activarModoCandidatoApp({ id: perfil.id, nombre: perfil.nombre, rol: perfil.rol, sin_senal: true });
+    }
+  }
   if (ultimoError && ultimoError.esErrorDeRed
       && typeof obtenerPerfilCuentaActiva === 'function') {
     const perfil = obtenerPerfilCuentaActiva();

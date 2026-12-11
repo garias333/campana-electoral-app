@@ -1271,6 +1271,8 @@ router.get('/me', requireAuth, async (req, res) => {
       es_aspirante_concejo: esAspiranteConcejo,
       es_candidato: await esAdminCandidato(req.session.usuario),   // se CONSULTA, no se lee de la sesión: quitarle la marca vale desde la petición siguiente
       clave_celular: claveCelular,
+      /* Orden 210: cuándo vence la sesión de 30 días de la app instalada (ms). Solo viaja si ESTA sesión es de esas; la app lo guarda con un perfil mínimo para abrir sin señal. */
+      sesion_vence: (req.session.appInstalada && req.session.cookie && req.session.cookie.expires) ? new Date(req.session.cookie.expires).getTime() : null,
       puerta_celular: req.session.puertaCelular === true,   // orden 83: entró por el botón del celular (cédula + clave); el coordinador de esa sesión solo agrega líderes
     }
   });
