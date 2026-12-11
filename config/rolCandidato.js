@@ -57,8 +57,13 @@ const LECTURAS_EXACTAS = [
   '/manuales/mio',                                  // «Ayuda» (orden 77): su manual; /manuales/rol/* y /manuales/instalacion siguen siendo de administrador
 ];
 
+/** ORDEN 211 — la autorización de datos de quien el candidato acaba de agregar a la estructura: ver el estado, enviar el enlace y firmar en pantalla. NO la constancia (de admin y coordinador). */
+const RUTA_AUTORIZACION_ESTRUCTURA = /^\/territorial\/estructura\/\d+\/autorizacion$/;
+const RUTA_AUTORIZACION_ESTRUCTURA_ESCRIBE = /^\/territorial\/estructura\/\d+\/autorizacion\/(enlace|firma)$/;
+
 function lecturaPermitida(ruta) {
   const r = String(ruta || '').replace(/\/+$/, '') || '/';
+  if (RUTA_AUTORIZACION_ESTRUCTURA.test(r)) return true;
   return LECTURAS_EXACTAS.includes(r) || LECTURAS_PERMITIDAS.some((p) => r === p || r.startsWith(p + '/'));
 }
 
@@ -105,6 +110,7 @@ const PREFIJOS_ESCRITURA_PERMITIDOS = ['/tareas-direccion'];
 function escrituraPermitida(metodo, ruta) {
   const m = String(metodo || '').toUpperCase();
   const r = String(ruta || '').replace(/\/+$/, '') || '/';
+  if (m === 'POST' && RUTA_AUTORIZACION_ESTRUCTURA_ESCRIBE.test(r)) return true;
   if (PREFIJOS_ESCRITURA_PERMITIDOS.some((p) => r === p || r.startsWith(p + '/'))) return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(m);
   return ESCRITURAS_PERMITIDAS.some(([mm, rr]) => mm === m && rr === r);
 }

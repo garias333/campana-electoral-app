@@ -20,7 +20,7 @@ const q = async (s, p) => (await pool.query(s, p))[0];
 const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 const ESTADO_SW = "navigator.serviceWorker.getRegistration().then(async (r) => ({ activo: r && r.active ? r.active.state : null, instalando: !!(r && r.installing), caches: await caches.keys() }))";
-const GUARDADO = "caches.keys().then(async (k) => { const c = await caches.open('estrategia-v286'); return (await c.keys()).map((r) => new URL(r.url).pathname); })";
+const GUARDADO = "caches.keys().then(async (k) => { const c = await caches.open('estrategia-v287'); return (await c.keys()).map((r) => new URL(r.url).pathname); })";
 
 /** El servidor detrás de un intermediario: `cortar()` simula quedarse sin señal y `colgar` deja una ruta sin respuesta. */
 async function montar(puerto) {

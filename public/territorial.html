@@ -30,7 +30,11 @@
     var pedida = new URLSearchParams(window.location.search).get('app') === '1';
     var instalada = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
     var pantallaChica = window.matchMedia && window.matchMedia('(max-width: 820px)').matches;
-    if (pedida || (instalada && pantallaChica)) document.documentElement.classList.add('modo-app');
+    /* ORDEN 211 — iPhone: quien abre esta pantalla en un TELÉFONO sin la app instalada y sin ?app=1 (un marcador de Safari, un enlace de WhatsApp, «Estructura» del menú de escritorio) caía en el formulario de computador:
+       todo seguido, a lo largo. Un teléfono es una pantalla chica Y táctil sin puntero fino (`pointer: coarse` + `hover: none`); un computador con la ventana angosta no cumple eso, así que no cambia. */
+    var telefono = false;
+    try { telefono = pantallaChica && window.matchMedia('(pointer: coarse)').matches && window.matchMedia('(hover: none)').matches; } catch (e2) { telefono = false; }
+    if (pedida || (instalada && pantallaChica) || telefono) document.documentElement.classList.add('modo-app');
     /* ORDEN 197: solo en modo app, `viewport-fit=cover` (como todas las pantallas de /app/). Sin él `env(safe-area-inset-bottom)` vale 0 y la barra de pasos no puede apartarse de la barra del sistema. */
     var vista = document.querySelector('meta[name="viewport"]');
     if (vista && document.documentElement.classList.contains('modo-app')) vista.setAttribute('content', vista.getAttribute('content') + ', viewport-fit=cover');
@@ -52,8 +56,8 @@
 </script>
 <style>
   #barra-volver-app { display: none; }
-  /* Parche 325 / ORDEN 196: en el formulario por pasos del modo app la autorización de datos la ve el COORDINADOR («Agregar líder», paso 5); los demás roles siguen sin ella allí. */
-  html.modo-app body:not(.coord-solo-lideres) #titulo-autorizacion-datos-persona, html.modo-app body:not(.coord-solo-lideres) #bloque-autorizacion-datos-persona { display: none !important; }
+  /* Parche 325 / ORDEN 196 / ORDEN 211: en el formulario por pasos del modo app la autorización de datos (paso 5) la ven TODOS los que agregan: coordinador, administrador, aspirante y candidato.
+     (Antes una regla la escondía para quien no fuera coordinador: por eso el candidato no la veía.) */
   html.modo-app #titulo-autorizacion-datos-persona { display: none !important; }   /* orden 198: el bloque compartido trae su propio título */
   html.modo-app .sidebar { display: none !important; }
   /* ORDEN 204: la ventana «Tipos de perfil» es del computador. */
@@ -125,7 +129,9 @@
      todos los selectores empiezan por html.modo-app. El JS que arma los pasos está al final del archivo. */
   /* ORDEN 197: la hoja mide lo que DE VERDAD se ve (--wz-alto, lo pone el JS del final con visualViewport) y el modal llena esa hoja. Antes el modal medía 100dvh por su cuenta: con el teclado abierto,
      o si el teléfono tapa el borde inferior, la barra «Siguiente» quedaba fuera de la vista. Sin visualViewport quedan 100dvh y, de respaldo, 100vh. */
-  html.modo-app #overlay-form { padding: 0; align-items: stretch; justify-content: stretch; top: var(--wz-arriba, 0px); bottom: auto; height: 100vh; height: var(--wz-alto, 100dvh); }
+  html.modo-app #overlay-form { padding: 0; align-items: stretch; justify-content: stretch; top: var(--wz-arriba, 0px); bottom: auto; height: var(--wz-alto, 100vh); }
+  /* ORDEN 211: antes decía `height: 100vh; height: var(--wz-alto, 100dvh)`. Con `var()` la declaración nunca se descarta al leerla: en un Safari sin `dvh` (iOS anterior al 15.4) el valor quedaba INVÁLIDO al calcularlo, la altura pasaba a `auto`, la hoja crecía con su contenido y el formulario se veía a lo largo, sin barra fija abajo. Ahora el respaldo es 100vh y 100dvh solo donde existe. */
+  @supports (height: 100dvh) { html.modo-app #overlay-form { height: var(--wz-alto, 100dvh); } }
   html.modo-app #overlay-form .modal.modal-amplio {
     max-width: none; width: 100%; height: 100%; max-height: none;
     border-radius: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; position: relative;
@@ -3919,7 +3925,7 @@ async function enviarFormularioEstructura(e) {
 let autorizacionAqui = null;
 function leerFirmaEnPantalla() {
   const a = autorizacionAqui;
-  if (!a || !document.body.classList.contains('coord-solo-lideres') || a.modo() !== 'aqui') return null;
+  if (!a || a.modo() !== 'aqui') return null;   // orden 211: vale para todo el que agrega desde el celular, no solo el coordinador
   const canales = a.canales();
   if (!a.autoriza() && !a.hayFirma() && !canales.email && !canales.sms && !canales.whatsapp) return null;
   if (!a.autoriza()) return { error: 'Debes confirmar que la persona autorizó el uso de sus datos.' };
@@ -4093,7 +4099,12 @@ document.getElementById('input-importar-estructura').addEventListener('change', 
   if (window.__ENTRADA_DIRECTA) {
     const botonDirecto = document.getElementById('btn-nuevo');
     if (botonDirecto && botonDirecto.style.display !== 'none') {
-      try { await abrirCreacion(); } finally { document.documentElement.classList.add('directo-listo'); }
+      try {
+        /* ORDEN 211: «+ Coordinador» / «+ Líder» de la app del candidato abren este formulario con ?tipo=coordinador|lider: la categoría ya viene escogida. */
+        const tipoPedido = new URLSearchParams(window.location.search).get('tipo');
+        if (usuarioActual.rol !== 'coordinador' && (tipoPedido === 'coordinador' || tipoPedido === 'lider')) await abrirCreacionEnCategoriaEstructura(tipoPedido);
+        else await abrirCreacion();
+      } finally { document.documentElement.classList.add('directo-listo'); }
     } else {
       window.__ENTRADA_DIRECTA = false;
       document.documentElement.classList.remove('abrir-directo');
@@ -4268,7 +4279,7 @@ document.getElementById('input-importar-estructura').addEventListener('change', 
   exito.setAttribute('role', 'alertdialog');
   exito.innerHTML = '<div class="marca" aria-hidden="true">✓</div><h2>Guardado</h2><p id="wz-exito-texto"></p>'
     + '<button type="button" class="wz-otra">Agregar otra persona</button>'
-    + '<button type="button" class="wz-lista">' + (window.__VOLVER_APP === '/app/mis-lideres.html' ? 'Volver a Mis líderes' : (window.__VOLVER_APP && window.__VOLVER_APP !== '/app/admin-estructura.html') ? 'Volver al inicio' : 'Volver a la lista') + '</button>';
+    + '<button type="button" class="wz-lista">' + (window.__VOLVER_APP === '/app/mis-lideres.html' ? 'Volver a Mis líderes' : window.__VOLVER_APP === '/app/candidato-equipo.html' ? 'Volver al equipo' : (window.__VOLVER_APP && window.__VOLVER_APP !== '/app/admin-estructura.html') ? 'Volver al inicio' : 'Volver a la lista') + '</button>';
   document.body.appendChild(exito);
 
   /* ------------------------------- navegación ------------------------------- */

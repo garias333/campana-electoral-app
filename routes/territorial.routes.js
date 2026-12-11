@@ -4630,7 +4630,7 @@ router.post('/testigos/eliminar-todo', requireRole('admin'), async (req, res) =>
 /* AUTORIZACIÓN DE DATOS POR ENLACE (parche 325): estado, enlace y constancia de UNA persona de la estructura. Quien edita la estructura
    (admin, coordinador, aspirante) lo ve; un aspirante solo dentro de su rama (la misma guarda de `PUT /estructura/:id`). */
 montarRutasAutorizacion(router, {
-  tipo: 'estructura', prefijo: '/estructura', roles: ['admin', 'coordinador', 'aspirante'], requireRole,
+  tipo: 'estructura', prefijo: '/estructura', roles: ['admin', 'coordinador', 'aspirante', 'candidato'], requireRole,   // 'candidato' (orden 211): firma o envía el enlace de quien acaba de agregar; la constancia sigue siendo de admin y coordinador
   buscarPersona: async (req, id) => {
     if (req.sublicencia) {
       const dentro = subarbolSql(req.sublicencia.usuario_id, 'e.usuario_id');

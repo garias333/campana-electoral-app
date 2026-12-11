@@ -22,6 +22,12 @@
   select.chip.on { background-color: var(--azo); color: #fff; }
   .grupo-tit { margin: 4px 0 2px; font-size: var(--c-sec); font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--mu); }
   .nota-nc { font-size: var(--c-sec); color: var(--mu); }
+  /* Orden 211: «+ Coordinador» y «+ Líder», lado a lado debajo de los filtros (azules de la app, buen tamaño para el dedo). */
+  .fila-mas { display: flex; gap: 10px; margin: 2px 16px 12px; }
+  .fila-mas a { flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: 8px 10px; border-radius: 14px;
+    background: #0B5ED7; color: #fff; font: inherit; font-size: var(--c-med); font-weight: 800; text-decoration: none; text-align: center; line-height: 1.15; -webkit-tap-highlight-color: transparent; }
+  .fila-mas a:active { background: #084298; }
+  .fila-mas a:focus-visible { outline: 3px solid #FFC300; outline-offset: 2px; }
 </style>
 </head>
 <body class="cand">
@@ -33,6 +39,10 @@
       <button type="button" class="chip" data-modo="lid">Líderes</button>
       <button type="button" class="chip alerta-chip" data-modo="sin">Sin actividad</button>
       <select class="chip" id="zona" aria-label="Filtrar por comuna"><option value="">Comuna ▾</option></select>
+    </div>
+    <div class="fila-mas" id="fila-mas">
+      <a id="mas-coordinador" href="/territorial.html?app=1&amp;volver=/app/candidato-equipo.html&amp;tipo=coordinador#nuevo">+ Coordinador</a>
+      <a id="mas-lider" href="/territorial.html?app=1&amp;volver=/app/candidato-equipo.html&amp;tipo=lider#nuevo">+ Líder</a>
     </div>
     <div id="estado"></div>
     <div id="cargando" class="cargando">Cargando…</div>

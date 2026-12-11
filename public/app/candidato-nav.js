@@ -243,7 +243,9 @@
       var x = botonSalir('en-modal'), cerrar = h.querySelector('.modal-cerrar');
       if (cerrar) h.insertBefore(x, cerrar); else h.appendChild(x);
     });
-    if (!puesto && !document.querySelector('.btn-salir.flotante')) { document.body.appendChild(botonSalir('flotante')); }
+    /* Orden 211: «Salir» DOBLE. Esto se llama más de una vez por pantalla (al exigir al candidato y de nuevo al rehacer la barra): en la segunda `puesto` vale 0 porque los botones YA están puestos, y se agregaba el flotante encima.
+       Se mira si ya hay alguno fuera del formulario, no solo si este llamado puso alguno. */
+    if (!puesto && !document.querySelector('.btn-salir:not(.en-modal)')) { document.body.appendChild(botonSalir('flotante')); }
   };
 
   /* ---- Las pantallas de OTRAS secciones que el candidato abre en modo app (orden 79) ----
