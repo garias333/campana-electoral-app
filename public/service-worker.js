@@ -13,6 +13,8 @@
 // red — las pantallas de solo consulta (dashboard, listados completos,
 // mapa, finanzas, reportes de Día D) siguen necesitando conexión porque
 // muestran información compartida entre varios usuarios en tiempo real.
+// ORDEN 203: dos excepciones para que el celular no se demore entre secciones: las pantallas /app/*.html salen de la copia y se
+// refrescan por detrás, y los .js/.css con ?v=<huella> (esa dirección no cambia de contenido) salen de la copia. El resto:
 // Estrategia RED PRIMERO (con la copia guardada solo como respaldo si de
 // verdad no hay conexión) — no "caché primero". Con caché primero, cada
 // corrección que se publicaba en el servidor quedaba invisible hasta que
@@ -22,7 +24,7 @@
 // servidor (y de paso se refresca la copia guardada); la copia guardada
 // solo entra en juego cuando el intento de red falla por falta de señal
 // — que es exactamente para lo que existe este Service Worker.
-const CACHE_NAME = 'estrategia-v280';
+const CACHE_NAME = 'estrategia-v281';
 const ARCHIVOS_CASCARON = [
   // Compartido / login (para poder cambiar de cuenta guardada sin conexión)
   '/login.html',
@@ -50,6 +52,12 @@ const ARCHIVOS_CASCARON = [
   '/app/panel-lider.js',   // el panel del líder de la pantalla de inicio; la copia de sus datos va en IndexedDB, por usuario
   '/app/panel-lider.css',
   '/app/estilos-app.css',
+  '/app/js/transiciones.js',   // orden 203: el paso entre secciones (todas las pantallas de /app/ lo cargan)
+  '/app/biografia.html',
+  '/app/informacion.html',
+  '/app/politica-privacidad.html',
+  '/app/puesto-votacion.html',
+  '/app/legislacion.html',
   '/app/app-comun.js',
   '/app/manifest.json',
   '/app/icons/icon-192.png',
@@ -198,14 +206,63 @@ const PANTALLAS_DE_COMPLEMENTOS = [
   '/app/enviar-whatsapp.html',
 ];
 
+function esPantallaApp(ruta) {
+  return /^\/app\/[^/]+\.html$/.test(ruta);
+}
+
+/* Pantallas de /app/ (orden 203): son archivos estáticos iguales para todos (los datos llegan por /api, que no se toca). Sale la copia al instante y por detrás
+   se pide la nueva para la próxima vez. Si el servidor redirige (sin sesión) o niega (complemento apagado), la copia se BORRA. La clave es la ruta sin «?…». */
+function pantallaAlInstante(evento, url) {
+  const abrir = caches.open(CACHE_NAME);
+  const deLaRed = fetch(new Request(evento.request, { cache: 'no-cache' })).then(async (respuesta) => {
+    const cache = await abrir;
+    if (respuesta.ok && !respuesta.redirected) await cache.put(url.pathname, respuesta.clone());
+    else if (respuesta.redirected || respuesta.type === 'opaqueredirect' || respuesta.status === 403 || respuesta.status === 404) await cache.delete(url.pathname);
+    return respuesta;
+  });
+  evento.waitUntil(deLaRed.catch(() => {}));
+  evento.respondWith(abrir.then((cache) => cache.match(url.pathname)).then((copia) => (copia && !copia.redirected ? copia : deLaRed
+    .catch(() => caches.match(evento.request, { ignoreSearch: true })))));
+}
+
+/* .js y .css con ?v=<huella del contenido> (middleware/versionEstaticos.js): si cambia el código cambia la dirección, así que la copia exacta sirve siempre. */
+function archivoVersionado(evento) {
+  evento.respondWith(caches.match(evento.request).then((copia) => copia || fetch(new Request(evento.request, { cache: 'no-cache' }))
+    .then((respuesta) => {
+      if (respuesta.ok && !respuesta.redirected) {
+        const otra = respuesta.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(evento.request, otra)).catch(() => {});
+      }
+      return respuesta;
+    })
+    .catch(() => caches.match(evento.request, { ignoreSearch: true }))));
+}
+
 self.addEventListener('install', (evento) => {
   evento.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      await cache.addAll(ARCHIVOS_CASCARON);
-      await Promise.all(PANTALLAS_DE_COMPLEMENTOS.map((url) => cache.add(url).catch(() => { /* complemento apagado: 403, no se guarda */ })));
+      await cache.addAll(ARCHIVOS_CASCARON.filter((url) => !esPantallaApp(url)));
+      await Promise.all(PANTALLAS_DE_COMPLEMENTOS.filter((url) => !esPantallaApp(url)).map((url) => cache.add(url).catch(() => {})));
+      await guardarPantallasQueFalten(cache);
     })
   );
   self.skipWaiting();
+});
+
+/* Las pantallas de /app/ una por una: sin sesión el servidor redirige al login (orden 184) y esa respuesta no es copia de la pantalla. Por eso, además de al
+   instalar, se completan cuando una pantalla confirma la sesión (mensaje desde app/js/transiciones.js): el service worker suele instalarse en el login, sin sesión. */
+function guardarPantallasQueFalten(cache) {
+  return Promise.all(ARCHIVOS_CASCARON.concat(PANTALLAS_DE_COMPLEMENTOS).filter(esPantallaApp).map(async (url) => {
+    try {
+      if (await cache.match(url)) return;
+      const r = await fetch(url, { cache: 'no-cache' });
+      if (r.ok && !r.redirected) await cache.put(url, r);
+    } catch (e) { /* sin señal o complemento apagado: no se guarda */ }
+  }));
+}
+
+self.addEventListener('message', (evento) => {
+  if (evento.data === 'completar-pantallas') evento.waitUntil(caches.open(CACHE_NAME).then(guardarPantallasQueFalten));
 });
 
 self.addEventListener('activate', (evento) => {
@@ -230,13 +287,11 @@ self.addEventListener('fetch', (evento) => {
   // veía gris hasta forzar un refresco (Ctrl+Shift+R) porque el navegador
   // seguía sirviendo esa respuesta cacheada ante cualquier tropiezo de red.
   if (url.origin !== self.location.origin) return;
-  // "no-store" en la propia solicitud: sin esto, aunque el Service Worker
-  // pida la red primero, un fetch() normal igual puede resolverse con la
-  // caché HTTP del navegador (los archivos estáticos se sirven con
-  // Cache-Control de 10 minutos) — quedaría "red primero" solo de
-  // nombre. Con "no-store" se garantiza ir SIEMPRE al servidor real
-  // mientras haya señal.
-  const solicitudSinCache = new Request(evento.request, { cache: 'no-store' });
+  if (evento.request.method === 'GET' && esPantallaApp(url.pathname)) return pantallaAlInstante(evento, url);
+  if (evento.request.method === 'GET' && url.searchParams.has('v') && /\.(js|css)$/.test(url.pathname)) return archivoVersionado(evento);
+  // "no-cache" en la propia solicitud: sin esto, un fetch() normal puede resolverse con la caché HTTP del navegador sin preguntar. Con "no-cache" SIEMPRE
+  // se pregunta al servidor mientras haya señal; si el archivo no cambió contesta 304 y no se vuelve a bajar entero (orden 203; antes "no-store").
+  const solicitudSinCache = new Request(evento.request, { cache: 'no-cache' });
   evento.respondWith(
     fetch(solicitudSinCache)
       .then((respuesta) => {

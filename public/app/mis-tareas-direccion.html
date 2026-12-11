@@ -4,6 +4,9 @@
 <style id="app-oculta-hasta-sesion">body{visibility:hidden}</style><script>setTimeout(function(){var e=document.getElementById("app-oculta-hasta-sesion");if(e)e.remove()},15000)</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<style>html{background:#f4f6fb}</style>
+<script src="/app/js/transiciones.js"></script>
+<link rel="expect" href="#tr-fin" blocking="render">
 <meta name="theme-color" content="#0B5ED7">
 <title>Mis tareas de dirección · Estrategia</title>
 <link rel="manifest" href="/app/manifest.json">
@@ -21,7 +24,7 @@
 </head>
 <body>
 
-<div class="app-barra" id="app-barra"></div>
+<div class="app-barra" id="app-barra"><button class="volver" onclick="window.location.href='/app/inicio.html'" aria-label="Volver">‹</button><div><h1>Mis tareas de dirección</h1><p class="subt">Solo lectura</p></div></div>
 
 <main class="app-cuerpo">
   <div id="aviso" class="aviso-app"></div>
@@ -72,5 +75,6 @@ async function cargar() {
   window.addEventListener('online', cargar);
 })();
 </script>
+<div id="tr-fin"></div><script>window.Transiciones&&Transiciones.listo()</script>
 </body>
 </html>

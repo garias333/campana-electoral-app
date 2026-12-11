@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>html{background:#f4f6fb}</style>
+<script src="/app/js/transiciones.js"></script>
+<link rel="expect" href="#tr-fin" blocking="render">
 <meta http-equiv="refresh" content="0; url=/app/mis-lideres.html">
 <title>Mis líderes · Estrategia</title>
 <link rel="stylesheet" href="/app/estilos-app.css">
@@ -14,5 +17,6 @@
 <script>
   window.location.replace('/app/mis-lideres.html' + window.location.search);
 </script>
+<div id="tr-fin"></div><script>window.Transiciones&&Transiciones.listo()</script>
 </body>
 </html>

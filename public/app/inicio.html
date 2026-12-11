@@ -4,6 +4,9 @@
 <style id="app-oculta-hasta-sesion">body{visibility:hidden}</style><script>setTimeout(function(){var e=document.getElementById("app-oculta-hasta-sesion");if(e)e.remove()},15000)</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<style>html{background:#f4f6fb}</style>
+<script src="/app/js/transiciones.js"></script>
+<link rel="expect" href="#tr-fin" blocking="render">
 <meta name="theme-color" content="#0B5ED7">
 <title>Estrategia · Captura de Campo</title>
 <link rel="manifest" href="/app/manifest.json">
@@ -20,7 +23,7 @@
 <!-- EL HERO: la barra de siempre, el saludo y la tarjeta de la campaña sobre el degradado. En líder y sublíder, la
      primera tarjeta del panel (su meta) sube 38px y se monta sobre el borde (ver estilos-app.css). -->
 <header class="hero-inicio">
-  <div class="app-barra" id="app-barra"></div>
+  <div class="app-barra" id="app-barra"><div><h1>Estrategia</h1></div></div>
   <div id="saludo" class="saludo-app"></div>
 
   <div class="campana-card" id="campana-card" style="display:none;">
@@ -357,6 +360,7 @@ function pintarMenu(rol, modulosPermitidos, esAspirante, complementos) {
                               && (!it.soloAdminCandidato || window.__esAdminCandidato === true)
                               && (!it.soloDireccion || window.__tareasDireccion === true)
                               && (!it.soloSiPuedeAgregarLideres || window.__puedeAgregarLideres !== false));   // orden 184: la dirección puede no habilitarlo
+  document.getElementById('menu-app').removeAttribute('data-tr-copia');   // orden 203: esto ya es lo de ahora, no la copia
   document.getElementById('menu-app').innerHTML = agruparMenuApp(items, rol)
     .map(grupo => `<section class="menu-grupo"><h2 class="menu-grupo-titulo">${tituloGrupoMenuApp(grupo.g, rol)}</h2>`
       + `<div class="menu-grid">${grupo.items.map(tarjetaMenuApp).join('')}</div></section>`)
@@ -449,6 +453,15 @@ function pintarCampana(campana, bio) {
 }
 
 (async () => {
+  // Orden 203: se pide todo a la vez que la sesión. Con un cierre de sesión pendiente (sin señal, parche 329) no se adelanta nada.
+  const adelantar = !(window.CerrarSesion && window.CerrarSesion.hayLogoutPendiente());
+  const pedirCampana = () => Promise.all([
+    api('/configuracion/campana'),
+    api('/contenido/biografia_candidato').catch(() => ({}))
+  ]);
+  const permisosAntes = adelantar ? modulosPermitidosApp() : null;
+  const campanaAntes = adelantar ? pedirCampana() : null;
+  if (campanaAntes) campanaAntes.catch(() => {});
   const usuario = await requerirSesionApp();
   if (!usuario) return;
 
@@ -486,7 +499,7 @@ function pintarCampana(campana, bio) {
   const hs = document.createElement('span'); hs.className = 'hero-saludo'; hs.textContent = 'Hola,';
   const hn = document.createElement('span'); hn.className = 'hero-nombre'; hn.textContent = usuario.nombre || '';
   saludo.append(hs, hn);
-  const { modulos: modulosApp, complementos: complementosApp } = await modulosPermitidosApp();
+  const { modulos: modulosApp, complementos: complementosApp } = await (permisosAntes || modulosPermitidosApp());
   pintarMenu(usuario.rol, modulosApp, !!usuario.es_aspirante, complementosApp);
   mostrarFranjaDeAvisos(modulosApp, complementosApp);
   // El panel del líder va arriba del menú. Quien no es líder ni sublíder (ni aspirante, que entra con rol líder) no lo pide.
@@ -502,10 +515,7 @@ function pintarCampana(campana, bio) {
   }
 
   try {
-    const [campana, bio] = await Promise.all([
-      api('/configuracion/campana'),
-      api('/contenido/biografia_candidato').catch(() => ({}))
-    ]);
+    const [campana, bio] = await (campanaAntes || pedirCampana());
     pintarCampana(campana, bio);
   } catch (err) {
     // Si falla la consulta, simplemente no se muestra la tarjeta — el resto de la pantalla sigue funcionando igual.
@@ -547,5 +557,6 @@ document.getElementById('cerrar-franja-avisos').addEventListener('click', () => 
   if (typeof montarAvisosPush==='function') montarAvisosPush(caja);
 })();
 </script>
+<div id="tr-fin"></div><script>window.Transiciones&&Transiciones.listo()</script>
 </body>
 </html>

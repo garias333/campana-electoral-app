@@ -14,6 +14,7 @@ const bcrypt = require('bcryptjs');
 const pool = require('../config/db');
 const { sembrar, CLAVE_ADMIN, CLAVE_CORREO } = require('./fixtures/coordinadores-celular');
 const { lanzar, espera } = require('./capturas/navegador');
+const VERSION_SW = /estrategia-v\d+/.exec(require('fs').readFileSync(require('path').join(__dirname, '..', 'public', 'service-worker.js'), 'utf8'))[0];
 const RAIZ = path.join(__dirname, '..'); const PUERTO = 33284; const BASE = `http://127.0.0.1:${PUERTO}`;
 const SALIDA = process.env.SALIDA || path.join(os.homedir(), 'capturas-orden184'); fs.mkdirSync(SALIDA, { recursive: true });
 let fallos = 0;
@@ -100,13 +101,13 @@ async function cookieDe(ruta, cuerpo) {   // inicia sesión por la API y devuelv
       const sw = await pg.ev("navigator.serviceWorker.getRegistration().then(r => r ? (r.active ? r.active.state : 'sin-activo') : 'sin-registro')").catch(() => '?');
       ok(sw === 'activated', 'el service worker está activo', sw);
       const nombres = await pg.ev("caches.keys().then(k => k.join(','))").catch(() => '?');
-      ok(/estrategia-v267/.test(nombres), 'versión del service worker v267', nombres);
-      const guardada = await pg.ev("caches.open('estrategia-v267').then(c => c.match('/app/inicio.html')).then(r => !!r)").catch(() => '?');
+      ok(nombres.includes(VERSION_SW), 'versión del service worker ' + VERSION_SW, nombres);
+      const guardada = await pg.ev(`caches.open('${VERSION_SW}').then(c => c.match('/app/inicio.html')).then(r => !!r)`).catch(() => '?');
       ok(guardada === true, 'la copia de /app/inicio.html quedó guardada mientras había sesión', guardada);
       await poner(pg, null);   // la sesión terminó
       m = await fotogramas(pg, '/app/inicio.html', `${vn}-4b-instalada-sin-sesion`, true, { sw: true });
       ok(!m.some(muestraApp), 'app instalada (start_url) sin sesión: ningún fotograma muestra la app, aunque el SW tenía copia', m.filter(muestraApp).slice(0, 3));
-      const aun = await pg.ev("caches.open('estrategia-v267').then(c => c.match('/app/inicio.html')).then(r => !!r)").catch(() => '?');
+      const aun = await pg.ev(`caches.open('${VERSION_SW}').then(c => c.match('/app/inicio.html')).then(r => !!r)`).catch(() => '?');
       ok(aun === false, 'el service worker borró la copia de la pantalla al recibir el 302', aun);
       pg.cerrar();
     }

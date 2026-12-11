@@ -4,6 +4,9 @@
 <style id="app-oculta-hasta-sesion">body{visibility:hidden}</style><script>setTimeout(function(){var e=document.getElementById("app-oculta-hasta-sesion");if(e)e.remove()},15000)</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<style>html{background:#f4f6fb}</style>
+<script src="/app/js/transiciones.js"></script>
+<link rel="expect" href="#tr-fin" blocking="render">
 <meta name="theme-color" content="#0B5ED7">
 <title>Reportar un problema · Estrategia</title>
 <link rel="manifest" href="/app/manifest.json">
@@ -53,7 +56,7 @@
 </head>
 <body class="con-barra-fija">
 
-<div class="app-barra" id="app-barra"></div>
+<div class="app-barra" id="app-barra"><button class="volver" onclick="window.location.href='/app/mis-solicitudes.html'" aria-label="Volver">‹</button><div><h1>Reportar un problema</h1><p class="subt">Una necesidad del barrio o la vereda</p></div></div>
 
 <main class="app-cuerpo">
   <div id="aviso" class="aviso-app"></div>
@@ -367,5 +370,6 @@ async function cargarReferencias() {
   pintarFotos();
 })();
 </script>
+<div id="tr-fin"></div><script>window.Transiciones&&Transiciones.listo()</script>
 </body>
 </html>

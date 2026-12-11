@@ -4,6 +4,9 @@
 <style id="app-oculta-hasta-sesion">body{visibility:hidden}</style><script>setTimeout(function(){var e=document.getElementById("app-oculta-hasta-sesion");if(e)e.remove()},15000)</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<style>html{background:#f4f6fb}</style>
+<script src="/app/js/transiciones.js"></script>
+<link rel="expect" href="#tr-fin" blocking="render">
 <meta name="theme-color" content="#0B5ED7">
 <meta name="robots" content="noindex, nofollow">
 <!-- A los servidores de teselas del mapa solo llega el DOMINIO de esta app (nunca la ruta de la página): lo justo para que Mapbox verifique la restricción de URL de su token. -->
@@ -72,7 +75,7 @@
 </head>
 <body>
 
-<div class="app-barra" id="app-barra"></div>
+<div class="app-barra" id="app-barra"><button class="volver" onclick="window.location.href='/app/inicio.html'" aria-label="Volver">‹</button><div><h1>Puerta a puerta</h1><p class="subt">Tu lista de visitas</p></div></div>
 
 <main class="app-cuerpo">
   <div id="aviso" class="aviso-app"></div>
@@ -620,5 +623,6 @@ async function saberSiHaySolicitudes() {
   window.addEventListener('online', async () => { await subirCola(); await refrescar(); });
 })();
 </script>
+<div id="tr-fin"></div><script>window.Transiciones&&Transiciones.listo()</script>
 </body>
 </html>

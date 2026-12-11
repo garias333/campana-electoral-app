@@ -4,6 +4,9 @@
 <style id="app-oculta-hasta-sesion">body{visibility:hidden}</style><script>setTimeout(function(){var e=document.getElementById("app-oculta-hasta-sesion");if(e)e.remove()},15000)</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<style>html{background:#f4f6fb}</style>
+<script src="/app/js/transiciones.js"></script>
+<link rel="expect" href="#tr-fin" blocking="render">
 <meta name="theme-color" content="#0B5ED7">
 <title>Biografía del candidato · Estrategia</title>
 <link rel="manifest" href="/app/manifest.json">
@@ -22,7 +25,7 @@
 </style>
 </head>
 <body>
-<div class="app-barra" id="app-barra"></div>
+<div class="app-barra" id="app-barra"><button class="volver" aria-label="Volver">‹</button><div><h1>Biografía del candidato</h1></div></div>
 <main class="app-cuerpo">
   <div id="pantalla-carga" class="pantalla-carga">Cargando…</div>
   <div id="contenido" style="display:none;">
@@ -76,5 +79,6 @@
   document.getElementById('contenido').style.display = 'block';
 })();
 </script>
+<div id="tr-fin"></div><script>window.Transiciones&&Transiciones.listo()</script>
 </body>
 </html>

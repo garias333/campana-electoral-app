@@ -658,3 +658,36 @@ body strong.sem-pct.verde { color: #17703f; }
 .barra-relleno.sem-barra.rojo { background: #d63a3a; }
 .barra-relleno.sem-barra.amarillo { background: #e0a800; }
 .barra-relleno.sem-barra.verde { background: #1f9d55; }
+
+/* ==================================================================
+   ORDEN 203 — PASO ENTRE SECCIONES: «Zoom desde el botón» (ver app/js/transiciones.js)
+   ================================================================== */
+html { background: var(--fondo); }
+body.cand { view-transition-name: none; }
+html.tr-esperando main, html.tr-esperando .cand-ancho { pointer-events: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+}
+/* La barra de arriba y la de abajo NO participan del zoom: se quedan quietas. */
+#app-barra, body.cand .barra { view-transition-name: app-barra; }
+.nav-admin, body.cand .nav { view-transition-name: app-nav; }
+::view-transition { background: #f4f6fb; }
+::view-transition-group(app-barra), ::view-transition-group(app-nav) { animation: none; z-index: 3; }
+::view-transition-old(app-barra), ::view-transition-old(app-nav) { display: none; }
+::view-transition-new(app-barra), ::view-transition-new(app-nav) { animation: none; opacity: 1; }
+/* Sin botón de origen (redirecciones, la misma pantalla): fundido corto. */
+::view-transition-old(root) { animation: tr-desvanecer 150ms linear both; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: tr-aparecer 150ms linear both; mix-blend-mode: normal; }
+/* Entrar: la pantalla nueva crece desde el botón; la anterior se achica un poco y se desvanece. */
+html[data-tr="entrar"]::view-transition-new(root) { animation: tr-crecer 260ms cubic-bezier(.2,.8,.2,1) both; transform-origin: var(--tr-x) var(--tr-y); z-index: 2; }
+html[data-tr="entrar"]::view-transition-old(root) { animation: tr-alejar 260ms cubic-bezier(.2,.8,.2,1) both; z-index: 1; }
+/* Volver: al revés. */
+html[data-tr="volver"]::view-transition-old(root) { animation: tr-encoger 260ms cubic-bezier(.2,.8,.2,1) both; transform-origin: var(--tr-x) var(--tr-y); z-index: 2; }
+html[data-tr="volver"]::view-transition-new(root) { animation: tr-acercar 260ms cubic-bezier(.2,.8,.2,1) both; z-index: 1; }
+@keyframes tr-crecer { from { transform: scale(.3); opacity: 0; border-radius: 28px; } to { transform: none; opacity: 1; border-radius: 0; } }
+@keyframes tr-alejar { from { transform: none; opacity: 1; } to { transform: scale(.94); opacity: 0; } }
+@keyframes tr-encoger { from { transform: none; opacity: 1; border-radius: 0; } to { transform: scale(.3); opacity: 0; border-radius: 28px; } }
+@keyframes tr-acercar { from { transform: scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes tr-aparecer { from { opacity: 0; } }
+@keyframes tr-desvanecer { to { opacity: 0; } }

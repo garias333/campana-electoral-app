@@ -8,6 +8,9 @@
    Lo que sí se comparte con el escritorio vive en js/api-core.js, js/es-celular.js
    y js/cuentas-dispositivo.js. */
 
+/* Orden 203: lo que se carga a mano va con la misma ?v= de este archivo, así sale de la copia del service worker sin preguntar al servidor. */
+const VERSION_APP = (() => { const s = (document.currentScript && document.currentScript.src) || ''; const i = s.indexOf('?v='); return i < 0 ? '' : s.slice(i); })();
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/service-worker.js').catch(() => {});
@@ -44,7 +47,7 @@ function cargarCerrarSesionApp() {
   if (!_cerrarSesionAppPromesa) {
     _cerrarSesionAppPromesa = new Promise((ok) => {
       const s = document.createElement('script');
-      s.src = '/js/cerrar-sesion.js';
+      s.src = '/js/cerrar-sesion.js' + VERSION_APP;
       s.onload = () => ok(!!window.CerrarSesion);
       s.onerror = () => ok(false);
       document.head.appendChild(s);
@@ -63,7 +66,7 @@ async function activarModoCandidatoApp(usuario) {
     if (typeof window.cPrepararModoApp !== 'function') {
       await new Promise((ok) => {
         const s = document.createElement('script');
-        s.src = '/app/candidato-nav.js';
+        s.src = '/app/candidato-nav.js' + VERSION_APP;
         s.onload = () => ok(true); s.onerror = () => ok(false);
         document.head.appendChild(s);
       });
@@ -77,6 +80,7 @@ async function activarModoCandidatoApp(usuario) {
 function mostrarPantallaApp() {
   const e = document.getElementById('app-oculta-hasta-sesion');
   if (e) e.remove();
+  if (window.Transiciones) window.Transiciones.sesionOk();   // orden 203
 }
 
 async function requerirSesionApp() {
