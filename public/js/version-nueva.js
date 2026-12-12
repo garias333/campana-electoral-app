@@ -5,24 +5,58 @@
  * del segundo plano y cada 30 minutos. Si difieren, sale una barra abajo con «Actualizar».
  *
  * «Actualizar» borra SOLO las cachés del service worker (pantallas, .js y .css) y recarga. NO toca IndexedDB (lo capturado sin señal), localStorage ni cookies.
- * Si hay un formulario con algo escrito y sin guardar, no recarga: pide guardar primero.
+ * Si hay un formulario con cambios desde que se abrió o se guardó (orden 212), no recarga: pide guardar primero. Sin cambios pendientes, recarga directo.
  */
 (function () {
   if (window.VersionNueva) return;
   var meta = document.querySelector('meta[name="app-version"]');
   var cargada = meta ? meta.getAttribute('content') : '';
-  var tocados = new Set();
+  /* ORDEN 212: «sin guardar» = el valor de HOY difiere de la foto tomada al abrir el campo o al guardar con éxito. Antes bastaba con que el campo siguiera lleno, y un formulario
+     ya guardado (que la pantalla deja lleno) avisaba «Guarde primero» de más. La foto se toma la primera vez que se toca el campo (antes del cambio) y se vuelve a tomar
+     cuando una petición de escritura (POST/PUT/PATCH/DELETE) termina bien, para los campos que no se tocaron mientras iba. */
+  var campos = new Map();   // control -> { base, t }
 
-  document.addEventListener('input', function (e) { if (e.isTrusted && e.target.form) tocados.add(e.target); }, true);
-  document.addEventListener('change', function (e) { if (e.isTrusted && e.target.form) tocados.add(e.target); }, true);
-  document.addEventListener('reset', function (e) { tocados.forEach(function (c) { if (c.form === e.target) tocados.delete(c); }); }, true);
+  function valorDe(c) {
+    if (c.type === 'checkbox' || c.type === 'radio') return c.checked ? '1' : '0';
+    if (c.type === 'file') return c.files ? String(c.files.length) : '0';
+    return String(c.value || '').trim();
+  }
+  function esCampo(el) { return el && el.form && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName); }
+  function mirar(el, tocar) {
+    if (!esCampo(el)) return;
+    var f = campos.get(el);
+    if (!f) { f = { base: tocar ? (el.type === 'checkbox' || el.type === 'radio' ? (el.defaultChecked ? '1' : '0') : String(el.defaultValue || '').trim()) : valorDe(el), t: 0 }; campos.set(el, f); }
+    if (tocar) f.t = Date.now();
+  }
+  // Antes de que cambie: la foto de cómo estaba.
+  ['focusin', 'pointerdown', 'keydown'].forEach(function (ev) { document.addEventListener(ev, function (e) { mirar(e.target, false); }, true); });
+  document.addEventListener('input', function (e) { if (e.isTrusted) mirar(e.target, true); }, true);
+  document.addEventListener('change', function (e) { if (e.isTrusted) mirar(e.target, true); }, true);
+  document.addEventListener('reset', function (e) { campos.forEach(function (f, c) { if (c.form === e.target) campos.delete(c); }); }, true);
+
+  /** Se guardó: lo que hay escrito ahora pasa a ser lo «guardado» (salvo lo que se tocó mientras la petición iba). */
+  function marcarGuardado(desde) {
+    campos.forEach(function (f, c) { if (f.t <= desde) { f.base = valorDe(c); } });
+  }
+  if (window.fetch && !window.__versionNuevaFetch) {
+    window.__versionNuevaFetch = true;
+    var original = window.fetch;
+    window.fetch = function (entrada, opciones) {
+      var metodo = String((opciones && opciones.method) || (entrada && entrada.method) || 'GET').toUpperCase();
+      var inicio = Date.now();
+      var p = original.apply(this, arguments);
+      if (metodo !== 'GET' && metodo !== 'HEAD') {
+        p.then(function (r) { if (r && r.ok) marcarGuardado(inicio); }, function () {});
+      }
+      return p;
+    };
+  }
 
   function sinGuardar() {
-    return Array.from(tocados).some(function (c) {
+    return Array.from(campos).some(function (par) {
+      var c = par[0];
       if (!c.isConnected || !c.getClientRects().length) return false;          // el formulario se cerró
-      if (c.type === 'checkbox' || c.type === 'radio') return c.checked !== c.defaultChecked;
-      if (c.type === 'file') return c.files && c.files.length > 0;
-      return String(c.value || '').trim() !== '';
+      return valorDe(c) !== par[1].base;
     });
   }
 

@@ -13,6 +13,7 @@
 const crypto = require('crypto');
 const pool = require('../config/db');
 const { ROLES_DE_BOTON } = require('../lib/claveCelular');
+const { estaDeBaja } = require('../config/accesoSuspendido');   // orden 212
 
 const OCHO_HORAS_MS = 8 * 60 * 60 * 1000;
 const TREINTA_DIAS_MS = 30 * 24 * 60 * 60 * 1000;
@@ -22,6 +23,7 @@ const ROLES_CON_30_DIAS = new Set([...ROLES_DE_BOTON, 'candidato']);
 async function huellaDeCuenta(usuarioId) {
   const [[u]] = await pool.query('SELECT activo, rol_id, password_hash, clave_celular_hash FROM usuarios WHERE id = ?', [usuarioId]);
   if (!u || !u.activo) return null;
+  if (await estaDeBaja(usuarioId)) return null;   // orden 212: de baja en la estructura
   return crypto.createHash('sha256').update(`${u.rol_id}|${u.password_hash || ''}|${u.clave_celular_hash || ''}`).digest('hex');
 }
 
@@ -45,10 +47,24 @@ async function conservarEstaSesion(req) {
   if (req.session && req.session.appInstalada) req.session.huellaCuenta = await huellaDeCuenta(req.session.usuario.id);
 }
 
+/** Orden 212: cualquier sesión (8 horas o 30 días) de alguien que quedó de baja en la estructura se queda sin usuario: 401 con el mensaje de suspendido. */
+async function cortarSiDeBaja(s) {
+  if (!(await estaDeBaja(s.usuario.id))) return false;
+  delete s.usuario; delete s.appInstalada; delete s.huellaCuenta; delete s.puertaCelular;
+  s.accesoSuspendido = true;
+  s.cookie.maxAge = OCHO_HORAS_MS;
+  return true;
+}
+
 async function sesionInstalada(req, res, next) {
   const s = req.session;
+  if (s && s.usuario && !s.appInstalada && !/\.(?:js|css|png|jpe?g|svg|ico|webp|woff2?|json)$/i.test(req.path)) {
+    try { await cortarSiDeBaja(s); } catch (err) { console.error('Baja de estructura (se deja seguir):', err.code || err.message); }
+    return next();
+  }
   if (!s || !s.appInstalada || !s.usuario || /\.(?:js|css|png|jpe?g|svg|ico|webp|woff2?|json)$/i.test(req.path)) return next();
   try {
+    if (await cortarSiDeBaja(s)) return next();
     if ((await huellaDeCuenta(s.usuario.id)) !== s.huellaCuenta) {
       delete s.usuario;
       delete s.appInstalada;

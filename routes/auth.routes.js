@@ -8,6 +8,7 @@ const { enviarCorreoRecuperacion, enviarCodigo2FA, nombreDeLaApp } = require('..
 const { enviarTelegramSuperadmin } = require('../config/telegram');
 const smsSvc = require('../config/sms');
 const { firmarTokenDispositivo } = require('../config/tokenDispositivo');
+const { estaDeBaja, MENSAJE_SUSPENDIDO, CODIGO_SUSPENDIDO } = require('../config/accesoSuspendido');   // orden 212
 const { fijarDuracion, conservarEstaSesion } = require('../middleware/sesionInstalada');   // orden 207
 const { reconocerEquipo, mensajeDeRechazo, equipoControlado } = require('../config/equiposAutorizados');
 const { esSuperadmin, ERROR_2FA_OBLIGATORIO } = require('../config/superadmin');
@@ -213,6 +214,7 @@ async function completarSesion(req, usuario, recordar, entrarComo) {
      rol. En la base sigue siendo administrador (`rol_real`), pero esta sesión NO se convierte en administrativa: hay que volver a iniciar sesión desde un equipo autorizado. */
   const soloCandidato = entrarComo === SOLO_CANDIDATO;
   if (soloCandidato) rolEfectivo = 'candidato';
+  delete req.session.accesoSuspendido;   // orden 212
   req.session.usuario = {
     id: usuario.id,
     nombre: usuario.nombre,
@@ -485,6 +487,12 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'Credenciales inválidas.' });
     }
 
+    /* ORDEN 212: DE BAJA EN LA ESTRUCTURA = ACCESO SUSPENDIDO. Se dice solo con la clave ya validada (no revela qué cédulas existen). */
+    if (await estaDeBaja(usuario.id, { sinCache: true })) {
+      await registrarAuditoria(usuario.id, 'login_fallido', 'Ingreso rechazado: la persona está de baja en la estructura.', req.ip);
+      return res.status(403).json({ error: MENSAJE_SUSPENDIDO, codigo: CODIGO_SUSPENDIDO });
+    }
+
     // EL CÓDIGO TEMPORAL CADUCA, Y SE COMPRUEBA DESPUÉS DE VALIDARLO.
     //
     // Va aquí y no antes a propósito: comprobarlo antes de saber si la
@@ -691,6 +699,12 @@ async function entrarPorBoton(req, res, { soloCoordinador = false } = {}) {
       return rechazar();
     }
 
+    // ORDEN 212: de baja en la estructura = acceso suspendido (con la clave ya validada).
+    if (await estaDeBaja(usuario.id, { sinCache: true })) {
+      await registrarAuditoria(usuario.id, 'login_fallido', 'Ingreso por el celular rechazado: la persona está de baja en la estructura.', req.ip);
+      return res.status(403).json({ error: MENSAJE_SUSPENDIDO, codigo: CODIGO_SUSPENDIDO });
+    }
+
     // Entró: se borra el contador de esa cédula y se sigue el mismo camino que cualquier ingreso (sesión, token de cierre, bitácora).
     await pool.query('DELETE FROM ingresos_celular_intentos WHERE cedula = ?', [digitos]);
     await pool.query('UPDATE usuarios SET ultimo_login = NOW() WHERE id = ?', [usuario.id]);
@@ -748,6 +762,9 @@ router.post('/elegir-rol', async (req, res) => {
 
     if (!usuario || !usuario.activo) {
       return res.status(401).json({ error: 'La cuenta ya no está disponible. Inicia sesión de nuevo.' });
+    }
+    if (await estaDeBaja(usuario.id, { sinCache: true })) {   // orden 212
+      return res.status(403).json({ error: MENSAJE_SUSPENDIDO, codigo: CODIGO_SUSPENDIDO });
     }
 
     // Se revalida la doble condición en el servidor: no basta con lo que

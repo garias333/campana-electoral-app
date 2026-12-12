@@ -48,7 +48,7 @@ async function probarServiceWorker() {
   const resp = (nombre, status = 200) => ({ nombre, status, ok: status < 400, redirected: false, clone() { return this; } });
   const tras = (ms, v) => () => new Promise((si) => setTimeout(() => si(v), ms));
   let a = await correr(tras(50, resp('red')), true);
-  ok(a.v === 'estrategia-v287', 'versión estrategia-v287', a.v);
+  ok(a.v === 'estrategia-v288', 'versión estrategia-v288', a.v);
   ok(a.r === 'red', 'con señal sale lo del servidor, aunque haya copia', a);
   a = await correr(tras(6000, resp('red')), true);
   ok(a.r === 'copia' && a.ms >= 2900 && a.ms < 3600, 'señal lenta: a los 3 s sale la copia', a);
@@ -163,10 +163,10 @@ async function probarSesion(BASE, ids) {
     const v = await fetch(BASE + '/api/version');
     const vj = await v.json();
     const parche = fs.readFileSync(path.join(__dirname, '..', '.version-parche'), 'utf8').trim();
-    ok(v.status === 200 && vj.version === parche && vj.sw === 'estrategia-v287' && v.headers.get('cache-control') === 'no-store' && !v.headers.getSetCookie().length,
+    ok(v.status === 200 && vj.version === parche && vj.sw === 'estrategia-v288' && v.headers.get('cache-control') === 'no-store' && !v.headers.getSetCookie().length,
       'sin sesión, no-store, sin cookie', { vj, c: v.headers.get('cache-control') });
     const html = await (await fetch(BASE + '/login.html')).text();
-    ok(html.includes(`<meta name="app-version" content="${parche}|estrategia-v287">`), 'la pantalla sale con su versión escrita');
+    ok(html.includes(`<meta name="app-version" content="${parche}|estrategia-v288">`), 'la pantalla sale con su versión escrita');
 
     await probarSesion(BASE, ids);
 
@@ -314,7 +314,7 @@ async function probarSesion(BASE, ids) {
       await n.ir('/app/mis-avisos.html', "!!window.VersionNueva && !!navigator.serviceWorker.controller");
       ok(await n.p.ev("!document.getElementById('barra-version-nueva')"), 'misma versión: sin barra');
       await n.p.ev("localStorage.setItem('marca_prueba', 'sigo'); new Promise((si, no) => { const r = indexedDB.open('estrategia_offline'); r.onupgradeneeded = () => r.result.createObjectStore('prueba207', { keyPath: 'clienteUuid' }); r.onsuccess = () => { const db = r.result; const s = db.objectStoreNames[0]; const t = db.transaction(s, 'readwrite'); t.objectStore(s).put({ clienteUuid: 'pendiente-207', usuarioId: 999999, nombre: 'Registro sin señal' }); t.oncomplete = () => { sessionStorage.setItem('almacen207', s); db.close(); si(1); }; t.onerror = () => no(t.error); }; r.onerror = () => no(r.error); })");
-      await n.p.ev("caches.open('estrategia-v287').then((c) => c.put('/marca-vieja', new Response('vieja')))");
+      await n.p.ev("caches.open('estrategia-v288').then((c) => c.put('/marca-vieja', new Response('vieja')))");
       await n.p.ev("sessionStorage.setItem('version_falsa', '1'); document.dispatchEvent(new Event('visibilitychange'))");
       ok(await n.hasta("!!document.getElementById('barra-version-nueva')"), 'al volver del segundo plano sale la barra');
       await n.foto('7-version-nueva.jpg');
@@ -332,8 +332,8 @@ async function probarSesion(BASE, ids) {
       ok(!!q207 && q207.nombre === 'Registro sin señal', 'el registro pendiente de IndexedDB sigue ahí', q207);
       ok(await n.p.ev("localStorage.getItem('marca_prueba') === 'sigo'"), 'localStorage intacto');
       ok(await n.p.ev("fetch('/api/auth/me').then((r) => r.status === 200)"), 'la sesión (cookie) sigue');
-      ok(await n.hasta("caches.open('estrategia-v287').then((c) => Promise.all([c.match('/marca-vieja'), c.match('/js/offline-utils.js')])).then(([v, j]) => !v && !!j)"), 'se borró la caché vieja y se volvió a guardar lo que sirve sin señal');
-      ok(await n.p.ev("caches.open('estrategia-v287').then((c) => c.keys()).then((k) => !k.some((r) => r.url.includes('/api/')))"), 'el service worker no guarda nada de /api');
+      ok(await n.hasta("caches.open('estrategia-v288').then((c) => Promise.all([c.match('/marca-vieja'), c.match('/js/offline-utils.js')])).then(([v, j]) => !v && !!j)"), 'se borró la caché vieja y se volvió a guardar lo que sirve sin señal');
+      ok(await n.p.ev("caches.open('estrategia-v288').then((c) => c.keys()).then((k) => !k.some((r) => r.url.includes('/api/')))"), 'el service worker no guarda nada de /api');
       n.p.cerrar();
     }
   } catch (e) {

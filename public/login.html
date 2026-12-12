@@ -1159,6 +1159,20 @@ function renderizarSelectorCuentas() {
  * muestra el selector de cuentas guardadas de arriba para que la persona
  * elija con cuál quiere entrar.
  */
+/* ORDEN 212: la sesión murió porque la persona quedó de baja en la estructura: el ingreso lo dice. */
+(function () {
+  let marca = null;
+  try { marca = localStorage.getItem('acceso_suspendido'); localStorage.removeItem('acceso_suspendido'); } catch (e) { return; }
+  if (!marca) return;
+  const aviso = document.createElement('div');
+  aviso.id = 'aviso-acceso-suspendido';
+  aviso.setAttribute('role', 'alert');
+  aviso.style.cssText = 'margin:0 0 12px; padding:10px 12px; border-radius:8px; background:#FDE8E8; color:#7A1212; font-size:.9rem; line-height:1.4; text-align:center;';
+  aviso.textContent = 'Su acceso está suspendido. Comuníquese con la campaña.';
+  const poner = () => { const caja = document.querySelector('.login-card, .caja-login, main, body'); caja.insertBefore(aviso, caja.firstChild); };
+  if (document.body) poner(); else document.addEventListener('DOMContentLoaded', poner);
+})();
+
 /* ORDEN 210: el servidor cerró la sesión (401) mientras la app estaba abierta sin señal. Lo pendiente de enviar NO se borró: se dice cuántos son. */
 (async () => {
   let marca = null;

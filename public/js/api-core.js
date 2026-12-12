@@ -100,6 +100,7 @@ async function api(path, opciones = {}) {
         /* Orden 210: el servidor dijo 401 (sesión cerrada, clave cambiada, usuario desactivado): el perfil guardado para abrir sin señal ya no vale. Se borra y se deja
            anotado para el ingreso, que avisa de los registros pendientes (que NO se tocan). */
         try { if (localStorage.getItem('perfil_sin_senal_app')) { localStorage.removeItem('perfil_sin_senal_app'); localStorage.setItem('perfil_sin_senal_reingreso', '1'); } } catch (e) { /* sin almacenamiento */ }
+        try { if (data && data.codigo === 'ACCESO_SUSPENDIDO') localStorage.setItem('acceso_suspendido', '1'); } catch (e) { /* sin almacenamiento */ }   // orden 212: el ingreso muestra «Su acceso está suspendido»
         window.location.href = '/login.html';
         return;
       }

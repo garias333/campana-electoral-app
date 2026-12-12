@@ -10,6 +10,13 @@
 const pool = require('../config/db');
 const { cargoDeLaMadre } = require('../config/cargoMadre');
 const { verificarTokenDispositivo } = require('../config/tokenDispositivo');
+const { estaDeBaja, MENSAJE_SUSPENDIDO, CODIGO_SUSPENDIDO } = require('../config/accesoSuspendido');   // orden 212
+
+/** 401 de «sin sesión»; si la sesión murió porque la persona está de baja, dice por qué (orden 212). */
+function responder401(req, res) {
+  if (req.session && req.session.accesoSuspendido) return res.status(401).json({ error: MENSAJE_SUSPENDIDO, codigo: CODIGO_SUSPENDIDO });
+  return res.status(401).json({ error: 'Debes iniciar sesión para continuar.' });
+}
 
 /**
  * Resuelve quién hace la solicitud: la cookie de sesión normal, o —si
@@ -32,6 +39,7 @@ async function resolverUsuario(req) {
         [datosToken.usuarioId]
       );
       if (!usuario || !usuario.activo) return null;
+      if (await estaDeBaja(usuario.id)) { req.session.accesoSuspendido = true; return null; }   // orden 212
       // Si el token quedó firmado como "testigo" (la persona eligió entrar
       // con esa capacidad al iniciar sesión, ver /auth/elegir-rol) y sigue
       // siendo Líder/Sublíder, la sesión toma ese rol en vez del rol_id
@@ -70,7 +78,7 @@ async function requireAuth(req, res, next) {
   const usuario = await resolverUsuario(req);
   if (!usuario) {
     if (req.originalUrl.startsWith('/api/')) {
-      return res.status(401).json({ error: 'Debes iniciar sesión para continuar.' });
+      return responder401(req, res);
     }
     return res.redirect('/login.html');
   }
@@ -81,7 +89,7 @@ function requireRole(...rolesPermitidos) {
   return async (req, res, next) => {
     const usuario = await resolverUsuario(req);
     if (!usuario) {
-      return res.status(401).json({ error: 'Debes iniciar sesión para continuar.' });
+      return responder401(req, res);
     }
     /* 'aspirante' NO ES UN ROL DE LA TABLA: es el sombrero de una sublicencia.
        Se escribe en la lista de la ruta, igual que los demás, para que leyendo

@@ -407,6 +407,7 @@ async function api(path, opciones = {}) {
       // deja que el 401 llegue como un error normal (login.html ya sabe
       // interpretarlo como "no hay sesión, mostrar el formulario").
       if (window.location.pathname !== '/login.html') {
+        try { if (data && data.codigo === 'ACCESO_SUSPENDIDO') localStorage.setItem('acceso_suspendido', '1'); } catch (e) { /* sin almacenamiento */ }   // orden 212: el ingreso muestra «Su acceso está suspendido»
         window.location.href = '/login.html';
         return;
       }

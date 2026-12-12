@@ -20,7 +20,7 @@ const q = async (s, p) => (await pool.query(s, p))[0];
 const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 const ESTADO_SW = "navigator.serviceWorker.getRegistration().then(async (r) => ({ activo: r && r.active ? r.active.state : null, instalando: !!(r && r.installing), caches: await caches.keys() }))";
-const GUARDADO = "caches.keys().then(async (k) => { const c = await caches.open('estrategia-v287'); return (await c.keys()).map((r) => new URL(r.url).pathname); })";
+const GUARDADO = "caches.keys().then(async (k) => { const c = await caches.open('estrategia-v288'); return (await c.keys()).map((r) => new URL(r.url).pathname); })";
 
 /** Una copia del código de un commit anterior (para actualizar «desde» ese parche). */
 function copiaDe(commit) {
@@ -139,7 +139,7 @@ async function abrir(nav, BASE, ua) {
           const hayBarra = await n.hasta("!!document.querySelector('#barra-version-nueva button')", 8000);
           // La pantalla va «red primero»: puede llegar ya nueva (sin barra). La barra se prueba con la pantalla vieja, que sigue abierta al publicar.
           console.log(`       antes: ${JSON.stringify(antes)} · barra tras recargar: ${!!hayBarra}`);
-          ok(await n.hasta(`${ESTADO_SW}.then((e) => e.activo === 'activated' && !e.instalando && e.caches.join() === 'estrategia-v287')`, 40000), 'queda el service worker nuevo, «activated», y solo su caché', await n.p.ev(ESTADO_SW));
+          ok(await n.hasta(`${ESTADO_SW}.then((e) => e.activo === 'activated' && !e.instalando && e.caches.join() === 'estrategia-v288')`, 40000), 'queda el service worker nuevo, «activated», y solo su caché', await n.p.ev(ESTADO_SW));
         }, { raiz: vieja });
         const otra = copiaDe(commit); copias.push(otra);
         await caso(`Barra «Actualizar» con la pantalla del ${parche} abierta, complementos ${nombre}`, async (s, nav) => {
@@ -150,7 +150,7 @@ async function abrir(nav, BASE, ua) {
           ok(await n.hasta("!!document.querySelector('#barra-version-nueva button')", 8000), 'sale la barra «Hay una versión nueva»');
           await n.p.ev("document.querySelector('#barra-version-nueva button').click()");
           ok(await n.hasta("window.__sin_recargar !== 1 && !!window.VersionNueva", 40000), '«Actualizar» recarga');
-          ok(await n.hasta(`${ESTADO_SW}.then((e) => e.activo === 'activated' && !e.instalando && e.caches.join() === 'estrategia-v287')`, 40000), 'service worker v285 «activated»', await n.p.ev(ESTADO_SW));
+          ok(await n.hasta(`${ESTADO_SW}.then((e) => e.activo === 'activated' && !e.instalando && e.caches.join() === 'estrategia-v288')`, 40000), 'service worker v285 «activated»', await n.p.ev(ESTADO_SW));
           ok(await n.hasta("caches.match('/js/offline-utils.js').then((r) => !!r)"), 'lo que sirve sin señal quedó guardado', { guardado: await n.p.ev(GUARDADO), sw: await n.p.ev(ESTADO_SW), avisos: n.p.avisos });
           await espera(1500);
           ok(await n.p.ev("!document.getElementById('barra-version-nueva')"), 'la barra no vuelve a salir');

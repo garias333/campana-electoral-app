@@ -2572,6 +2572,8 @@ router.put('/estructura/:id', noCoordinador, requireRole('admin', 'coordinador',
     await conexion.commit();
     // Cédula o categoría cambiadas: la clave del celular del coordinador se recalcula (o se quita); la vieja deja de servir (orden 59).
     await sincronizarClaveCelular(pool, fila.usuario_id);
+    // Orden 212: de baja = se cierran todas sus sesiones y se suspende su ingreso; reactivada, vuelve a entrar sin tocar Usuarios.
+    await require('../config/accesoSuspendido').aplicarCambio(fila.usuario_id);
 
     /* MOVER A ALGUIEN DE SUPERVISOR LE CAMBIA LA RAMA A SUS VOTANTES.
        `rama_aspirante_id` es un dato derivado que hasta ahora sólo se escribía
